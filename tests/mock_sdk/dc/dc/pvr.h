@@ -7,8 +7,9 @@
 typedef void *pvr_ptr_t;
 
 /*
- * Valeurs et signatures alignées sur KallistiOS :
- * kernel/arch/dreamcast/include/dc/pvr.h (KOS 2.x / master).
+ * Valeurs et signatures alignées sur KallistiOS/KallistiOS commit 60229d9 :
+ * kernel/arch/dreamcast/include/dc/pvr.h, pvr/pvr_header.h,
+ * pvr/pvr_legacy.h, pvr/pvr_txr.h, pvr/pvr_mem.h, pvr/pvr_misc.h.
  */
 #define PVR_BINSIZE_0  0
 #define PVR_BINSIZE_8  8
@@ -30,9 +31,9 @@ typedef void *pvr_ptr_t;
 
 #define PVR_FILTER_NONE        0
 #define PVR_FILTER_NEAREST     0
-#define PVR_FILTER_BILINEAR    2
-#define PVR_FILTER_TRILINEAR1  4
-#define PVR_FILTER_TRILINEAR2  6
+#define PVR_FILTER_BILINEAR    1
+#define PVR_FILTER_TRILINEAR1  2
+#define PVR_FILTER_TRILINEAR2  3
 
 #define PVR_CULLING_NONE       0
 #define PVR_CULLING_SMALL      1
@@ -107,11 +108,11 @@ typedef struct pvr_vertex_t {
     uint32_t oargb;
 } pvr_vertex_t;
 
-int       pvr_init(pvr_init_params_t *params);
+int       pvr_init(const pvr_init_params_t *params);
 int       pvr_shutdown(void);
 pvr_ptr_t pvr_mem_malloc(size_t size);
 void      pvr_mem_free(pvr_ptr_t chunk);
-void      pvr_txr_load(const void *src, pvr_ptr_t dst, uint32_t count);
+void      pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count);
 void      pvr_set_bg_color(float r, float g, float b);
 int       pvr_wait_ready(void);
 void      pvr_scene_begin(void);
@@ -121,7 +122,7 @@ int       pvr_scene_finish(void);
 void      pvr_poly_cxt_col(pvr_poly_cxt_t *dst, int list);
 void      pvr_poly_cxt_txr(pvr_poly_cxt_t *dst, int list, int textureformat,
                            int tw, int th, pvr_ptr_t textureaddr, int filtering);
-void      pvr_poly_compile(pvr_poly_hdr_t *dst, pvr_poly_cxt_t *src);
+void      pvr_poly_compile(pvr_poly_hdr_t *dst, const pvr_poly_cxt_t *src);
 int       pvr_prim(const void *data, size_t size);
 
 #endif

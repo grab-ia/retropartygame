@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 /*
- * Valeurs et signatures alignées sur KallistiOS :
- * kernel/arch/dreamcast/include/dc/maple/controller.h (KOS 2.x / master).
+ * Valeurs et signatures alignées sur KallistiOS/KallistiOS commit 60229d9 :
+ * kernel/arch/dreamcast/include/dc/maple/controller.h.
  */
 #define CONT_C          (1u << 0)
 #define CONT_B          (1u << 1)
