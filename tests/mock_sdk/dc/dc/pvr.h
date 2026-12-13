@@ -70,7 +70,7 @@ typedef void *pvr_ptr_t;
 #define PVR_MIPMAP_DISABLE     0
 #define PVR_MIPMAP_ENABLE      1
 
-/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr.h (enum pvr_mip_bias_t) */
+/* Source : KallistiOS/KallistiOS commit 60229d9, kernel/arch/dreamcast/include/dc/pvr.h (enum pvr_mip_bias_t) */
 #define PVR_MIPBIAS_0_75       3
 #define PVR_MIPBIAS_NORMAL     4
 

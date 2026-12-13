@@ -4,15 +4,10 @@
 #include <math.h>
 
 /*
- * Signatures alignées sur KallistiOS :
- * kernel/arch/dreamcast/include/dc/fmath.h (fmath.h File Reference).
+ * Valeurs et signatures alignées sur KallistiOS/KallistiOS commit 60229d9 :
+ * kernel/arch/dreamcast/include/dc/fmath.h (fsqrt, frsqrt, fsincosr).
  * Utilisées uniquement comme repli C99 standard pour make check-consoles.
  */
-static inline float fipr(float x, float y, float z, float w,
-                         float a, float b, float c, float d) {
-    return x * a + y * b + z * c + w * d;
-}
-
 static inline float fsqrt(float f) {
     return sqrtf(f);
 }
