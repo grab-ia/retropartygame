@@ -19,8 +19,9 @@ const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
 static r3d_assets_t g_assets;
 
 bool r3d_assets_init(void) {
-    uint8_t buf64[64 * 64 * 4];
-    uint8_t buf_font[128 * 64 * 4];
+    /* static : 48 Ko, trop gros pour la pile du thread principal KallistiOS (64 Ko, #43). */
+    static uint8_t buf64[64 * 64 * 4];
+    static uint8_t buf_font[128 * 64 * 4];
 
     if (g_assets.initialized) {
         return true;

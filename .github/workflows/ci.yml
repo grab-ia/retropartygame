@@ -89,6 +89,7 @@ jobs:
   # Image disque CDI auto-bootable pour Flycast / ODE / CD-R : un ELF brut n'est pas
   # chargé par toutes les versions de Flycast. mkdcdisc (Simulant) fait objcopy + scramble
   # + IP.BIN + ISO + CDI en une commande ; version épinglée pour un build reproductible.
+  # -N : pas de remplissage jusqu'à 74 min (sinon ~740 Mo) ; utile seulement pour un CD-R.
   dreamcast-cdi:
     name: dreamcast-cdi
     needs: dreamcast
@@ -113,7 +114,7 @@ jobs:
       - name: Générer dreamcastagne-dc.cdi
         shell: bash
         run: |
-          /tmp/mkdcdisc/build/mkdcdisc --no-banner -e dist/dreamcastagne-dc.elf -n "DREAMCASTAGNE" -o dist/dreamcastagne-dc.cdi
+          /tmp/mkdcdisc/build/mkdcdisc --no-banner -N -e dist/dreamcastagne-dc.elf -n "DREAMCASTAGNE" -o dist/dreamcastagne-dc.cdi
           ls -l dist/dreamcastagne-dc.cdi
           test -s dist/dreamcastagne-dc.cdi
       - uses: actions/upload-artifact@v4
