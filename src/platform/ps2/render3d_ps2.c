@@ -61,7 +61,15 @@ typedef struct ps2_emit_ctx_t {
     bool     no_dw;    /* ZBUF_1.ZMSK courant (R3D_FLAG_NO_DEPTH_WRITE) */
     bool     split_spec; /* spéculaire retiré de la couleur sommet (rendu en passe 0b) */
     bool     spec_only;  /* passe 0b : couleur = spéculaire seul, alpha 255 (>>1 dans ps2_emit_rgbaq_xyz2 -> GS 0x7F), TME=0 */
+    bool     cache_full; /* passe 0 : le cache de triangles spéculaires a débordé pendant le maillage courant */
 } ps2_emit_ctx_t;
+
+/* Cache statique (zéro malloc) des triangles écran portant un spéculaire non nul, remplis en
+ * passe 0 et rejoués en passe 0b : évite la 2e transformation CPU (EE) des maillages
+ * texturés SPECULAR. Si le cap est dépassé, les maillages restants sont recalculés en 0b. */
+#define PS2_SPEC_CACHE_TRIS 2048
+static sw_tri_t g_spec_cache[PS2_SPEC_CACHE_TRIS];
+static int      g_spec_cache_n;
 
 /* Texture résidente en VRAM GS (#22). vram_ok = false : repli Gouraud / glyphes non texturés. */
 typedef struct ps2_tex_t {
@@ -386,6 +394,18 @@ static u32 ps2_z24(float inv_w) {
     if (z < 1.0f) return 1u;
     if (z > 16777215.0f) return 0x00FFFFFFu;
     return (u32)z;
+}
+
+static void ps2_emit_tri(const sw_tri_t *tri, void *user);
+
+/* Passe 0 (split_spec) : mémorise le triangle pour la passe 0b puis l'émet normalement. */
+static void ps2_emit_tri_cache(const sw_tri_t *tri, void *user) {
+    ps2_emit_ctx_t *ctx = (ps2_emit_ctx_t *)user;
+    if ((tri->v[0].spec | tri->v[1].spec | tri->v[2].spec) != 0u) {
+        if (g_spec_cache_n < PS2_SPEC_CACHE_TRIS) g_spec_cache[g_spec_cache_n++] = *tri;
+        else ctx->cache_full = true;
+    }
+    ps2_emit_tri(tri, user);
 }
 
 static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
@@ -921,6 +941,7 @@ void r3d_end_frame(void) {
     ps2_emit_ctx_t emit;
     ps2_sprite_batch_t hud_batch;
     int pass, i, j, n_iter;
+    int spec_replay_from = 0; /* 1er maillage de la passe 0 non mémorisé dans g_spec_cache (= n_iter si tous le sont) */
 
     packet_reset(pkt);
     q = pkt->data;
@@ -970,6 +991,11 @@ void r3d_end_frame(void) {
         emit.cur_tex = -1;
         emit.no_dw = false; /* ZMSK=0 en début de passe (restauré en fin de passe) */
         n_iter = want_tr ? g_draw_count : ps2_sort_opaque();
+        if (pass == 0) {
+            g_spec_cache_n = 0;
+            spec_replay_from = n_iter;
+            emit.cache_full = false;
+        }
         for (j = 0; j < n_iter; ++j) {
             const ps2_draw_cmd_t *cmd;
             bool is_tr, is_add;
@@ -982,10 +1008,24 @@ void r3d_end_frame(void) {
             ps2_bind_3d(&emit, cmd->tex);
             /* Texturé + SPECULAR : reflet rendu à part (passe 0b), pas modulé par la texture. */
             emit.split_spec = !want_tr && (cmd->flags & R3D_FLAG_SPECULAR) != 0u && ps2_tex_ready(cmd->tex);
-            sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
-                                       g_cam.znear, &g_light, cmd->tint, cmd->flags,
-                                       (float)PS2_FB_W, (float)PS2_FB_H,
-                                       ps2_emit_tri, &emit);
+            if (emit.split_spec && spec_replay_from == n_iter) {
+                int start_n = g_spec_cache_n;
+                emit.cache_full = false;
+                sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
+                                           g_cam.znear, &g_light, cmd->tint, cmd->flags,
+                                           (float)PS2_FB_W, (float)PS2_FB_H,
+                                           ps2_emit_tri_cache, &emit);
+                if (emit.cache_full) {
+                    /* Cap dépassé : ce maillage et les suivants seront recalculés en passe 0b. */
+                    g_spec_cache_n = start_n;
+                    spec_replay_from = j;
+                }
+            } else {
+                sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
+                                           g_cam.znear, &g_light, cmd->tint, cmd->flags,
+                                           (float)PS2_FB_W, (float)PS2_FB_H,
+                                           ps2_emit_tri, &emit);
+            }
         }
         /* Restaure ZMSK=0 avant la passe suivante / le HUD (Z toujours écrit par défaut). */
         if (emit.no_dw) {
@@ -1011,7 +1051,10 @@ void r3d_end_frame(void) {
                 emit.q = ps2_set_zmask(emit.q, true);
                 emit.tme = false;
                 emit.spec_only = true;
-                for (j = 0; j < n_iter; ++j) {
+                /* Rejeu des triangles mémorisés en passe 0 (aucune retransformation). */
+                for (j = 0; j < g_spec_cache_n; ++j) ps2_emit_tri(&g_spec_cache[j], &emit);
+                /* Repli : maillages non mémorisés (cap dépassé) recalculés. */
+                for (j = spec_replay_from; j < n_iter; ++j) {
                     const ps2_draw_cmd_t *cmd = &g_draws[g_opaque_order[j]];
                     if ((cmd->flags & R3D_FLAG_SPECULAR) == 0u || !ps2_tex_ready(cmd->tex)) continue;
                     sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
