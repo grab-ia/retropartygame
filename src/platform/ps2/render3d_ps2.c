@@ -79,6 +79,11 @@ typedef struct ps2_tex_t {
 #define PS2_GSREG_TEXFLUSH  0x3Fu
 #define PS2_GSREG_XYZF2     0x04u /* GS manual §4.2 : XYZF2 = XYZ (24 bits) + F (bits 56..63) */
 #define PS2_GSREG_FOGCOL    0x3Du
+#define PS2_GSREG_ALPHA_1   0x42u /* GS manual §4.2 : ALPHA_1 */
+#define PS2_GSREG_COLCLAMP  0x46u
+/* ALPHA = A | B<<2 | C<<4 | D<<6 | FIX<<32 ; A,B,D : 0=Cs 1=Cd 2=0 ; C : 0=As */
+#define PS2_ALPHA_BLEND     0x44u /* (Cs - Cd) * As + Cd */
+#define PS2_ALPHA_ADD       0x48u /* (Cs - 0) * As + Cd */
 #define PS2_GSREG_DIMX      0x44u
 #define PS2_GSREG_DTHE      0x45u
 #define PS2_GSREG_BITBLTBUF 0x50u
@@ -787,17 +792,25 @@ void r3d_end_frame(void) {
     emit.q = q;
     emit.q_limit = q_limit;
 
-    /* Pass 0: opaque 3D, Pass 1: translucent 3D */
-    for (pass = 0; pass < 2; ++pass) {
-        bool want_tr = (pass == 1);
+    /* Pass 0: opaque 3D, Pass 1: translucent 3D (alpha), Pass 2: additif (ALPHA_1 = 0x48) */
+    for (pass = 0; pass < 3; ++pass) {
+        bool want_tr = (pass >= 1);
+        bool want_add = (pass == 2);
+        if (want_tr) {
+            u64 regs[2], vals[2];
+            regs[0] = PS2_GSREG_ALPHA_1;  vals[0] = want_add ? PS2_ALPHA_ADD : PS2_ALPHA_BLEND;
+            regs[1] = PS2_GSREG_COLCLAMP; vals[1] = 1u; /* saturation a 0xFF (additif) */
+            emit.q = ps2_set_regs(emit.q, 2, regs, vals);
+        }
         emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, want_tr));
         emit.translucent = want_tr;
         emit.tme = false;
         emit.cur_tex = -1;
         for (i = 0; i < g_draw_count; ++i) {
             const ps2_draw_cmd_t *cmd = &g_draws[i];
-            bool is_tr = (cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u;
-            if (is_tr != want_tr) continue;
+            bool is_tr = R3D_FLAGS_IS_TRANSLUCENT(cmd->flags);
+            bool is_add = (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
+            if (is_tr != want_tr || (want_tr && is_add != want_add)) continue;
             ps2_bind_3d(&emit, cmd->tex);
             sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
                                        g_cam.znear, &g_light, cmd->tint, cmd->flags,
@@ -808,6 +821,11 @@ void r3d_end_frame(void) {
 
     /* 2D HUD pass */
     q = emit.q;
+    {
+        /* Le HUD attend le blend alpha standard : restaure ALPHA_1 après la passe additive. */
+        u64 reg = PS2_GSREG_ALPHA_1, val = PS2_ALPHA_BLEND;
+        q = ps2_set_regs(q, 1, &reg, &val);
+    }
     {
         /* HUD : texte et bordures nets -> DTHE=0 ; FGE=0 dans le PRIM sprite ci-dessous. */
         u64 reg = PS2_GSREG_DTHE, val = 0u;

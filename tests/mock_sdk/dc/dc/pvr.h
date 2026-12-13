@@ -49,6 +49,14 @@ typedef void *pvr_ptr_t;
 #define PVR_DEPTHCMP_GEQUAL    6
 #define PVR_DEPTHCMP_ALWAYS    7
 
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_header.h
+ * (enum pvr_blend_mode_t : ZERO=0, ONE=1, OTHER_COLOR=2, INV_OTHER_COLOR=3, SRCALPHA=4,
+ * INV_SRCALPHA=5, DESTALPHA=6, INV_DESTALPHA=7). */
+#define PVR_BLEND_ZERO         0
+#define PVR_BLEND_ONE          1
+#define PVR_BLEND_SRCALPHA     4
+#define PVR_BLEND_INVSRCALPHA  5
+
 #define PVR_DEPTHWRITE_ENABLE  0
 #define PVR_DEPTHWRITE_DISABLE 1
 

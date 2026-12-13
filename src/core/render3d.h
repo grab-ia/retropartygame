@@ -13,8 +13,17 @@ enum {
     R3D_FLAG_UNLIT          = (1u << 0),
     R3D_FLAG_TRANSLUCENT    = (1u << 1),
     R3D_FLAG_DOUBLE_SIDED   = (1u << 2),
-    R3D_FLAG_NO_DEPTH_WRITE = (1u << 3)
+    R3D_FLAG_NO_DEPTH_WRITE = (1u << 3),
+    /* Blending additif (lasers, ondes de choc, explosions) : dst = src.rgb * src.a + dst.
+     * IMPLIQUE R3D_FLAG_TRANSLUCENT : les backends traitent ADDITIVE comme
+     * TRANSLUCENT|ADDITIVE. Combiner avec R3D_FLAG_NO_DEPTH_WRITE pour les effets.
+     * PC : glBlendFunc(SRC_ALPHA, ONE) ; DC : PVR_BLEND_SRCALPHA/PVR_BLEND_ONE (liste TR) ;
+     * PS2 : ALPHA_1 = (Cs - 0) * As + Cd (0x48) + COLCLAMP. */
+    R3D_FLAG_ADDITIVE       = (1u << 4)
 };
+
+/* Vrai si le draw doit passer dans la liste translucide (TRANSLUCENT ou ADDITIVE). */
+#define R3D_FLAGS_IS_TRANSLUCENT(f) (((f) & (R3D_FLAG_TRANSLUCENT | R3D_FLAG_ADDITIVE)) != 0u)
 
 typedef struct r3d_camera_t {
     vec3_t pos;
