@@ -131,7 +131,26 @@ int main(int argc, char **argv) {
             if (frame_dt < 0.0f) frame_dt = 0.0f;
             accum += frame_dt;
 
-            platform_poll_input(&input);
+            {
+                /* #45 : au-delà de 60 Hz (écran 120/144 Hz, vsync coupée), certaines frames
+                 * n'exécutent aucun pas fixe. Le front « pressed » calculé par
+                 * input_update_pad() à la frame suivante écrasait alors l'appui : menus
+                 * capricieux. Les fronts non consommés sont reportés jusqu'au prochain pas. */
+                uint32_t carry_pressed[DCG_MAX_PLAYERS], carry_released[DCG_MAX_PLAYERS];
+                bool carry_debug = input.toggle_debug;
+                uint32_t carry_bots = input.toggle_bot_mask;
+                for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                    carry_pressed[i] = input.pads[i].pressed;
+                    carry_released[i] = input.pads[i].released;
+                }
+                platform_poll_input(&input);
+                for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                    input.pads[i].pressed |= carry_pressed[i];
+                    input.pads[i].released |= carry_released[i];
+                }
+                input.toggle_debug = input.toggle_debug || carry_debug;
+                input.toggle_bot_mask |= carry_bots;
+            }
             while (accum >= DCG_FIXED_DT) {
                 game_update(&game, &input, DCG_FIXED_DT);
                 /* Clear edge-triggered bits between multiple fixed steps in one frame */
