@@ -154,5 +154,7 @@ void      pvr_poly_cxt_txr(pvr_poly_cxt_t *dst, int list, int textureformat,
                            int tw, int th, pvr_ptr_t textureaddr, int filtering);
 void      pvr_poly_compile(pvr_poly_hdr_t *dst, const pvr_poly_cxt_t *src);
 int       pvr_prim(const void *data, size_t size);
+void     *pvr_dr_target(void);
+void      pvr_dr_commit(const void *addr);
 
 #endif
