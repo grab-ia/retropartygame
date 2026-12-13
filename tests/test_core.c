@@ -134,34 +134,66 @@ static void test_sw_pipeline(void) {
         {  0.5f, 0.0f, 0.0f,  2.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
         {  0.0f, 1.0f,-1.0f, -1.0f, 0.5f, 1.0f, 255, 255, 255, 255 }
     };
+    sw_clip_vert_t in_off_left[3] = {
+        { -5.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 255, 255, 255, 255 },
+        { -4.0f, 1.0f, 0.0f, 2.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
+        { -3.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 255, 255, 255, 255 }
+    };
     sw_clip_vert_t out[2][3];
     int n1 = sw_pipeline_clip_triangle(in_1in, 0.2f, out);
     int n2 = sw_pipeline_clip_triangle(in_2in, 0.2f, out);
+    int n_off = sw_pipeline_clip_triangle(in_off_left, 0.2f, out);
     assert(n1 == 1);
     assert(n2 == 2);
+    assert(n_off == 0);
 
-    /* Front-face vs back-face culling test on cube */
+    /* Front-face vs back-face culling, frustum culling, and shared-vertex cache tests */
     {
         r3d_mesh_t cube = mesh_create_cube();
+        r3d_mesh_t sphere = mesh_create_sphere(12, 8);
         mat4_t model = mat4_identity();
         mat4_t view = mat4_look_at(vec3_make(0.0f, 2.0f, 5.0f),
                                    vec3_make(0.0f, 0.0f, 0.0f),
                                    vec3_make(0.0f, 1.0f, 0.0f));
         mat4_t proj = mat4_perspective(DCG_DEG2RAD(50.0f), 4.0f / 3.0f, 0.2f, 50.0f);
         r3d_light_t light = { vec3_make(0.3f, 0.9f, 0.4f), R3D_COLOR_WHITE, r3d_rgb(70,70,90) };
-        int emitted_culled = sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
-                                                        &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
-                                                        640.0f, 480.0f, count_tri_cb, &emitted_culled);
         int tmp_culled = 0, tmp_ds = 0;
+        int off_l = 0, off_r = 0, off_b = 0;
+        int sp_culled = 0, sp_ds = 0;
+        mat4_t m_left = mat4_translate(-50.0f, 0.0f, 0.0f);
+        mat4_t m_right = mat4_translate(50.0f, 0.0f, 0.0f);
+        mat4_t m_behind = mat4_translate(0.0f, 0.0f, 20.0f);
+
         sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
                                    &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
                                    640.0f, 480.0f, count_tri_cb, &tmp_culled);
         sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
                                    &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
                                    640.0f, 480.0f, count_tri_cb, &tmp_ds);
-        (void)emitted_culled;
         assert(tmp_culled >= 4 && tmp_culled <= 6);
         assert(tmp_ds == 12);
+
+        sw_pipeline_transform_mesh(&cube, &m_left, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                   640.0f, 480.0f, count_tri_cb, &off_l);
+        sw_pipeline_transform_mesh(&cube, &m_right, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                   640.0f, 480.0f, count_tri_cb, &off_r);
+        sw_pipeline_transform_mesh(&cube, &m_behind, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                   640.0f, 480.0f, count_tri_cb, &off_b);
+        assert(off_l == 0 && off_r == 0 && off_b == 0);
+
+        sw_pipeline_transform_mesh(&sphere, &model, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                   640.0f, 480.0f, count_tri_cb, &sp_culled);
+        sw_pipeline_transform_mesh(&sphere, &model, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                   640.0f, 480.0f, count_tri_cb, &sp_ds);
+        assert(sp_culled > 20 && sp_culled <= 192);
+        assert(sp_ds >= sp_culled && sp_ds <= 192);
+
+        mesh_destroy(&sphere);
         mesh_destroy(&cube);
     }
     printf("[PASS] sw_pipeline clipping & culling\n");

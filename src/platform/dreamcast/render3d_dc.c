@@ -2,6 +2,7 @@
 #include "core/sw_pipeline.h"
 
 #include <dc/pvr.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,6 +43,17 @@ static int           g_draw_count = 0;
 static dc_quad_cmd_t g_quads[DC_MAX_QUADS];
 static int           g_quad_count = 0;
 
+/* Signalement unique des depassements de capacite (aligne sur render3d_ps2.c). */
+#define DC_OVF_DRAWS 1u
+#define DC_OVF_QUADS 2u
+static unsigned      g_overflow_reported = 0u;
+
+static void dc_report_overflow(unsigned kind, const char *what) {
+    if (g_overflow_reported & kind) return;
+    g_overflow_reported |= kind;
+    printf("[render3d_dc] capacite depassee (%s) : elements ignores\n", what);
+}
+
 static r3d_camera_t  g_cam;
 static r3d_light_t   g_light;
 static mat4_t        g_view;
@@ -54,7 +66,7 @@ bool r3d_init(void) {
     memset(&params, 0, sizeof(params));
     params.opb_sizes[PVR_LIST_OP_POLY] = PVR_BINSIZE_16;
     params.opb_sizes[PVR_LIST_TR_POLY] = PVR_BINSIZE_16;
-    params.vertex_buf_size = 512 * 1024;
+    params.vertex_buf_size = 1024 * 1024;
     if (pvr_init(&params) < 0) {
         return false;
     }
@@ -148,7 +160,11 @@ void r3d_set_light(const r3d_light_t *light) {
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
     dc_draw_cmd_t *cmd;
-    if (!mesh || g_draw_count >= DC_MAX_DRAWS) return;
+    if (!mesh) return;
+    if (g_draw_count >= DC_MAX_DRAWS) {
+        dc_report_overflow(DC_OVF_DRAWS, "DC_MAX_DRAWS");
+        return;
+    }
     cmd = &g_draws[g_draw_count++];
     cmd->mesh  = mesh;
     cmd->model = model ? *model : mat4_identity();
@@ -165,7 +181,10 @@ void r3d_draw_quad_2d(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1,
                       r3d_color_t color, r3d_tex_t tex) {
     dc_quad_cmd_t *q;
-    if (g_quad_count >= DC_MAX_QUADS) return;
+    if (g_quad_count >= DC_MAX_QUADS) {
+        dc_report_overflow(DC_OVF_QUADS, "DC_MAX_QUADS");
+        return;
+    }
     q = &g_quads[g_quad_count++];
     q->x = x; q->y = y; q->w = w; q->h = h;
     q->u0 = u0; q->v0 = v0; q->u1 = u1; q->v1 = v1;
@@ -192,7 +211,6 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
 
     for (k = 0; k < 3; ++k) {
         pvr_vertex_t pv;
-        memset(&pv, 0, sizeof(pv));
         pv.flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         pv.x = tri->v[k].sx;
         pv.y = tri->v[k].sy;
@@ -200,69 +218,92 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
         pv.u = tri->v[k].u;
         pv.v = tri->v[k].v;
         pv.argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
+        pv.oargb = 0u;
         pvr_prim(&pv, sizeof(pv));
     }
 }
 
 static void submit_3d_list(int list_type, bool translucent_pass) {
     int i;
+    r3d_tex_t active_tex = (r3d_tex_t)-2;
+    bool active_no_dw = false;
+
     for (i = 0; i < g_draw_count; ++i) {
         const dc_draw_cmd_t *cmd = &g_draws[i];
         bool is_tr = (cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u;
-        pvr_poly_cxt_t cxt;
+        r3d_tex_t eff_tex;
+        bool no_dw;
         dc_emit_ctx_t ctx;
-        bool has_tex;
 
         if (is_tr != translucent_pass) continue;
-        has_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used);
+        eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                      ? cmd->tex : R3D_TEX_NONE;
+        no_dw = (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
 
-        if (has_tex) {
-            const dc_tex_t *t = &g_textures[cmd->tex];
-            pvr_poly_cxt_txr(&cxt, list_type,
-                             PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
-                             t->w, t->h, t->vram, PVR_FILTER_NONE);
+        memset(&ctx, 0, sizeof(ctx));
+        if (eff_tex == active_tex && no_dw == active_no_dw) {
+            ctx.hdr_sent = true;
         } else {
-            pvr_poly_cxt_col(&cxt, list_type);
+            pvr_poly_cxt_t cxt;
+            if (eff_tex != R3D_TEX_NONE) {
+                const dc_tex_t *t = &g_textures[eff_tex];
+                pvr_poly_cxt_txr(&cxt, list_type,
+                                 PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                                 t->w, t->h, t->vram, PVR_FILTER_NONE);
+            } else {
+                pvr_poly_cxt_col(&cxt, list_type);
+            }
+            cxt.gen.culling = PVR_CULLING_NONE;
+            if (no_dw) {
+                cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
+            }
+            pvr_poly_compile(&ctx.hdr, &cxt);
+            ctx.hdr_sent = false;
         }
-        cxt.gen.culling = PVR_CULLING_NONE;
-        if (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) {
-            cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-        }
-        pvr_poly_compile(&ctx.hdr, &cxt);
-        ctx.hdr_sent = false;
 
         sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
                                    g_cam.znear, &g_light, cmd->tint, cmd->flags,
                                    DCG_VIRTUAL_W, DCG_VIRTUAL_H, dc_emit_tri, &ctx);
+
+        if (ctx.hdr_sent) {
+            active_tex = eff_tex;
+            active_no_dw = no_dw;
+        }
     }
 }
 
 static void submit_2d_quads(void) {
     int i;
+    r3d_tex_t last_tex = (r3d_tex_t)-2;
+    pvr_vertex_t v;
+
+    v.oargb = 0u;
     for (i = 0; i < g_quad_count; ++i) {
         const dc_quad_cmd_t *q = &g_quads[i];
-        pvr_poly_cxt_t cxt;
-        pvr_poly_hdr_t hdr;
-        pvr_vertex_t v;
+        r3d_tex_t eff_tex = (q->tex >= 0 && q->tex < DC_MAX_TEXTURES && g_textures[q->tex].used)
+                                ? q->tex : R3D_TEX_NONE;
         uint32_t col = pack_argb(q->color.a, q->color.r, q->color.g, q->color.b);
         float z = 5.0f + (float)i * 0.001f;
-        bool has_tex = (q->tex >= 0 && q->tex < DC_MAX_TEXTURES && g_textures[q->tex].used);
 
-        if (has_tex) {
-            const dc_tex_t *t = &g_textures[q->tex];
-            pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY,
-                             PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
-                             t->w, t->h, t->vram, PVR_FILTER_NONE);
-        } else {
-            pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
+        if (eff_tex != last_tex) {
+            pvr_poly_cxt_t cxt;
+            pvr_poly_hdr_t hdr;
+            if (eff_tex != R3D_TEX_NONE) {
+                const dc_tex_t *t = &g_textures[eff_tex];
+                pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY,
+                                 PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                                 t->w, t->h, t->vram, PVR_FILTER_NONE);
+            } else {
+                pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
+            }
+            cxt.gen.culling = PVR_CULLING_NONE;
+            cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+            cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
+            pvr_poly_compile(&hdr, &cxt);
+            pvr_prim(&hdr, sizeof(hdr));
+            last_tex = eff_tex;
         }
-        cxt.gen.culling = PVR_CULLING_NONE;
-        cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-        cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-        pvr_poly_compile(&hdr, &cxt);
-        pvr_prim(&hdr, sizeof(hdr));
 
-        memset(&v, 0, sizeof(v));
         v.argb = col;
         v.z = z;
 
