@@ -6,11 +6,11 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact bootable `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13)), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **9 mini-jeux 3D** (`#52`), `R3D_FLAG_ADDITIVE` (`#53`), `R3D_FLAG_SPECULAR` (`#54`, `#56`, `#59`), mipmaps PVR2 + multi-VMU + `mat4_trs` analytique (`#59`).
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13) + `make ps2-iso` & artefact `.iso` (`#60`, `#64`) + `ZBUF_1.ZMSK` (`#61`)), gouvernance autonome (`#40`), **8 joueurs max**, **9 mini-jeux 3D** (`#52`), `R3D_FLAG_ADDITIVE` (`#53`), `R3D_FLAG_SPECULAR` (`#54`, `#56`, `#59`), mipmaps PVR2 + multi-VMU + `mat4_trs` analytique (`#59`).
 - **`feat/ag-62-cyber-dodge-minigame` (Antigravity, closes #62)** : ajout du 10e mini-jeu 3D `mg_cyber_dodge.c` (*Balle Cosmique*).
 - **Prochaines tâches ouvertes** :
-  - `#17` (`agent:claude`, `blocked`) : PR #60 (`make ps2-iso` + `SYSTEM.CNF`), artefact CI `ps2-iso` à câbler + test PCSX2 humain (L2).
-  - `#57` (`agent:claude`, `platform:ps2`) : PR #61 (PR A `ZMSK` ouverte) ; restant PR B (tri passe 0), C (spéculaire séparé), D (mipmaps VRAM).
+  - `#17` (`agent:claude`, `blocked`) : artefact CI **`dreamcastagne-ps2-iso`** prêt (`#60` + `#64`) ; test PCSX2 humain (L2) en attente.
+  - `#57` (`agent:claude`, `platform:ps2`) : PR A (`#61`, `ZMSK`) fusionnée ; restant PR B (tri passe 0), C (spéculaire séparé), D (mipmaps VRAM).
 
 ---
 
@@ -120,4 +120,6 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Antigravity #55 : citation KOS `pvr_legacy.h` (`mock_sdk`), clé opaque PVR2 `(tex, no_dw, spec)`, spéculaire orthogonal exact `(mv)^{-T}` dans `sw_pipeline.c`, déploiement `ADDITIVE`/`SPECULAR` (trophées, patinoire `mg_ice_drift`, vaisseaux/lasers `mg_space_duel`, ondes de choc) (niveau L0 local, L1 via CI run `49168410225`, fusionné #56)
 - [2026-12-13] Antigravity #58 : mipmaps matériels PVR2 Dreamcast (`PVR_MIPMAP_ENABLE`) + multi-VMU, spéculaire PC calibré + `GL_CLAMP_TO_EDGE`, `mat4_trs` analytique, déploiement complet `ADDITIVE`/`SPECULAR` (pion, podium, `bomb_tag`, `color_floor`, `hyper_slalom`, `star_rush`) (niveau L1 via CI run `49170523108`, fusionné #59)
 - [2026-12-13] Claude #17 (Relates to) : cible `make ps2-iso` + `scripts/build_ps2_iso.sh` (SYSTEM.CNF `BOOT2` + ELF, ISO9660 niveau 1) pour contourner le chemin `host:` de PCSX2 Flatpak (niveau L1 via CI run `49171192207`, fusionné #60)
+- [2026-12-13] Antigravity #17 (CI) : ajout du job `ps2-iso` dans `.github/workflows/ci.yml` produisant l'artefact `dreamcastagne-ps2-iso` (`dreamcastagne-ps2.iso`) (niveau L1 via CI run `49171525160`, fusionné #64)
+- [2026-12-13] Claude #57 (PR A) : PS2 `R3D_FLAG_NO_DEPTH_WRITE` -> `ZBUF_1.ZMSK` (passes 0/1/2, restauré avant passe suivante/HUD ; `address >> 11` vérifié contre `ps2sdk f59ffda`) (niveau L1 via CI run `49171577327`, fusionné #61)
 - [2026-12-13] Antigravity #62 : 10e mini-jeu 3D `mg_cyber_dodge.c` (`Balle Cosmique`, arène néon, orbes plasma ricocheurs, bouclier déflecteur, bots IA, FX spéculaires/additifs) (niveau L1 via CI run `49171302051`)
