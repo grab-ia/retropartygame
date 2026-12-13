@@ -1,9 +1,11 @@
 #include "minigames/registry.h"
 
 extern const dcg_minigame_t MG_ARENA_BRAWL;
+extern const dcg_minigame_t MG_HYPER_SLALOM;
 
 static const dcg_minigame_t *const g_minigames[] = {
-    &MG_ARENA_BRAWL
+    &MG_ARENA_BRAWL,
+    &MG_HYPER_SLALOM
 };
 
 int mg_registry_count(void) {
