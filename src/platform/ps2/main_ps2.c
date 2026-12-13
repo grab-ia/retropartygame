@@ -8,7 +8,8 @@
 #include <tamtypes.h>
 
 int main(int argc, char **argv) {
-    dcg_game_t game;
+    /* static : ~66 Ko (buffer d'état mini-jeu), plus que la pile principale KallistiOS (64 Ko, #43). */
+    static dcg_game_t game;
     dcg_input_t input;
     uint64_t prev_ms;
     float accum = 0.0f;

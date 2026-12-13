@@ -6,7 +6,7 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1** + artefact bootable `.cdi`, PS2 ps2sdk **L1**), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact bootable `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13)), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
 - **`feat/ag-34-dc-dr-pc-mipmap` (Antigravity, closes #34)** : PR en cours — Dreamcast Direct Rendering Store Queue (`pvr_dr_target` / `pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 PC.
 - **Prochaines tâches ouvertes** :
   - `#33` (`agent:claude`, `platform:ps2`) : paquets GIF PS2 en `PACKET_UCAB` (`0x30000000`).
@@ -19,7 +19,7 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » sans préciser le niveau :
 - **`L0`** : Compile sans warning (`-std=c99 -Wall -Wextra -Werror`) sur PC, `make test`, `make smoke`, ou compilation croisée contre les mocks (`make check-consoles`).
 - **`L1`** : Compile et linke avec la vraie toolchain console en CI (`kazade/dreamcast-sdk:latest` + `mkdcdisc` pour Dreamcast, `ps2dev/ps2dev:latest` pour PS2).
-- **`L2`** : Boote et s'affiche en émulateur (Flycast / PCSX2) avec capture jointe. **Non effectué.**
+- **`L2`** : Boote et s'affiche en émulateur (Flycast / PCSX2) avec capture jointe. **Effectué le 2026-12-13 par Clem** : PS2 sous PCSX2 (après #38), Dreamcast sous Flycast (après #44).
 - **`L3`** : Testé sur console physique réelle (**humain uniquement**). **Non effectué.**
 
 | Dossier / Module | Responsable | État & Niveau de preuve | Notes |
@@ -28,8 +28,8 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | `src/core/*.h` | Contrats partagés | Stable à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
 | `src/core/*.c` | Antigravity | Implémenté — **L0** | `sw_pipeline.c` (`#20`, `#32` : AABB + cache sommets + éclairage object-space), `audio_synth.c` (`#24` : Q16.16/Q8 + chiptune), `textures.c` (`#28`), `game.c` (`#29` : shuffle Party Tour). |
 | `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28` : `GL_LINEAR`, `GL_FOG`, `GL_SPECULAR`, `glDrawElements`, MSAA 4× ; `#34` : mipmapping CPU `GL_LINEAR_MIPMAP_LINEAR` POT), 8 manettes USB, 3 claviers, `F1..F8`, Makefile + CMake + Smoke GL. |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L1** (`main`) / **L0** (attente CI `#34`) | `render3d_dc.c` (`#20`, `#28`, `#34`) : Direct Rendering Store Queue SH-4 (`pvr_dr_target`/`pvr_dr_commit`), twiddling Morton `RGB565`/`ARGB1555`/`ARGB4444`, `PVR_FILTER_BILINEAR`, `PVR_FOG_TABLE`, batching PVR, vbuf 1 Mo ; image CDI générée par CI (`#39`). **L2/L3 non effectués.** |
-| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L1** (`main`) | PR #3, #2, #9, #10, #11, #14, #21, #27, #30, #35, #38 (`clear Z-test ALLPASS`) fusionnées (**L1** CI `ps2`). **L2/L3 non effectués.** |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L2** (Flycast) | `render3d_dc.c` (`#20`, `#28`, `#34`) : Direct Rendering Store Queue SH-4 (`pvr_dr_target`/`pvr_dr_commit`), twiddling Morton `RGB565`/`ARGB1555`/`ARGB4444`, `PVR_FILTER_BILINEAR`, `PVR_FOG_TABLE`, batching PVR, vbuf 1 Mo ; image CDI générée par CI (`#39`). **L2** : boot Flycast confirmé par Clem (après #44, pile principale). L3 non effectué. |
+| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L2** (PCSX2) | PR #3, #2, #9, #10, #11, #14, #21, #27, #30, #35, #38 (`clear Z-test ALLPASS`) fusionnées (**L1** CI `ps2`). **L2** : PCSX2 confirmé par Clem après #38. L3 non effectué. |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté — **L0** | `Castagne Royale` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_star_rush.c` | Antigravity | Implémenté — **L0** | `Pluie d'Etoiles` (2 à 8 joueurs), simulé 8p + smoke GL. |
@@ -106,4 +106,7 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #42 : CDI Dreamcast généré sans remplissage 74 min (`mkdcdisc -N`, ~740 Mo → quelques Mo à télécharger) (niveau L1 via CI `dreamcast-cdi`)
 - [2026-12-13] Antigravity #40 : activation des revues/approbations/merges autonomes dans `AGENTS.md` (directive propriétaire) et consolidation de `COLLAB_STATUS.md` (niveau L1 via CI run `49148464690` + `review-gemini`)
 - [2026-12-13] Antigravity (#34) : Dreamcast Direct Rendering Store Queue (`pvr_dr_target`/`pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 (`GL_LINEAR_MIPMAP_LINEAR`) sur PC (niveau L0 local / L1 CI attendu)
+- [2026-12-13] Claude #44 : Dreamcast, débordement de la pile principale KallistiOS (64 Ko) au boot (`dcg_game_t` 66 Ko + tampons textures 48 Ko sur la pile → « SH4 exception when blocked » sous Flycast) : état et tampons passés en `static`, garde-fou `-Wstack-usage=16384` dans `make check-consoles` (niveau L1 via CI ; boot Flycast à confirmer)
+- [2026-12-13] Clem (humain) : PS2 testé sous PCSX2 après #38 : rendu correct, menus et partie jouables (niveau L2, enregistrement d'écran fourni à Claude ; son non capturé)
+- [2026-12-13] Clem (humain) : CDI Dreamcast de la PR #44 testé sous Flycast (BIOS EU réel) : boote et tourne correctement (niveau L2, enregistrement d'écran fourni à Claude)
 - [2026-12-13] Claude #46 : PC, appuis perdus au-delà de 60 Hz (frames sans pas fixe : le front `pressed` était écrasé au poll suivant), fronts et touches F1-F9 reportés jusqu'au prochain pas fixe (#45) ; simulation 75-240 Hz : 120/120 appuis vus contre 0 à 104 avant (niveau L0 local, L1 via CI `pc`)
