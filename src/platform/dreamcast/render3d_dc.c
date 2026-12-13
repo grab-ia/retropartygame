@@ -15,6 +15,9 @@ typedef struct dc_tex_t {
     pvr_ptr_t vram;
     int       w;
     int       h;
+    int       pvr_fmt;
+    int       filter;
+    bool      clamp_uv;
 } dc_tex_t;
 
 typedef struct dc_draw_cmd_t {
@@ -61,6 +64,28 @@ static mat4_t        g_proj;
 static r3d_color_t   g_clear_color;
 static int           g_draw_calls = 0;
 
+static bool dc_is_pow2(int v) {
+    return (v >= 8) && ((v & (v - 1)) == 0);
+}
+
+/* Morton bit-interleaving matching KallistiOS PVR2 16-bit twiddler (y on even bits, x on odd bits). */
+static uint32_t dc_twiddle_spread(uint32_t v) {
+    v = (v | (v << 8)) & 0x00FF00FFu;
+    v = (v | (v << 4)) & 0x0F0F0F0Fu;
+    v = (v | (v << 2)) & 0x33333333u;
+    v = (v | (v << 1)) & 0x55555555u;
+    return v;
+}
+
+static uint32_t dc_twiddle_index(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    uint32_t min_dim = (w < h) ? w : h;
+    uint32_t mask = min_dim - 1u;
+    uint32_t tx = x & mask;
+    uint32_t ty = y & mask;
+    uint32_t block = (x / min_dim + y / min_dim) * min_dim * min_dim;
+    return block + (dc_twiddle_spread(ty) | (dc_twiddle_spread(tx) << 1));
+}
+
 bool r3d_init(void) {
     pvr_init_params_t params;
     memset(&params, 0, sizeof(params));
@@ -71,6 +96,8 @@ bool r3d_init(void) {
         return false;
     }
     memset(g_textures, 0, sizeof(g_textures));
+    pvr_fog_table_color(1.0f, 0.08f, 0.10f, 0.22f);
+    pvr_fog_table_exp2(0.018f);
     g_view = mat4_identity();
     g_proj = mat4_perspective(DCG_DEG2RAD(50.0f), 640.0f / 480.0f, 0.3f, 100.0f);
     g_cam.znear = 0.3f;
@@ -89,35 +116,92 @@ void r3d_shutdown(void) {
 }
 
 r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
-    int i, p;
-    uint16_t *argb;
+    int i;
+    uint16_t *tex16;
     pvr_ptr_t vram;
 
     if (!rgba8888 || width <= 0 || height <= 0) return R3D_TEX_NONE;
     for (i = 0; i < DC_MAX_TEXTURES; ++i) {
         if (!g_textures[i].used) {
             size_t px_count = (size_t)width * (size_t)height;
+            bool all_opaque = true;
+            bool binary_alpha = true;
+            bool can_twiddle = dc_is_pow2(width) && dc_is_pow2(height);
+            int p, pvr_fmt, filter;
+            bool clamp_uv;
+
+            for (p = 0; p < (int)px_count; ++p) {
+                uint8_t a = rgba8888[p * 4 + 3];
+                if (a != 255u) {
+                    all_opaque = false;
+                    if (a != 0u) {
+                        binary_alpha = false;
+                        break;
+                    }
+                }
+            }
+
             vram = pvr_mem_malloc(px_count * 2u);
             if (!vram) return R3D_TEX_NONE;
-            argb = (uint16_t *)malloc(px_count * sizeof(uint16_t));
-            if (!argb) {
+            tex16 = (uint16_t *)malloc(px_count * sizeof(uint16_t));
+            if (!tex16) {
                 pvr_mem_free(vram);
                 return R3D_TEX_NONE;
             }
-            for (p = 0; p < (int)px_count; ++p) {
-                uint8_t r = rgba8888[p * 4 + 0] >> 4;
-                uint8_t g = rgba8888[p * 4 + 1] >> 4;
-                uint8_t b = rgba8888[p * 4 + 2] >> 4;
-                uint8_t a = rgba8888[p * 4 + 3] >> 4;
-                argb[p] = (uint16_t)((a << 12) | (r << 8) | (g << 4) | b);
-            }
-            pvr_txr_load(argb, vram, (uint32_t)(px_count * 2u));
-            free(argb);
 
-            g_textures[i].used = true;
-            g_textures[i].vram = vram;
-            g_textures[i].w = width;
-            g_textures[i].h = height;
+            if (all_opaque) {
+                pvr_fmt = PVR_TXRFMT_RGB565;
+                filter = PVR_FILTER_BILINEAR;
+                clamp_uv = false;
+            } else if (binary_alpha) {
+                /* 1-bit alpha font atlas: 5-5-5 RGB precision + crisp point sampling */
+                pvr_fmt = PVR_TXRFMT_ARGB1555;
+                filter = PVR_FILTER_NONE;
+                clamp_uv = true;
+            } else {
+                pvr_fmt = PVR_TXRFMT_ARGB4444;
+                filter = PVR_FILTER_BILINEAR;
+                clamp_uv = true;
+            }
+            pvr_fmt |= can_twiddle ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
+
+            for (p = 0; p < (int)px_count; ++p) {
+                uint8_t r = rgba8888[p * 4 + 0];
+                uint8_t g = rgba8888[p * 4 + 1];
+                uint8_t b = rgba8888[p * 4 + 2];
+                uint8_t a = rgba8888[p * 4 + 3];
+                uint16_t packed;
+                uint32_t dst_idx;
+
+                if (all_opaque) {
+                    packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                } else if (binary_alpha) {
+                    packed = (uint16_t)(((a ? 1u : 0u) << 15) |
+                                        ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+                } else {
+                    packed = (uint16_t)(((a >> 4) << 12) |
+                                        ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                }
+
+                if (can_twiddle) {
+                    uint32_t x = (uint32_t)(p % width);
+                    uint32_t y = (uint32_t)(p / width);
+                    dst_idx = dc_twiddle_index(x, y, (uint32_t)width, (uint32_t)height);
+                } else {
+                    dst_idx = (uint32_t)p;
+                }
+                tex16[dst_idx] = packed;
+            }
+            pvr_txr_load(tex16, vram, (uint32_t)(px_count * 2u));
+            free(tex16);
+
+            g_textures[i].used     = true;
+            g_textures[i].vram     = vram;
+            g_textures[i].w        = width;
+            g_textures[i].h        = height;
+            g_textures[i].pvr_fmt  = pvr_fmt;
+            g_textures[i].filter   = filter;
+            g_textures[i].clamp_uv = clamp_uv;
             return (r3d_tex_t)i;
         }
     }
@@ -134,13 +218,15 @@ void r3d_destroy_texture(r3d_tex_t tex) {
 }
 
 void r3d_begin_frame(r3d_color_t clear_color) {
+    float r = (float)clear_color.r / 255.0f;
+    float g = (float)clear_color.g / 255.0f;
+    float b = (float)clear_color.b / 255.0f;
     g_clear_color = clear_color;
     g_draw_count = 0;
     g_quad_count = 0;
     g_draw_calls = 0;
-    pvr_set_bg_color((float)clear_color.r / 255.0f,
-                     (float)clear_color.g / 255.0f,
-                     (float)clear_color.b / 255.0f);
+    pvr_set_bg_color(r, g, b);
+    pvr_fog_table_color(1.0f, r, g, b);
 }
 
 void r3d_set_camera(const r3d_camera_t *cam) {
@@ -247,13 +333,16 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             pvr_poly_cxt_t cxt;
             if (eff_tex != R3D_TEX_NONE) {
                 const dc_tex_t *t = &g_textures[eff_tex];
-                pvr_poly_cxt_txr(&cxt, list_type,
-                                 PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
-                                 t->w, t->h, t->vram, PVR_FILTER_NONE);
+                pvr_poly_cxt_txr(&cxt, list_type, t->pvr_fmt,
+                                 t->w, t->h, t->vram, t->filter);
+                if (t->clamp_uv) {
+                    cxt.txr.uv_clamp = PVR_UVCLAMP_UV;
+                }
             } else {
                 pvr_poly_cxt_col(&cxt, list_type);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
+            cxt.gen.fog_type = PVR_FOG_TABLE;
             if (no_dw) {
                 cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
             }
@@ -290,13 +379,16 @@ static void submit_2d_quads(void) {
             pvr_poly_hdr_t hdr;
             if (eff_tex != R3D_TEX_NONE) {
                 const dc_tex_t *t = &g_textures[eff_tex];
-                pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY,
-                                 PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
-                                 t->w, t->h, t->vram, PVR_FILTER_NONE);
+                pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, t->pvr_fmt,
+                                 t->w, t->h, t->vram, t->filter);
+                if (t->clamp_uv) {
+                    cxt.txr.uv_clamp = PVR_UVCLAMP_UV;
+                }
             } else {
                 pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
+            cxt.gen.fog_type = PVR_FOG_DISABLE;
             cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
             cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
             pvr_poly_compile(&hdr, &cxt);
