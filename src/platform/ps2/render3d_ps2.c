@@ -241,12 +241,16 @@ static u64 ps2_prim_tri(bool tme, bool abe) {
 }
 
 /* Poser TEX0_1 + TEX1_1 (bilinéaire ou plus proche voisin) ; use_mip : pyramide GS
- * (MMIN = LINEAR_MIPMAP_NEAREST) + MIPTBP1/2 si la texture en possède une. Réservé au 3D
+ * (MMIN = LINEAR_MIPMAP_NEAREST, K = -3.0) + MIPTBP1/2 si la texture en possède une. Réservé au 3D
  * (LOD dérivé de Q = 1/w) : le HUD (sprites FST, Q = 1) passe use_mip = false. */
 static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest, bool use_mip) {
     bool mip = use_mip && !nearest && g_tex[tex].mxl > 0;
-    /* MMAG=1 ; MMIN=1 (LINEAR) ou 5 (LINEAR_MIPMAP_NEAREST) ; MXL ; L=0, K=0 (LOD = -log2 Q). */
-    u64 tex1 = nearest ? 0u : (1u << 5) | ((mip ? 5u : 1u) << 6);
+    /* MMAG=1 ; MMIN=1 (LINEAR) ou 4 (LINEAR_MIPMAP_NEAREST, 1 seul niveau lu : pas de surcoût
+     * trilinéaire) ; MXL ; L=0 ; K=-3.0 (S7.4 signé, bits 32..43 de TEX1 : GS manual §4.2) car
+     * LOD = -log2(Q) + K avec Q = 1/w ~ 1/8..1/16 dans nos arènes : sans biais, le niveau 3-4
+     * serait déjà choisi au premier plan. */
+    u64 tex1 = nearest ? 0u : (1u << 5) | ((mip ? 4u : 1u) << 6);
+    if (mip) tex1 |= (u64)((-48) & 0xFFF) << 32;
     /* draw_setup_environment() (appelé à chaque frame) met CLAMP_1 en WRAP_CLAMP : on le
      * réécrit ici. REPEAT (0) pour les textures 3D (UV > 1), CLAMP (WMS=WMT=1) pour la police. */
     u64 clamp = nearest ? 0x05u : 0x00u;
@@ -503,7 +507,7 @@ bool r3d_init(void) {
         g_fb[i].psm     = PS2_FB_PSM;
         g_fb[i].mask    = 0;
         g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, PS2_FB_PSM, GRAPH_ALIGN_PAGE);
-        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_UCAB);
+        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_NORMAL);
         if (!g_packets[i]) return false;
     }
 
@@ -1062,12 +1066,10 @@ void r3d_end_frame(void) {
     sprite_batch_flush(&hud_batch);
 
     q = draw_finish(q);
-    /* Paquet en UCAB (0x30000000, ps2sdk f59ffda packet.h) : écritures via le write-combining
-     * buffer, sans passer par le D-cache, donc pas de FlushCache(WRITEBACK_DCACHE).
-     * sync.l vide le write-combining buffer avant que le DMAC ne lise la RAM. */
-#if defined(__mips__)
-    __asm__ volatile("sync.l" ::: "memory");
-#endif
+    /* Paquet en RAM cachée : FlushCache obligatoire avant DMA (PCSX2 masque ce bug, pas la console).
+     * PACKET_UCAB (#33) a été retiré : l'adresse 0x30000000|phys atteignait le DMAC avec le bit 28
+     * conservé (MADR 0x101a7980 observé sous PCSX2 : "DMA error", "NULL GIFchain", aucune image). */
+    FlushCache(WRITEBACK_DCACHE);
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 
