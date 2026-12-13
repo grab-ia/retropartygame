@@ -127,7 +127,7 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
                 gl_wrap = GL_CLAMP;
             } else {
                 gl_filter = GL_LINEAR;
-                gl_wrap = GL_REPEAT;
+                gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
             }
 
             glGenTextures(1, &id);

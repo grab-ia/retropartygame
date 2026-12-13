@@ -218,15 +218,10 @@ void r3d_destroy_texture(r3d_tex_t tex) {
 }
 
 void r3d_begin_frame(r3d_color_t clear_color) {
-    float r = (float)clear_color.r / 255.0f;
-    float g = (float)clear_color.g / 255.0f;
-    float b = (float)clear_color.b / 255.0f;
     g_clear_color = clear_color;
     g_draw_count = 0;
     g_quad_count = 0;
     g_draw_calls = 0;
-    pvr_set_bg_color(r, g, b);
-    pvr_fog_table_color(1.0f, r, g, b);
 }
 
 void r3d_set_camera(const r3d_camera_t *cam) {
@@ -416,8 +411,12 @@ static void submit_2d_quads(void) {
 }
 
 void r3d_end_frame(void) {
-    (void)g_clear_color;
+    float r = (float)g_clear_color.r / 255.0f;
+    float g = (float)g_clear_color.g / 255.0f;
+    float b = (float)g_clear_color.b / 255.0f;
     pvr_wait_ready();
+    pvr_set_bg_color(r, g, b);
+    pvr_fog_table_color(1.0f, r, g, b);
     pvr_scene_begin();
 
     pvr_list_begin(PVR_LIST_OP_POLY);
