@@ -27,6 +27,13 @@
  * Groupe 1 = PSMCT32/24/16S + PSMZ32/24/16S, groupe 2 = PSMCT16 + PSMZ16.
  * On garde un Z 24 bits (précision) avec un framebuffer 16 bits « S » (groupe 1). */
 #define PS2_FB_PSM       GS_PSM_16S
+
+/* draw_setup_environment() (ps2sdk ee/draw/src/draw.c) règle XYOFFSET à 2048.0 :
+ * le pixel (0,0) du framebuffer correspond donc à la coordonnée primitive (2048,2048).
+ * Les coordonnées primitives sont en 12.4 non signé : [0, 4096). On garde une bande de
+ * garde de 1024 px autour de l'écran et on y découpe les triangles (voir ps2_emit_tri). */
+#define PS2_GS_ORIGIN    2048.0f
+#define PS2_GUARD_BAND   1024.0f
 #define PS2_ZB_PSM       GS_ZBUF_24
 
 typedef struct ps2_draw_cmd_t {
@@ -106,8 +113,8 @@ static qword_t *ps2_set_ztest(qword_t *q, int method) {
 
 static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
                                     float sx, float sy, u32 z24) {
-    int ix = ps2_ftoi4(2048.0f - (float)(PS2_FB_W / 2) + sx);
-    int iy = ps2_ftoi4(2048.0f - (float)(PS2_FB_H / 2) + sy);
+    int ix = ps2_ftoi4(PS2_GS_ORIGIN + sx);
+    int iy = ps2_ftoi4(PS2_GS_ORIGIN + sy);
     u8 gs_a = (u8)(a >> 1);
     q->dw[0] = GS_SET_RGBAQ(r, g, b, gs_a, 0x3F800000u);
     q->dw[1] = GS_SET_XYZ(ix, iy, z24);
@@ -115,27 +122,103 @@ static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b,
     return q;
 }
 
+typedef struct ps2_clip_vert_t {
+    float sx, sy, inv_w;
+    float r, g, b, a;
+} ps2_clip_vert_t;
+
+static ps2_clip_vert_t ps2_clip_lerp(const ps2_clip_vert_t *p0, const ps2_clip_vert_t *p1, float t) {
+    ps2_clip_vert_t o;
+    o.sx    = p0->sx    + (p1->sx    - p0->sx)    * t;
+    o.sy    = p0->sy    + (p1->sy    - p0->sy)    * t;
+    o.inv_w = p0->inv_w + (p1->inv_w - p0->inv_w) * t; /* 1/w est affine en espace écran */
+    o.r     = p0->r     + (p1->r     - p0->r)     * t;
+    o.g     = p0->g     + (p1->g     - p0->g)     * t;
+    o.b     = p0->b     + (p1->b     - p0->b)     * t;
+    o.a     = p0->a     + (p1->a     - p0->a)     * t;
+    return o;
+}
+
+/* Sutherland-Hodgman sur un bord : axis 0 = sx, 1 = sy ; keep_greater : garder >= limit. */
+static int ps2_clip_edge(const ps2_clip_vert_t *in, int n, ps2_clip_vert_t *out,
+                         int axis, float limit, bool keep_greater) {
+    int i, m = 0;
+    for (i = 0; i < n; ++i) {
+        const ps2_clip_vert_t *a = &in[i];
+        const ps2_clip_vert_t *b = &in[(i + 1) % n];
+        float da = (axis == 0 ? a->sx : a->sy) - limit;
+        float db = (axis == 0 ? b->sx : b->sy) - limit;
+        bool ina, inb;
+        if (!keep_greater) { da = -da; db = -db; }
+        ina = da >= 0.0f;
+        inb = db >= 0.0f;
+        if (ina) out[m++] = *a;
+        if (ina != inb) out[m++] = ps2_clip_lerp(a, b, da / (da - db));
+    }
+    return m;
+}
+
+static u32 ps2_z24(float inv_w) {
+    float z = inv_w * 1677721.0f;
+    if (z < 1.0f) return 1u;
+    if (z > 16777215.0f) return 0x00FFFFFFu;
+    return (u32)z;
+}
+
 static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     ps2_emit_ctx_t *ctx = (ps2_emit_ctx_t *)user;
     qword_t *q = ctx->q;
-    int k;
+    ps2_clip_vert_t poly_a[8], poly_b[8];
+    const float min_x = -PS2_GUARD_BAND, max_x = (float)PS2_FB_W + PS2_GUARD_BAND;
+    const float min_y = -PS2_GUARD_BAND, max_y = (float)PS2_FB_H + PS2_GUARD_BAND;
+    bool inside = true;
+    int k, n;
 
-    if (q + 6 >= ctx->q_limit) {
+    for (k = 0; k < 3; ++k) {
+        const sw_screen_vert_t *v = &tri->v[k];
+        poly_a[k].sx = v->sx;
+        poly_a[k].sy = v->sy;
+        poly_a[k].inv_w = v->inv_w;
+        poly_a[k].r = (float)v->r;
+        poly_a[k].g = (float)v->g;
+        poly_a[k].b = (float)v->b;
+        poly_a[k].a = (float)v->a;
+        if (v->sx < min_x || v->sx > max_x || v->sy < min_y || v->sy > max_y) inside = false;
+    }
+    n = 3;
+
+    /* Les triangles proches de la caméra (clippés au near-plane) peuvent avoir des sommets
+     * à des milliers de pixels : hors de [0, 4096) en coordonnées GS ils « bouclent » et
+     * produisent des éventails parasites. On les découpe sur la bande de garde. */
+    if (!inside) {
+        n = ps2_clip_edge(poly_a, n, poly_b, 0, min_x, true);
+        n = ps2_clip_edge(poly_b, n, poly_a, 0, max_x, false);
+        n = ps2_clip_edge(poly_a, n, poly_b, 1, min_y, true);
+        n = ps2_clip_edge(poly_b, n, poly_a, 1, max_y, false);
+        if (n < 3) return;
+    }
+
+    /* Éventail de n-2 triangles, chacun : 1 tag + 3 sommets. */
+    if (q + 4 * (n - 2) + 2 >= ctx->q_limit) {
         ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
         return;
     }
-
-    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
-    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
-    ++q;
-
-    for (k = 0; k < 3; ++k) {
-        u32 z24 = (u32)(tri->v[k].inv_w * 1677721.0f);
-        if (z24 < 1u) z24 = 1u;
-        if (z24 > 0x00FFFFFFu) z24 = 0x00FFFFFFu;
-        q = ps2_emit_rgbaq_xyz2(q,
-                                tri->v[k].r, tri->v[k].g, tri->v[k].b, tri->v[k].a,
-                                tri->v[k].sx, tri->v[k].sy, z24);
+    for (k = 1; k + 1 < n; ++k) {
+        const ps2_clip_vert_t *fan[3];
+        int j;
+        fan[0] = &poly_a[0];
+        fan[1] = &poly_a[k];
+        fan[2] = &poly_a[k + 1];
+        q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
+        q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+        ++q;
+        for (j = 0; j < 3; ++j) {
+            const ps2_clip_vert_t *c = fan[j];
+            q = ps2_emit_rgbaq_xyz2(q,
+                                    (uint8_t)(c->r + 0.5f), (uint8_t)(c->g + 0.5f),
+                                    (uint8_t)(c->b + 0.5f), (uint8_t)(c->a + 0.5f),
+                                    c->sx, c->sy, ps2_z24(c->inv_w));
+        }
     }
     ctx->q = q;
 }
@@ -355,8 +438,7 @@ void r3d_end_frame(void) {
     q_limit = pkt->data + PS2_PACKET_QWS - 32;
 
     q = draw_setup_environment(q, 0, &g_fb[g_ctx], &g_zb);
-    q = draw_clear(q, 0, 2048.0f - (float)(PS2_FB_W / 2),
-                   2048.0f - (float)(PS2_FB_H / 2),
+    q = draw_clear(q, 0, PS2_GS_ORIGIN, PS2_GS_ORIGIN,
                    (float)PS2_FB_W, (float)PS2_FB_H,
                    g_clear_color.r, g_clear_color.g, g_clear_color.b);
 
