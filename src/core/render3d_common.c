@@ -213,13 +213,14 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Dash translucent aura ring */
+    /* Dash additive aura ring */
     if (dashing) {
         m = mat4_trs(vec3_make(pos.x, pos.y + 0.50f + bob, pos.z),
                      vec3_make(0.0f, yaw, 0.0f),
                      vec3_make(0.82f, 1.0f, 0.82f));
         r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 255, 160, 180),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_DOUBLE_SIDED);
+                      R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Torso cylinder */
@@ -234,13 +235,13 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                  vec3_make(0.34f, 0.34f, 0.34f));
     r3d_draw_mesh(&a->mesh_sphere, &m, head_c, R3D_TEX_NONE, R3D_FLAG_NONE);
 
-    /* Crisp white visor facing forward (+Z when yaw == 0) */
+    /* Crisp glossy visor facing forward (+Z when yaw == 0) */
     m = mat4_trs(vec3_make(pos.x + sy * (0.24f + tilt * 0.35f),
                            pos.y + 1.08f + bob,
                            pos.z + cy * (0.24f + tilt * 0.35f)),
                  vec3_make(tilt, yaw, 0.0f),
                  vec3_make(0.38f, 0.14f, 0.22f));
-    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(240, 250, 255), R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(240, 250, 255), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
     /* Dizzy star halo when stunned */
     if (stunned) {

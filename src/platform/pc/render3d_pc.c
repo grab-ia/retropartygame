@@ -17,6 +17,7 @@
 #define DCG_GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
 #define DCG_GL_SAMPLE_BUFFERS                 0x80A8
 #define DCG_GL_MULTISAMPLE                    0x809D
+#define DCG_GL_CLAMP_TO_EDGE                  0x812F
 #endif
 
 typedef struct pc_tex_slot_t {
@@ -32,6 +33,8 @@ static bool          g_smoke_verify = false;
 static int           g_smoke_non_black = 0;
 static unsigned int  g_smoke_gl_err = 0u;
 static GLfloat       g_pc_aniso = 1.0f;
+static bool          g_pc_gl12 = false;
+static int           g_pc_spec_state = -1;
 static bool          g_2d_batch_open = false;
 static r3d_tex_t     g_2d_batch_tex = (r3d_tex_t)-2;
 
@@ -57,7 +60,7 @@ static void apply_gl_light(void) {
     GLfloat pos[4];
     GLfloat amb[4];
     GLfloat dif[4];
-    GLfloat spec[4] = { 0.35f, 0.35f, 0.42f, 1.0f };
+    GLfloat spec[4] = { 0.88f, 0.90f, 0.96f, 1.0f };
 
     if (vec3_len_sq(ld) < 1e-6f) {
         ld = vec3_make(0.3f, 0.9f, 0.3f);
@@ -96,6 +99,8 @@ bool r3d_init(void) {
     g_light.diffuse = r3d_rgb(230, 230, 235);
     g_light.ambient = r3d_rgb(80, 85, 110);
     g_pc_aniso = 1.0f;
+    g_pc_gl12 = pc_gl_at_least(gl_ver, 1, 2);
+    g_pc_spec_state = 0;
     g_2d_batch_open = false;
     g_2d_batch_tex = (r3d_tex_t)-2;
 
@@ -106,10 +111,11 @@ bool r3d_init(void) {
     glFrontFace(GL_CCW);
     glEnable(GL_NORMALIZE);
     glShadeModel(GL_SMOOTH);
+    glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
 
     glEnable(GL_LIGHT0);
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, zero_amb);
-    if (pc_gl_at_least(gl_ver, 1, 2)) {
+    if (g_pc_gl12) {
         glLightModeli(DCG_GL_LIGHT_MODEL_COLOR_CONTROL, DCG_GL_SEPARATE_SPECULAR_COLOR);
     }
     if (pc_gl_at_least(gl_ver, 1, 3)) {
@@ -128,7 +134,7 @@ bool r3d_init(void) {
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
     glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, mat_spec);
-    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 28.0f);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 10.0f);
 
     glFogi(GL_FOG_MODE, GL_EXP2);
     glFogf(GL_FOG_DENSITY, 0.018f);
@@ -174,12 +180,13 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
             /* 3D/glow textures get bilinear/trilinear filtering; 1-bit pixel font keeps crisp nearest + clamp */
             {
                 bool is_pot = ((width & (width - 1)) == 0) && ((height & (height - 1)) == 0);
+                GLint edge_clamp = g_pc_gl12 ? DCG_GL_CLAMP_TO_EDGE : GL_CLAMP;
                 glGenTextures(1, &id);
                 glBindTexture(GL_TEXTURE_2D, id);
 
                 if (!all_opaque && binary_alpha) {
                     gl_filter = GL_NEAREST;
-                    gl_wrap = GL_CLAMP;
+                    gl_wrap = edge_clamp;
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
@@ -192,7 +199,7 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
                     uint8_t *cur_buf = (uint8_t *)malloc(cur_bytes);
                     uint8_t *nxt_buf = (uint8_t *)malloc(nxt_bytes);
 
-                    gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
+                    gl_wrap = all_opaque ? GL_REPEAT : edge_clamp;
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -250,7 +257,7 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
                     free(nxt_buf);
                 } else {
                     gl_filter = GL_LINEAR;
-                    gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
+                    gl_wrap = all_opaque ? GL_REPEAT : edge_clamp;
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
@@ -337,13 +344,12 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
 
     {
         /* Spéculaire opt-in, aligné sur DC/PS2 (sinon reflets sur tous les objets éclairés) */
-        static const GLfloat spec_on[4]  = { 0.32f, 0.34f, 0.40f, 1.0f };
+        static const GLfloat spec_on[4]  = { 0.62f, 0.64f, 0.70f, 1.0f };
         static const GLfloat spec_off[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-        static int s_spec_state = -1;
         int want = (flags & R3D_FLAG_SPECULAR) ? 1 : 0;
-        if (want != s_spec_state) {
+        if (want != g_pc_spec_state) {
             glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, want ? spec_on : spec_off);
-            s_spec_state = want;
+            g_pc_spec_state = want;
         }
     }
 

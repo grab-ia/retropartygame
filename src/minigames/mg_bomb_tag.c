@@ -399,7 +399,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
     /* Main circular arena */
     m = mat4_trs(vec3_make(0.0f, -0.4f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R, 0.4f, BOMB_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(175, 195, 225), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(175, 195, 225), a->tex_checker, R3D_FLAG_SPECULAR);
 
     m = mat4_trs(vec3_make(0.0f, 0.03f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R * 1.01f, 1.0f, BOMB_ARENA_R * 1.01f));
@@ -411,7 +411,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(BT_PILLARS[i][0], 0.9f, BT_PILLARS[i][1]),
                      vec3_make(0, 0, 0),
                      vec3_make(BOMB_PILLAR_R, 0.9f, BOMB_PILLAR_R));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(76, 98, 150), a->tex_grid, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(76, 98, 150), a->tex_grid, R3D_FLAG_SPECULAR);
     }
 
     /* Players */
@@ -429,8 +429,8 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
         if (has_b) {
             m = mat4_trs(vec3_make(p->pos.x, 0.06f, p->pos.z), vec3_make(0, ctx->elapsed_time * 6.0f, 0),
                          vec3_make(1.1f, 1.0f, 1.1f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(255, 56, 48), R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 56, 48, 220), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 
@@ -455,7 +455,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(bm->blast_pos.x, 0.7f, bm->blast_pos.z),
                          vec3_make(0, prog * 5.0f, 0), vec3_make(sc, sc, sc));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 110, 32, al),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 
