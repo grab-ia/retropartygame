@@ -111,23 +111,25 @@ void platform_set_vmu_status(const char *line1, int score) {
     g_last_vmu_line[sizeof(g_last_vmu_line) - 1] = '\0';
     g_last_vmu_score = score;
 
-    vmu = maple_enum_type(0, MAPLE_FUNC_LCD);
-    if (!vmu) return;
-
-    memset(bitmap, 0, sizeof(bitmap));
-    /* Top and bottom arcade border lines + divider */
-    for (x = 0; x < 48; ++x) {
-        vmu_set_px(bitmap, x, 0);
-        vmu_set_px(bitmap, x, 31);
-        if ((x & 1) == 0) vmu_set_px(bitmap, x, 14);
+    for (i = 0; i < 4; ++i) {
+        vmu = maple_enum_type((size_t)i, MAPLE_FUNC_LCD);
+        if (!vmu) break;
+        if (i == 0) {
+            memset(bitmap, 0, sizeof(bitmap));
+            /* Top and bottom arcade border lines + divider */
+            for (x = 0; x < 48; ++x) {
+                vmu_set_px(bitmap, x, 0);
+                vmu_set_px(bitmap, x, 31);
+                if ((x & 1) == 0) vmu_set_px(bitmap, x, 14);
+            }
+            for (x = 0; x < 6 && lbl[x] != '\0'; ++x) {
+                vmu_draw_char(bitmap, x * 8, 4, lbl[x]);
+            }
+            snprintf(score_str, sizeof(score_str), "%5dP", score);
+            for (x = 0; x < 6 && score_str[x] != '\0'; ++x) {
+                vmu_draw_char(bitmap, x * 8, 19, score_str[x]);
+            }
+        }
+        vmu_draw_lcd(vmu, bitmap);
     }
-    for (i = 0; i < 6 && lbl[i] != '\0'; ++i) {
-        vmu_draw_char(bitmap, i * 8, 4, lbl[i]);
-    }
-    snprintf(score_str, sizeof(score_str), "%5dP", score);
-    for (i = 0; i < 6 && score_str[i] != '\0'; ++i) {
-        vmu_draw_char(bitmap, i * 8, 19, score_str[i]);
-    }
-
-    vmu_draw_lcd(vmu, bitmap);
 }

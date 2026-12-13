@@ -481,7 +481,8 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f),
                  vec3_make(0.0f, -t * 0.45f, 0.0f),
                  vec3_make(6.1f, 1.0f, 6.1f));
-    r3d_draw_mesh(&a->mesh_ring, &m, accent, R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
+    r3d_draw_mesh(&a->mesh_ring, &m, accent, R3D_TEX_NONE,
+                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* Center rotating golden trophy */
     m = mat4_trs(vec3_make(0.0f, 1.55f + sinf(t * 2.2f) * 0.16f, 0.0f),
@@ -559,7 +560,7 @@ static void render_podium_3d(const dcg_game_t *game) {
             m = mat4_trs(vec3_make(px, h * 0.5f, pz),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(1.75f, h, 1.75f));
-            r3d_draw_mesh(&a->mesh_cube, &m, ped_c, R3D_TEX_NONE, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_cube, &m, ped_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
             r3d_draw_fighter_pawn(vec3_make(px, h, pz), sinf(t * 1.4f + (float)i) * 0.25f,
                                   jump, 0.0f, game->players[p].color, (i == 0), false);

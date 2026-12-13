@@ -412,7 +412,7 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     for (i = 0; i < 4; ++i) {
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.45f, BUMPER_POS[i][1]),
                      vec3_make(0, 0, 0), vec3_make(0.75f, 0.45f, 0.75f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, DCG_PLAYER_COLORS[i], R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cylinder, &m, DCG_PLAYER_COLORS[i], R3D_TEX_NONE, R3D_FLAG_SPECULAR);
     }
 
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
@@ -425,17 +425,18 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0, ctx->elapsed_time * 4.0f, 0),
                          vec3_make(rad, 1.0f, rad));
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 52, 48, 220),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
+                          R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
             m = mat4_trs(vec3_make(mt->target.x, mt->y, mt->target.z),
                          vec3_make(ctx->elapsed_time * 5.0f, 0, 0),
                          vec3_make(0.75f, 0.75f, 0.75f));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 92, 40), R3D_TEX_NONE, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 92, 40), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         } else {
             float sc = dcg_lerpf(2.2f, 0.5f, mt->flash_timer / 0.35f);
             m = mat4_trs(vec3_make(mt->target.x, 0.1f, mt->target.z), vec3_make(0, 0, 0),
                          vec3_make(sc, 1.0f, sc));
             r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 110, 40, 170),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 
@@ -451,7 +452,7 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(s->pos.x, 0.03f, s->pos.z), vec3_make(0, 0, 0),
                      vec3_make(sc * 0.7f, 1.0f, sc * 0.7f));
         r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 220, 90, 110),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_trs(vec3_make(s->pos.x, s->pos.y + sinf(s->spin) * 0.08f, s->pos.z),
                      vec3_make(0.0f, s->spin, 0.0f),

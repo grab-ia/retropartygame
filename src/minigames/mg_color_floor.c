@@ -373,7 +373,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         }
         m = mat4_trs(vec3_make(t->x, t->y + jy, t->z), vec3_make(0, 0, 0),
                      vec3_make(CF_TILE_HALF * 1.94f, 0.65f, CF_TILE_HALF * 1.94f));
-        r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_SPECULAR);
     }
 
     /* Giant floating Target Color Beacon above far side */
