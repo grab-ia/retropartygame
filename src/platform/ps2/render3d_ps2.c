@@ -99,6 +99,7 @@ typedef struct ps2_tex_t {
 static ps2_tex_t      g_tex[PS2_MAX_TEXTURES];
 static ps2_draw_cmd_t g_draws[PS2_MAX_DRAWS];
 static int            g_draw_count = 0;
+static uint16_t       g_opaque_order[PS2_MAX_DRAWS]; /* indices des draws opaques triés (passe 0) */
 static ps2_quad_cmd_t g_quads[PS2_MAX_QUADS];
 static int            g_quad_count = 0;
 
@@ -271,6 +272,34 @@ static void ps2_sync_zmask(ps2_emit_ctx_t *ctx, uint32_t flags) {
     if (want == ctx->no_dw || ctx->q + 8 >= ctx->q_limit) return;
     ctx->q = ps2_set_zmask(ctx->q, want);
     ctx->no_dw = want;
+}
+
+/* Tri stable par seaux (no_dw, texture effective) des draws opaques : moins de PRIM/TEX0/TEX1/ZBUF
+ * réémis. Passe 0 uniquement (Z-test : l'ordre n'influe pas sur le rendu, sauf surfaces coplanaires
+ * strictement égales en Z, qui gardent leur ordre relatif au sein d'un même seau). Les passes
+ * translucides restent en ordre de soumission (ordre de peinture). Retourne le nombre d'indices. */
+static int ps2_sort_opaque(void) {
+    enum { NB = PS2_MAX_TEXTURES + 1, NK = 2 * NB };
+    static int start[NK + 1];
+    static uint8_t keys[PS2_MAX_DRAWS];
+    int i, n = 0, k;
+    for (k = 0; k <= NK; ++k) start[k] = 0;
+    for (i = 0; i < g_draw_count; ++i) {
+        const ps2_draw_cmd_t *cmd = &g_draws[i];
+        int key;
+        if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) { keys[i] = 0xFF; continue; }
+        key = (ps2_tex_ready(cmd->tex) ? (int)cmd->tex + 1 : 0) +
+              (((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u) ? NB : 0);
+        keys[i] = (uint8_t)key;
+        start[key + 1]++;
+        n++;
+    }
+    for (k = 0; k < NK; ++k) start[k + 1] += start[k];
+    for (i = 0; i < g_draw_count; ++i) {
+        if (keys[i] == 0xFF) continue;
+        g_opaque_order[start[keys[i]]++] = (uint16_t)i;
+    }
+    return n;
 }
 
 /* Prépare l'état 3D (PRIM texturé ou non + texture liée) avant un mesh. */
@@ -785,7 +814,7 @@ void r3d_end_frame(void) {
     const r3d_assets_t *assets = r3d_assets_get();
     ps2_emit_ctx_t emit;
     ps2_sprite_batch_t hud_batch;
-    int pass, i;
+    int pass, i, j, n_iter;
 
     packet_reset(pkt);
     q = pkt->data;
@@ -832,10 +861,14 @@ void r3d_end_frame(void) {
         emit.tme = false;
         emit.cur_tex = -1;
         emit.no_dw = false; /* ZMSK=0 en début de passe (restauré en fin de passe) */
-        for (i = 0; i < g_draw_count; ++i) {
-            const ps2_draw_cmd_t *cmd = &g_draws[i];
-            bool is_tr = R3D_FLAGS_IS_TRANSLUCENT(cmd->flags);
-            bool is_add = (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
+        n_iter = want_tr ? g_draw_count : ps2_sort_opaque();
+        for (j = 0; j < n_iter; ++j) {
+            const ps2_draw_cmd_t *cmd;
+            bool is_tr, is_add;
+            i = want_tr ? j : (int)g_opaque_order[j];
+            cmd = &g_draws[i];
+            is_tr = R3D_FLAGS_IS_TRANSLUCENT(cmd->flags);
+            is_add = (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
             if (is_tr != want_tr || (want_tr && is_add != want_add)) continue;
             ps2_sync_zmask(&emit, cmd->flags);
             ps2_bind_3d(&emit, cmd->tex);
