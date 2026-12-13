@@ -87,3 +87,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Antigravity #12 : extension 2–8 joueurs, 3 nouveaux mini-jeux 3D (`bomb_tag`, `color_floor`, `king_hill`), alignement `tests/mock_sdk/dc` sur KallistiOS `60229d9` (#7), niveaux de preuve `L0`–`L3` (#8) (niveau L1 via CI run `49141309605`)
 - [2026-12-13] Claude #14 : PS2 `PS2_MAX_QUADS` 512 → 1024 (HUD 8 joueurs tronqué), dépassements signalés, budget de rendu vérifié par `make test` (niveau L1 via CI `ps2`)
 - [2026-12-13] Antigravity (#15) : cache sommets + frustum culling 6 plans dans `sw_pipeline`, batching headers PVR + signalement dépassements + vbuf 1 Mo dans `render3d_dc`, tests frustum/cache + partage issues `#16`–`#19` (niveau L0 local / L1 CI attendu)
+- [2026-12-13] Claude #21 : PS2 sprites HUD regroupés sous un seul tag GIF REGLIST (2 qwords/sprite au lieu de 3, ~18,2k → ~12,1k qwords HUD au pire cas 8J) (niveau L1 via CI `ps2`)
