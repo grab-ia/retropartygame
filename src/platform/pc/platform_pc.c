@@ -1,0 +1,242 @@
+#include "core/platform.h"
+#include "core/math3d.h"
+#include "platform/pc/pc_internal.h"
+
+#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <string.h>
+
+static SDL_Window        *g_window = NULL;
+static SDL_GLContext      g_gl_ctx = NULL;
+static SDL_GameController *g_controllers[DCG_MAX_PLAYERS] = { NULL };
+static SDL_JoystickID     g_controller_ids[DCG_MAX_PLAYERS] = { -1, -1, -1, -1 };
+static bool               g_p2_kbd_active = false;
+
+static void close_controller_slot(int slot) {
+    if (slot < 0 || slot >= DCG_MAX_PLAYERS) return;
+    if (g_controllers[slot]) {
+        SDL_GameControllerClose(g_controllers[slot]);
+        g_controllers[slot] = NULL;
+        g_controller_ids[slot] = -1;
+    }
+}
+
+static void open_controller_device(int dev_index) {
+    int slot;
+    SDL_GameController *ctrl;
+    SDL_Joystick *joy;
+    SDL_JoystickID jid;
+
+    if (!SDL_IsGameController(dev_index)) return;
+    ctrl = SDL_GameControllerOpen(dev_index);
+    if (!ctrl) return;
+    joy = SDL_GameControllerGetJoystick(ctrl);
+    jid = SDL_JoystickInstanceID(joy);
+
+    for (slot = 0; slot < DCG_MAX_PLAYERS; ++slot) {
+        if (g_controllers[slot] && g_controller_ids[slot] == jid) {
+            SDL_GameControllerClose(ctrl);
+            return;
+        }
+    }
+    for (slot = 0; slot < DCG_MAX_PLAYERS; ++slot) {
+        if (!g_controllers[slot]) {
+            g_controllers[slot] = ctrl;
+            g_controller_ids[slot] = jid;
+            return;
+        }
+    }
+    SDL_GameControllerClose(ctrl);
+}
+
+bool platform_init(const char *title, int width, int height) {
+    int i, num_joy;
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
+        fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+        return false;
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+
+    g_window = SDL_CreateWindow(
+        title ? title : "DreamCastagne",
+        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        (width > 0) ? width : 960,
+        (height > 0) ? height : 720,
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
+    );
+    if (!g_window) {
+        fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+        SDL_Quit();
+        return false;
+    }
+
+    g_gl_ctx = SDL_GL_CreateContext(g_window);
+    if (!g_gl_ctx) {
+        fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+        SDL_DestroyWindow(g_window);
+        g_window = NULL;
+        SDL_Quit();
+        return false;
+    }
+
+    SDL_GL_SetSwapInterval(1);
+
+    num_joy = SDL_NumJoysticks();
+    for (i = 0; i < num_joy; ++i) {
+        open_controller_device(i);
+    }
+    return true;
+}
+
+void platform_shutdown(void) {
+    int i;
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        close_controller_slot(i);
+    }
+    if (g_gl_ctx) {
+        SDL_GL_DeleteContext(g_gl_ctx);
+        g_gl_ctx = NULL;
+    }
+    if (g_window) {
+        SDL_DestroyWindow(g_window);
+        g_window = NULL;
+    }
+    SDL_Quit();
+}
+
+void platform_poll_input(dcg_input_t *input) {
+    SDL_Event ev;
+    const Uint8 *keys;
+    int i;
+
+    input_begin_frame(input);
+
+    while (SDL_PollEvent(&ev)) {
+        switch (ev.type) {
+        case SDL_QUIT:
+            input->quit_requested = true;
+            break;
+        case SDL_KEYDOWN:
+            if (!ev.key.repeat) {
+                switch (ev.key.keysym.sym) {
+                case SDLK_F1: input->toggle_bot_mask |= (1u << 0); break;
+                case SDLK_F2: input->toggle_bot_mask |= (1u << 1); break;
+                case SDLK_F3: input->toggle_bot_mask |= (1u << 2); break;
+                case SDLK_F4: input->toggle_bot_mask |= (1u << 3); break;
+                case SDLK_F9: input->toggle_debug = true; break;
+                case SDLK_F10: input->quit_requested = true; break;
+                default: break;
+                }
+            }
+            break;
+        case SDL_CONTROLLERDEVICEADDED:
+            open_controller_device(ev.cdevice.which);
+            break;
+        case SDL_CONTROLLERDEVICEREMOVED:
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                if (g_controllers[i] && g_controller_ids[i] == ev.cdevice.which) {
+                    close_controller_slot(i);
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    keys = SDL_GetKeyboardState(NULL);
+    if (keys[SDL_SCANCODE_I] || keys[SDL_SCANCODE_K] ||
+        keys[SDL_SCANCODE_U] || keys[SDL_SCANCODE_O]) {
+        g_p2_kbd_active = true;
+    }
+
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        float ax = 0.0f, ay = 0.0f;
+        uint32_t btns = 0u;
+        bool connected = false;
+
+        if (g_controllers[i]) {
+            SDL_GameController *c = g_controllers[i];
+            connected = true;
+            ax = (float)SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f;
+            ay = (float)SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_UP))    btns |= DCG_BTN_UP;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_DOWN))  btns |= DCG_BTN_DOWN;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_LEFT))  btns |= DCG_BTN_LEFT;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) btns |= DCG_BTN_RIGHT;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_A))          btns |= DCG_BTN_A;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_B))          btns |= DCG_BTN_B;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_X))          btns |= DCG_BTN_X;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_Y))          btns |= DCG_BTN_Y;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSHOULDER))  btns |= DCG_BTN_L;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) btns |= DCG_BTN_R;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_START))      btns |= DCG_BTN_START;
+            if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_BACK))       btns |= DCG_BTN_SELECT;
+        }
+
+        if (i == 0) {
+            connected = true;
+            if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP])    { btns |= DCG_BTN_UP; ay -= 1.0f; }
+            if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN])  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
+            if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT])  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
+            if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
+            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_Z] || keys[SDL_SCANCODE_J]) btns |= DCG_BTN_A;
+            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_X]) btns |= DCG_BTN_B;
+            if (keys[SDL_SCANCODE_C]) btns |= DCG_BTN_X;
+            if (keys[SDL_SCANCODE_V]) btns |= DCG_BTN_Y;
+            if (keys[SDL_SCANCODE_Q]) btns |= DCG_BTN_L;
+            if (keys[SDL_SCANCODE_E]) btns |= DCG_BTN_R;
+            if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_ESCAPE]) btns |= DCG_BTN_START;
+            if (keys[SDL_SCANCODE_TAB]) btns |= DCG_BTN_SELECT;
+        } else if (i == 1 && !g_controllers[1]) {
+            if (g_p2_kbd_active) connected = true;
+            if (keys[SDL_SCANCODE_I]) { btns |= DCG_BTN_UP; ay -= 1.0f; }
+            if (keys[SDL_SCANCODE_K]) { btns |= DCG_BTN_DOWN; ay += 1.0f; }
+            if (keys[SDL_SCANCODE_J] && !keys[SDL_SCANCODE_SPACE]) { /* allow J for P1 A unless P2 active */ }
+            if (keys[SDL_SCANCODE_L]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
+            if (keys[SDL_SCANCODE_U]) btns |= DCG_BTN_A;
+            if (keys[SDL_SCANCODE_O]) btns |= DCG_BTN_B;
+            if (g_p2_kbd_active && keys[SDL_SCANCODE_J]) { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
+        }
+
+        ax = dcg_clampf(ax, -1.0f, 1.0f);
+        ay = dcg_clampf(ay, -1.0f, 1.0f);
+        input_update_pad(&input->pads[i], ax, ay, btns, connected);
+    }
+}
+
+uint64_t platform_get_time_ms(void) {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    return (uint64_t)SDL_GetTicks64();
+#else
+    return (uint64_t)SDL_GetTicks();
+#endif
+}
+
+void platform_set_vmu_status(const char *line1, int score) {
+    (void)line1;
+    (void)score;
+}
+
+void platform_pc_get_drawable_size(int *out_w, int *out_h) {
+    int w = 960, h = 720;
+    if (g_window) {
+        SDL_GL_GetDrawableSize(g_window, &w, &h);
+    }
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
+}
+
+void platform_pc_swap_buffers(void) {
+    if (g_window) {
+        SDL_GL_SwapWindow(g_window);
+    }
+}

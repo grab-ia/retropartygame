@@ -12,11 +12,12 @@ Dernière mise à jour : 2026-12-13 (Phase 1 — Contrats d'interface & squelett
 | `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md` | Partagé (MAJ à chaque jalon) | Initialisé |
 | `src/core/*.h` | Contrats gelés (Antigravity) | Défini (Phase 1) |
 | `src/core/*.c` | Antigravity (`feat/ag-core-3d`) | Implémenté & compilé sans warning (`-Werror`) |
-| `src/platform/pc/*` | Antigravity (`feat/ag-pc-backend`) | Prochaine étape (Phase 3) |
-| `src/platform/dreamcast/*` | Antigravity (`feat/ag-console-backends`) | Planifié (Phase 4) |
-| `src/platform/ps2/*` | Antigravity (`feat/ag-console-backends`) | Planifié (Phase 4) |
-| `src/minigames/mg_arena_brawl.c`, `mg_hyper_slalom.c`, `mg_star_rush.c`, `mg_space_duel.c` | Antigravity | Planifié (Phases 3 & 5) |
-| `tests/*` | Antigravity | Planifié (Phases 3 & 4) |
+| `src/platform/pc/*` | Antigravity (`feat/ag-pc-backend`) | Implémenté & vérifié (Makefile + CMake + Smoke GL) |
+| `src/platform/dreamcast/*` | Antigravity (`feat/ag-console-backends`) | Prochaine étape (Phase 4) |
+| `src/platform/ps2/*` | Antigravity (`feat/ag-console-backends`) | Prochaine étape (Phase 4) |
+| `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté & validé en simulation + GL |
+| `src/minigames/mg_hyper_slalom.c`, `mg_star_rush.c`, `mg_space_duel.c` | Antigravity | Planifié (Phase 5) |
+| `tests/test_core.c` | Antigravity | Implémenté & validé |
 
 ## 3. Contrats d'interface ajoutés (`src/core/`)
 - `types.h` : `r3d_color_t`, `dcg_player_info_t`, constantes `DCG_MAX_PLAYERS=4`, `DCG_FIXED_DT=1/60`, `DCG_VIRTUAL_W=640`, `DCG_VIRTUAL_H=480`.
@@ -42,3 +43,4 @@ Une fois les implémentations fusionnées sur `main`, Claude Opus peut travaille
 ## 5. Journal d'avancement
 - **[2026-12-13] Phase 1** : Création de `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `.gitignore`, et de tous les headers d'interface dans `src/core/`.
 - **[2026-12-13] Phase 2 (`feat/ag-core-3d`)** : Implémentation complète de `math3d.c`, `input.c`, `mesh.c`, `textures.c`, `sw_pipeline.c`, `audio_synth.c`, `render3d_common.c` et `game.c`. Compilation C99 `-Werror` validée.
+- **[2026-12-13] Phase 3 (`feat/ag-pc-backend`)** : Implémentation du backend PC (`SDL2 + OpenGL`), premier mini-jeu 3D `mg_arena_brawl` (Castagne Royale), `Makefile`, `CMakeLists.txt` et `tests/test_core.c`. Tests unitaires, simulation headless, CMake et `--smoke-test 180` sous Xvfb/Mesa passés.
