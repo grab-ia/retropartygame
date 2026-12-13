@@ -1,0 +1,319 @@
+#include "core/audio.h"
+#include "core/audio_synth.h"
+#include "core/game.h"
+#include "core/input.h"
+#include "core/math3d.h"
+#include "core/mesh.h"
+#include "core/platform.h"
+#include "core/render3d.h"
+#include "core/sw_pipeline.h"
+#include "core/textures.h"
+#include "minigames/registry.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+/* Headless stubs for r3d/audio/platform so core + minigames run purely in C99 */
+static int g_stub_tex_id = 1;
+static int g_stub_draw_calls = 0;
+
+bool r3d_init(void) { g_stub_tex_id = 1; return true; }
+void r3d_shutdown(void) {}
+r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
+    assert(width > 0 && height > 0 && rgba8888 != NULL);
+    return (r3d_tex_t)(g_stub_tex_id++);
+}
+void r3d_destroy_texture(r3d_tex_t tex) { (void)tex; }
+void r3d_begin_frame(r3d_color_t clear_color) { (void)clear_color; g_stub_draw_calls = 0; }
+void r3d_set_camera(const r3d_camera_t *cam) { (void)cam; }
+void r3d_set_light(const r3d_light_t *light) { (void)light; }
+void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
+                   r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
+    (void)model; (void)tint; (void)tex; (void)flags;
+    assert(mesh != NULL && mesh->vertices != NULL && mesh->indices != NULL);
+    ++g_stub_draw_calls;
+}
+void r3d_begin_2d(void) {}
+void r3d_draw_quad_2d(float x, float y, float w, float h,
+                      float u0, float v0, float u1, float v1,
+                      r3d_color_t color, r3d_tex_t tex) {
+    (void)x; (void)y; (void)w; (void)h;
+    (void)u0; (void)v0; (void)u1; (void)v1; (void)color; (void)tex;
+    ++g_stub_draw_calls;
+}
+void r3d_end_2d(void) {}
+void r3d_end_frame(void) {}
+int r3d_get_draw_calls(void) { return g_stub_draw_calls; }
+
+bool audio_init(void) { return audio_synth_init(); }
+void audio_shutdown(void) { audio_synth_shutdown(); }
+void audio_play_sfx(dcg_sfx_id_t id, float volume, float pitch) {
+    audio_mixer_play(id, volume, pitch);
+}
+void audio_update(void) {}
+
+bool platform_init(const char *title, int width, int height) {
+    (void)title; (void)width; (void)height; return true;
+}
+void platform_shutdown(void) {}
+void platform_poll_input(dcg_input_t *input) { (void)input; }
+uint64_t platform_get_time_ms(void) { return 0u; }
+void platform_set_vmu_status(const char *line1, int score) {
+    (void)line1; (void)score;
+}
+
+static int approx(float a, float b, float eps) {
+    return fabsf(a - b) <= eps;
+}
+
+static void test_math_and_collisions(void) {
+    vec3_t a = vec3_make(1.0f, 0.0f, 0.0f);
+    vec3_t b = vec3_make(0.0f, 1.0f, 0.0f);
+    vec3_t c = vec3_cross(a, b);
+    mat4_t trs;
+    vec3_t p;
+    dcg_rng_t r1, r2;
+
+    assert(approx(c.x, 0.0f, 1e-5f) && approx(c.y, 0.0f, 1e-5f) && approx(c.z, 1.0f, 1e-5f));
+    assert(approx(vec3_dot(a, b), 0.0f, 1e-5f));
+
+    trs = mat4_trs(vec3_make(3.0f, -2.0f, 5.0f),
+                   vec3_make(0.0f, DCG_PI * 0.5f, 0.0f),
+                   vec3_make(2.0f, 2.0f, 2.0f));
+    p = mat4_transform_point(&trs, vec3_make(1.0f, 0.0f, 0.0f));
+    assert(approx(p.x, 3.0f, 1e-4f) && approx(p.y, -2.0f, 1e-4f) && approx(p.z, 3.0f, 1e-4f));
+
+    assert(col_sphere_sphere(vec3_make(0,0,0), 1.0f, vec3_make(1.5f,0,0), 1.0f));
+    assert(!col_sphere_sphere(vec3_make(0,0,0), 0.5f, vec3_make(2.0f,0,0), 0.5f));
+    assert(col_circle_xz(vec3_make(0,10,0), 1.0f, vec3_make(0.5f,-5,0), 1.0f));
+    {
+        aabb_t box = { vec3_make(-1,-1,-1), vec3_make(1,1,1) };
+        assert(col_sphere_aabb(vec3_make(1.4f, 0.0f, 0.0f), 0.5f, box));
+        assert(!col_sphere_aabb(vec3_make(2.0f, 0.0f, 0.0f), 0.5f, box));
+    }
+
+    dcg_rng_seed(&r1, 42u);
+    dcg_rng_seed(&r2, 42u);
+    assert(dcg_rng_u32(&r1) == dcg_rng_u32(&r2));
+    printf("[PASS] math3d & collisions\n");
+}
+
+static void count_tri_cb(const sw_tri_t *tri, void *user) {
+    int *cnt = (int *)user;
+    int k;
+    for (k = 0; k < 3; ++k) {
+        assert(tri->v[k].inv_w > 0.0f);
+        assert(!isnan(tri->v[k].sx) && !isnan(tri->v[k].sy));
+    }
+    (*cnt)++;
+}
+
+static void test_sw_pipeline(void) {
+    sw_clip_vert_t in_1in[3] = {
+        { 0.0f, 0.0f,  0.0f,  2.0f, 0.5f, 0.5f, 255, 255, 255, 255 },
+        { 1.0f, 0.0f, -1.0f, -1.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
+        { 0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 1.0f, 255, 255, 255, 255 }
+    };
+    sw_clip_vert_t in_2in[3] = {
+        { -0.5f, 0.0f, 0.0f,  2.0f, 0.0f, 0.0f, 255, 255, 255, 255 },
+        {  0.5f, 0.0f, 0.0f,  2.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
+        {  0.0f, 1.0f,-1.0f, -1.0f, 0.5f, 1.0f, 255, 255, 255, 255 }
+    };
+    sw_clip_vert_t out[2][3];
+    int n1 = sw_pipeline_clip_triangle(in_1in, 0.2f, out);
+    int n2 = sw_pipeline_clip_triangle(in_2in, 0.2f, out);
+    assert(n1 == 1);
+    assert(n2 == 2);
+
+    /* Front-face vs back-face culling test on cube */
+    {
+        r3d_mesh_t cube = mesh_create_cube();
+        mat4_t model = mat4_identity();
+        mat4_t view = mat4_look_at(vec3_make(0.0f, 2.0f, 5.0f),
+                                   vec3_make(0.0f, 0.0f, 0.0f),
+                                   vec3_make(0.0f, 1.0f, 0.0f));
+        mat4_t proj = mat4_perspective(DCG_DEG2RAD(50.0f), 4.0f / 3.0f, 0.2f, 50.0f);
+        r3d_light_t light = { vec3_make(0.3f, 0.9f, 0.4f), R3D_COLOR_WHITE, r3d_rgb(70,70,90) };
+        int emitted_culled = sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
+                                                        &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                                        640.0f, 480.0f, count_tri_cb, &emitted_culled);
+        int tmp_culled = 0, tmp_ds = 0;
+        sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                   640.0f, 480.0f, count_tri_cb, &tmp_culled);
+        sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
+                                   &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                   640.0f, 480.0f, count_tri_cb, &tmp_ds);
+        (void)emitted_culled;
+        assert(tmp_culled >= 4 && tmp_culled <= 6);
+        assert(tmp_ds == 12);
+        mesh_destroy(&cube);
+    }
+    printf("[PASS] sw_pipeline clipping & culling\n");
+}
+
+static void check_mesh_valid(r3d_mesh_t *m) {
+    uint16_t i;
+    assert(m->vertex_count > 0 && m->index_count >= 3 && (m->index_count % 3) == 0);
+    for (i = 0; i < m->index_count; ++i) {
+        assert(m->indices[i] < m->vertex_count);
+    }
+    mesh_destroy(m);
+}
+
+static void test_meshes_textures_audio(void) {
+    uint8_t tex64[64 * 64 * 4];
+    uint8_t font[128 * 64 * 4];
+    int16_t pcm[1024];
+    int i, nonzero = 0;
+
+    r3d_mesh_t m1 = mesh_create_cube(); check_mesh_valid(&m1);
+    r3d_mesh_t m2 = mesh_create_cylinder(12); check_mesh_valid(&m2);
+    r3d_mesh_t m3 = mesh_create_sphere(12, 8); check_mesh_valid(&m3);
+    r3d_mesh_t m4 = mesh_create_cone(12); check_mesh_valid(&m4);
+    r3d_mesh_t m5 = mesh_create_disc(16); check_mesh_valid(&m5);
+    r3d_mesh_t m6 = mesh_create_ring(16, 0.7f, 1.0f); check_mesh_valid(&m6);
+    r3d_mesh_t m7 = mesh_create_star(); check_mesh_valid(&m7);
+    r3d_mesh_t m8 = mesh_create_ship(); check_mesh_valid(&m8);
+    r3d_mesh_t m9 = mesh_create_trophy(); check_mesh_valid(&m9);
+
+    tex_gen_checker_64(tex64, R3D_COLOR_WHITE, R3D_COLOR_BLACK, 8);
+    tex_gen_grid_64(tex64, R3D_COLOR_BLACK, R3D_COLOR_CYAN);
+    tex_gen_hazard_64(tex64, R3D_COLOR_GOLD, R3D_COLOR_BLACK);
+    tex_gen_star_64(tex64, R3D_COLOR_WHITE, R3D_COLOR_GOLD);
+    tex_gen_font_128x64(font);
+    for (i = 0; i < 128 * 64; ++i) {
+        if (font[i * 4 + 3] > 0) ++nonzero;
+    }
+    assert(nonzero > 500);
+
+    assert(audio_synth_init());
+    for (i = 0; i < SFX_COUNT; ++i) {
+        assert(audio_synth_get_sfx_length((dcg_sfx_id_t)i) >= 64);
+        assert(audio_synth_get_sfx_pcm((dcg_sfx_id_t)i) != NULL);
+    }
+    audio_mixer_play(SFX_WIN_FANFARE, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    nonzero = 0;
+    for (i = 0; i < 1024; ++i) {
+        if (pcm[i] != 0) ++nonzero;
+    }
+    assert(nonzero > 100);
+    audio_synth_shutdown();
+    printf("[PASS] procedural meshes, textures & audio synth\n");
+}
+
+static void test_input_and_rankings(void) {
+    dcg_input_t in;
+    dcg_minigame_result_t res;
+
+    input_init(&in);
+    input_update_pad(&in.pads[0], 0.05f, 0.05f, DCG_BTN_A, true);
+    assert(in.pads[0].axis_x == 0.0f && in.pads[0].axis_y == 0.0f);
+    assert(in.pads[0].pressed == DCG_BTN_A);
+    input_update_pad(&in.pads[0], 0.9f, 0.0f, 0u, true);
+    assert(in.pads[0].axis_x > 0.7f);
+    assert(in.pads[0].released == DCG_BTN_A);
+
+    memset(&res, 0, sizeof(res));
+    res.scores[0] = 100; res.scores[1] = 300; res.scores[2] = 300; res.scores[3] = 50;
+    dcg_compute_rankings_from_scores(&res, true);
+    assert(res.rank[1] == 1 && res.rank[2] == 1 && res.rank[0] == 3 && res.rank[3] == 4);
+    assert(res.award_points[1] == 10 && res.award_points[2] == 10 &&
+           res.award_points[0] == 3 && res.award_points[3] == 1);
+    printf("[PASS] input & rankings\n");
+}
+
+static void test_minigame_and_party_tour_sim(void) {
+    dcg_game_t game;
+    dcg_input_t in;
+    int cnt = mg_registry_count();
+    int i, tick;
+
+    assert(cnt >= 1);
+    assert(r3d_assets_init());
+    assert(audio_init());
+    game_init(&game, 0xCAFEBABEu);
+    input_init(&in);
+
+    /* Ensure all 4 players run AI bots for headless simulation */
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        game.players[i].is_bot = true;
+    }
+
+    /* Simulate each registered minigame to completion */
+    for (i = 0; i < cnt; ++i) {
+        const dcg_minigame_t *mg = mg_registry_get(i);
+        assert(mg != NULL);
+        assert(mg->state_size <= DCG_MINIGAME_STATE_MAX);
+        assert(game_launch_minigame_by_id(&game, mg->id, true));
+
+        for (tick = 0; tick < 3600; ++tick) {
+            game_update(&game, &in, DCG_FIXED_DT);
+            if ((tick % 30) == 0) {
+                game_render(&game);
+            }
+            if (game.screen == SCREEN_MINIGAME_RESULTS) {
+                break;
+            }
+        }
+        assert(game.screen == SCREEN_MINIGAME_RESULTS);
+        assert(game.mg_ctx.result.finished);
+        {
+            int p;
+            int has_first = 0;
+            for (p = 0; p < DCG_MAX_PLAYERS; ++p) {
+                assert(game.mg_ctx.result.rank[p] >= 1 && game.mg_ctx.result.rank[p] <= 4);
+                if (game.mg_ctx.result.rank[p] == 1) ++has_first;
+            }
+            assert(has_first >= 1);
+        }
+        printf("[PASS] simulated minigame '%s' completed cleanly in %d ticks\n", mg->id, tick);
+    }
+
+    /* Simulate Title -> Menu -> Party Tour -> Podium transition */
+    game_init(&game, 0x1234u);
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
+    input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+    game_update(&game, &in, DCG_FIXED_DT);
+    assert(game.screen == SCREEN_MENU);
+
+    input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+    game_update(&game, &in, DCG_FIXED_DT);
+    input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+    game_update(&game, &in, DCG_FIXED_DT);
+    assert(game.screen == SCREEN_MINIGAME_INTRO && game.party_mode);
+
+    input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+    for (tick = 0; tick < 20000; ++tick) {
+        if ((game.screen == SCREEN_MINIGAME_RESULTS || game.screen == SCREEN_MINIGAME_INTRO) &&
+            (tick % 60) == 0) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        } else {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        }
+        game_update(&game, &in, DCG_FIXED_DT);
+        if (game.screen == SCREEN_PODIUM) {
+            game_render(&game);
+            break;
+        }
+    }
+    assert(game.screen == SCREEN_PODIUM);
+    printf("[PASS] full Party Tour state machine reached SCREEN_PODIUM\n");
+
+    game_shutdown(&game);
+    audio_shutdown();
+    r3d_assets_shutdown();
+}
+
+int main(void) {
+    test_math_and_collisions();
+    test_sw_pipeline();
+    test_meshes_textures_audio();
+    test_input_and_rankings();
+    test_minigame_and_party_tour_sim();
+    printf("ALL UNIT & SIMULATION TESTS PASSED!\n");
+    return 0;
+}

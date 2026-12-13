@@ -1,0 +1,353 @@
+#include "core/font8x8.h"
+#include "core/render3d.h"
+#include "core/sw_pipeline.h"
+
+#include <dma.h>
+#include <dma_tags.h>
+#include <draw.h>
+#include <gif_tags.h>
+#include <graph.h>
+#include <gs_gp.h>
+#include <gs_psm.h>
+#include <kernel.h>
+#include <packet.h>
+#include <stdlib.h>
+#include <string.h>
+#include <tamtypes.h>
+
+#define PS2_FB_W         640
+#define PS2_FB_H         448
+#define PS2_MAX_TEXTURES 32
+#define PS2_MAX_DRAWS    512
+#define PS2_MAX_QUADS    512
+#define PS2_PACKET_QWS   65536
+
+typedef struct ps2_draw_cmd_t {
+    const r3d_mesh_t *mesh;
+    mat4_t            model;
+    r3d_color_t       tint;
+    r3d_tex_t         tex;
+    uint32_t          flags;
+} ps2_draw_cmd_t;
+
+typedef struct ps2_quad_cmd_t {
+    float       x, y, w, h;
+    float       u0, v0, u1, v1;
+    r3d_color_t color;
+    r3d_tex_t   tex;
+} ps2_quad_cmd_t;
+
+typedef struct ps2_emit_ctx_t {
+    qword_t *q;
+    qword_t *q_limit;
+    bool     translucent;
+} ps2_emit_ctx_t;
+
+static bool           g_tex_used[PS2_MAX_TEXTURES];
+static ps2_draw_cmd_t g_draws[PS2_MAX_DRAWS];
+static int            g_draw_count = 0;
+static ps2_quad_cmd_t g_quads[PS2_MAX_QUADS];
+static int            g_quad_count = 0;
+
+static framebuffer_t  g_fb[2];
+static zbuffer_t      g_zb;
+static packet_t      *g_packets[2] = { NULL, NULL };
+static int            g_ctx = 0;
+
+static r3d_camera_t   g_cam;
+static r3d_light_t    g_light;
+static mat4_t         g_view;
+static mat4_t         g_proj;
+static r3d_color_t    g_clear_color;
+static int            g_draw_calls = 0;
+
+static int ftoi4(float v) {
+    return (int)(v * 16.0f);
+}
+
+static qword_t *ps2_set_prim(qword_t *q, u64 prim_val) {
+    q->dw[0] = GIF_SET_TAG(1, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = prim_val;
+    q->dw[1] = GS_REG_PRIM;
+    ++q;
+    return q;
+}
+
+static qword_t *ps2_set_ztest(qword_t *q, int method) {
+    q->dw[0] = GIF_SET_TAG(1, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, method);
+    q->dw[1] = GS_REG_TEST_1;
+    ++q;
+    return q;
+}
+
+static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
+                                    float sx, float sy, u32 z24) {
+    int ix = ftoi4(2048.0f - (float)(PS2_FB_W / 2) + sx);
+    int iy = ftoi4(2048.0f - (float)(PS2_FB_H / 2) + sy);
+    u8 gs_a = (u8)(a >> 1);
+    q->dw[0] = GS_SET_RGBAQ(r, g, b, gs_a, 0x3F800000u);
+    q->dw[1] = GS_SET_XYZ(ix, iy, z24);
+    ++q;
+    return q;
+}
+
+static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
+    ps2_emit_ctx_t *ctx = (ps2_emit_ctx_t *)user;
+    qword_t *q = ctx->q;
+    int k;
+
+    if (q + 6 >= ctx->q_limit) return;
+
+    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
+    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+    ++q;
+
+    for (k = 0; k < 3; ++k) {
+        u32 z24 = (u32)(tri->v[k].inv_w * 1677721.0f);
+        if (z24 < 1u) z24 = 1u;
+        if (z24 > 0x00FFFFFFu) z24 = 0x00FFFFFFu;
+        q = ps2_emit_rgbaq_xyz2(q,
+                                tri->v[k].r, tri->v[k].g, tri->v[k].b, tri->v[k].a,
+                                tri->v[k].sx, tri->v[k].sy, z24);
+    }
+    ctx->q = q;
+}
+
+bool r3d_init(void) {
+    int i;
+    memset(g_tex_used, 0, sizeof(g_tex_used));
+
+    dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0);
+    dma_channel_fast_waits(DMA_CHANNEL_GIF);
+
+    for (i = 0; i < 2; ++i) {
+        g_fb[i].width   = PS2_FB_W;
+        g_fb[i].height  = PS2_FB_H;
+        g_fb[i].psm     = GS_PSM_16;
+        g_fb[i].mask    = 0;
+        g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, GS_PSM_16, GRAPH_ALIGN_PAGE);
+        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_NORMAL);
+        if (!g_packets[i]) return false;
+    }
+
+    g_zb.enable  = DRAW_ENABLE;
+    g_zb.method  = ZTEST_METHOD_GREATER_EQUAL;
+    g_zb.mask    = 0;
+    g_zb.zsm     = GS_ZBUF_24;
+    g_zb.address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, GS_ZBUF_24, GRAPH_ALIGN_PAGE);
+
+    graph_initialize(g_fb[0].address, PS2_FB_W, PS2_FB_H, GS_PSM_16, 0, 0);
+
+    g_view = mat4_identity();
+    g_proj = mat4_perspective(DCG_DEG2RAD(50.0f), (float)PS2_FB_W / (float)PS2_FB_H, 0.3f, 100.0f);
+    g_cam.znear = 0.3f;
+    g_light.dir = vec3_norm(vec3_make(0.4f, 0.9f, 0.5f));
+    g_light.diffuse = r3d_rgb(230, 230, 235);
+    g_light.ambient = r3d_rgb(80, 85, 110);
+    g_ctx = 0;
+    return true;
+}
+
+void r3d_shutdown(void) {
+    int i;
+    for (i = 0; i < 2; ++i) {
+        if (g_packets[i]) {
+            packet_free(g_packets[i]);
+            g_packets[i] = NULL;
+        }
+    }
+    graph_vram_free(g_zb.address);
+    graph_vram_free(g_fb[1].address);
+    graph_vram_free(g_fb[0].address);
+    graph_shutdown();
+}
+
+r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
+    int i;
+    (void)width;
+    (void)height;
+    if (!rgba8888) return R3D_TEX_NONE;
+    for (i = 0; i < PS2_MAX_TEXTURES; ++i) {
+        if (!g_tex_used[i]) {
+            g_tex_used[i] = true;
+            return (r3d_tex_t)i;
+        }
+    }
+    return R3D_TEX_NONE;
+}
+
+void r3d_destroy_texture(r3d_tex_t tex) {
+    if (tex >= 0 && tex < PS2_MAX_TEXTURES) {
+        g_tex_used[tex] = false;
+    }
+}
+
+void r3d_begin_frame(r3d_color_t clear_color) {
+    g_clear_color = clear_color;
+    g_draw_count = 0;
+    g_quad_count = 0;
+    g_draw_calls = 0;
+}
+
+void r3d_set_camera(const r3d_camera_t *cam) {
+    if (!cam) return;
+    g_cam = *cam;
+    g_view = mat4_look_at(cam->pos, cam->target, cam->up);
+    g_proj = mat4_perspective(DCG_DEG2RAD(cam->fov_deg),
+                              (float)PS2_FB_W / (float)PS2_FB_H,
+                              cam->znear, cam->zfar);
+}
+
+void r3d_set_light(const r3d_light_t *light) {
+    if (!light) return;
+    g_light = *light;
+}
+
+void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
+                   r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
+    ps2_draw_cmd_t *cmd;
+    if (!mesh || g_draw_count >= PS2_MAX_DRAWS) return;
+    cmd = &g_draws[g_draw_count++];
+    cmd->mesh  = mesh;
+    cmd->model = model ? *model : mat4_identity();
+    cmd->tint  = tint;
+    cmd->tex   = tex;
+    cmd->flags = flags;
+    ++g_draw_calls;
+}
+
+void r3d_begin_2d(void) {}
+
+void r3d_draw_quad_2d(float x, float y, float w, float h,
+                      float u0, float v0, float u1, float v1,
+                      r3d_color_t color, r3d_tex_t tex) {
+    ps2_quad_cmd_t *q;
+    if (g_quad_count >= PS2_MAX_QUADS) return;
+    q = &g_quads[g_quad_count++];
+    q->x = x; q->y = y; q->w = w; q->h = h;
+    q->u0 = u0; q->v0 = v0; q->u1 = u1; q->v1 = v1;
+    q->color = color;
+    q->tex = tex;
+    ++g_draw_calls;
+}
+
+void r3d_end_2d(void) {}
+
+static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit,
+                               float x, float y, float w, float h,
+                               r3d_color_t c) {
+    float sx0 = x * ((float)PS2_FB_W / DCG_VIRTUAL_W);
+    float sy0 = y * ((float)PS2_FB_H / DCG_VIRTUAL_H);
+    float sx1 = (x + w) * ((float)PS2_FB_W / DCG_VIRTUAL_W);
+    float sy1 = (y + h) * ((float)PS2_FB_H / DCG_VIRTUAL_H);
+    if (q + 4 >= q_limit) return q;
+
+    q->dw[0] = GIF_SET_TAG(2, 0, 0, 0, GIF_FLG_REGLIST, 2);
+    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+    ++q;
+    q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx0, sy0, 1u);
+    q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx1, sy1, 1u);
+    return q;
+}
+
+static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit,
+                                   const ps2_quad_cmd_t *quad) {
+    int col = (int)(quad->u0 * 16.0f + 0.1f);
+    int row = (int)(quad->v0 * 8.0f + 0.1f);
+    int idx = row * 16 + col;
+    int r, c;
+    float pw = quad->w / 8.0f;
+    float ph = quad->h / 8.0f;
+
+    if (idx < 0 || idx >= 96) return q;
+    for (r = 0; r < 8; ++r) {
+        uint8_t bits = DCG_FONT8X8[idx][r];
+        c = 0;
+        while (c < 8) {
+            if ((bits >> (7 - c)) & 1u) {
+                int start = c;
+                while (c < 8 && ((bits >> (7 - c)) & 1u)) ++c;
+                q = emit_sprite_2d(q, q_limit,
+                                   quad->x + (float)start * pw,
+                                   quad->y + (float)r * ph,
+                                   (float)(c - start) * pw,
+                                   ph,
+                                   quad->color);
+            } else {
+                ++c;
+            }
+        }
+    }
+    return q;
+}
+
+void r3d_end_frame(void) {
+    packet_t *pkt = g_packets[g_ctx];
+    qword_t *q;
+    qword_t *q_limit;
+    const r3d_assets_t *assets = r3d_assets_get();
+    ps2_emit_ctx_t emit;
+    int pass, i;
+
+    packet_reset(pkt);
+    q = pkt->data;
+    q_limit = pkt->data + PS2_PACKET_QWS - 32;
+
+    q = draw_setup_environment(q, 0, &g_fb[g_ctx], &g_zb);
+    q = draw_clear(q, 0, 2048.0f - (float)(PS2_FB_W / 2),
+                   2048.0f - (float)(PS2_FB_H / 2),
+                   (float)PS2_FB_W, (float)PS2_FB_H,
+                   g_clear_color.r, g_clear_color.g, g_clear_color.b);
+
+    emit.q = q;
+    emit.q_limit = q_limit;
+
+    /* Pass 0: opaque 3D, Pass 1: translucent 3D */
+    for (pass = 0; pass < 2; ++pass) {
+        bool want_tr = (pass == 1);
+        emit.q = ps2_set_prim(emit.q, GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD,
+                                                  0, 0, want_tr ? 1 : 0, 0, 0, 0, 0));
+        emit.translucent = want_tr;
+        for (i = 0; i < g_draw_count; ++i) {
+            const ps2_draw_cmd_t *cmd = &g_draws[i];
+            bool is_tr = (cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u;
+            if (is_tr != want_tr) continue;
+            sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
+                                       g_cam.znear, &g_light, cmd->tint, cmd->flags,
+                                       (float)PS2_FB_W, (float)PS2_FB_H,
+                                       ps2_emit_tri, &emit);
+        }
+    }
+
+    /* 2D HUD pass */
+    q = emit.q;
+    q = ps2_set_ztest(q, ZTEST_METHOD_ALLPASS);
+    q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, 0, 0, 1, 0, 0, 0, 0));
+
+    for (i = 0; i < g_quad_count; ++i) {
+        const ps2_quad_cmd_t *qd = &g_quads[i];
+        if (assets->initialized && qd->tex == assets->tex_font && qd->tex != R3D_TEX_NONE) {
+            q = emit_font_glyph_2d(q, q_limit, qd);
+        } else {
+            q = emit_sprite_2d(q, q_limit, qd->x, qd->y, qd->w, qd->h, qd->color);
+        }
+    }
+
+    q = draw_finish(q);
+    dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
+    dma_channel_wait(DMA_CHANNEL_GIF, 0);
+
+    graph_wait_vsync();
+    graph_set_framebuffer_filtered(g_fb[g_ctx].address, g_fb[g_ctx].width,
+                                   g_fb[g_ctx].psm, 0, 0);
+    g_ctx ^= 1;
+}
+
+int r3d_get_draw_calls(void) {
+    return g_draw_calls;
+}

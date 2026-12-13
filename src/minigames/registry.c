@@ -1,0 +1,39 @@
+#include "minigames/registry.h"
+
+extern const dcg_minigame_t MG_ARENA_BRAWL;
+extern const dcg_minigame_t MG_HYPER_SLALOM;
+extern const dcg_minigame_t MG_STAR_RUSH;
+extern const dcg_minigame_t MG_SPACE_DUEL;
+
+static const dcg_minigame_t *const g_minigames[] = {
+    &MG_ARENA_BRAWL,
+    &MG_HYPER_SLALOM,
+    &MG_STAR_RUSH,
+    &MG_SPACE_DUEL
+};
+
+int mg_registry_count(void) {
+    return (int)(sizeof(g_minigames) / sizeof(g_minigames[0]));
+}
+
+const dcg_minigame_t *mg_registry_get(int index) {
+    int cnt = mg_registry_count();
+    if (index < 0 || index >= cnt) return NULL;
+    return g_minigames[index];
+}
+
+const dcg_minigame_t *mg_registry_find(const char *id) {
+    int i, cnt = mg_registry_count();
+    if (!id) return NULL;
+    for (i = 0; i < cnt; ++i) {
+        if (g_minigames[i]->id && g_minigames[i]->id[0]) {
+            const char *a = g_minigames[i]->id;
+            const char *b = id;
+            while (*a && *a == *b) { ++a; ++b; }
+            if (*a == '\0' && *b == '\0') {
+                return g_minigames[i];
+            }
+        }
+    }
+    return NULL;
+}
