@@ -70,6 +70,9 @@ typedef struct ps2_tex_t {
     int      w, h;
     int      vram_addr; /* mots GS, renvoyé par graph_vram_allocate */
     u64      tex0;
+    int      mxl;       /* TEX1.MXL : nombre de niveaux de mipmap au-delà du niveau 0 (0 = pas de mipmap) */
+    u64      miptbp1;   /* MIPTBP1_1 : niveaux 1..3 */
+    u64      miptbp2;   /* MIPTBP2_1 : niveaux 4..6 */
 } ps2_tex_t;
 
 /* Registres GS / GIF utilisés pour le texturing (GS User's Manual ch. 4/5 ; valeurs
@@ -78,6 +81,8 @@ typedef struct ps2_tex_t {
 #define PS2_GSREG_ST        0x02u
 #define PS2_GSREG_TEX0_1    0x06u
 #define PS2_GSREG_TEX1_1    0x14u
+#define PS2_GSREG_MIPTBP1_1 0x34u /* GS manual §4.2 : TBP1/TBW1, TBP2/TBW2, TBP3/TBW3 (14+6 bits chacun) */
+#define PS2_GSREG_MIPTBP2_1 0x36u /* idem pour les niveaux 4..6 */
 #define PS2_GSREG_CLAMP_1   0x08u
 #define PS2_GSREG_ZBUF_1    0x4Eu /* GS manual §4.2 : ZBUF_1 = ZBP | ZSM<<24 | ZMSK<<32 */
 #define PS2_GSREG_TEXFLUSH  0x3Fu
@@ -97,6 +102,8 @@ typedef struct ps2_tex_t {
 #define PS2_GIF_FLG_IMAGE   2
 #define PS2_TEX_PSM         GS_PSM_32 /* PSMCT32 : même ordre d'octets que RGBA8888 */
 #define PS2_TEX_MAX_QW      8192      /* 128 Ko par texture (ex. 128x256) */
+#define PS2_MIP_MAX_DIM     128       /* mipmaps GS : textures carrées opaques <= 128 (pyramide ~ 87 Ko) */
+#define PS2_MIP_MAX_LEVELS  6         /* MXL max du GS */
 
 static ps2_tex_t      g_tex[PS2_MAX_TEXTURES];
 static ps2_draw_cmd_t g_draws[PS2_MAX_DRAWS];
@@ -233,13 +240,22 @@ static u64 ps2_prim_tri(bool tme, bool abe) {
     return GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD, tme ? 1 : 0, 1, abe ? 1 : 0, 0, 0, 0, 0);
 }
 
-/* Poser TEX0_1 + TEX1_1 (bilinéaire ou plus proche voisin). */
-static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest) {
-    u64 tex1 = nearest ? 0u : ((1u << 5) | (1u << 6)); /* MMAG=1, MMIN=1 (LINEAR) */
+/* Poser TEX0_1 + TEX1_1 (bilinéaire ou plus proche voisin) ; use_mip : pyramide GS
+ * (MMIN = LINEAR_MIPMAP_NEAREST, K = -3.0) + MIPTBP1/2 si la texture en possède une. Réservé au 3D
+ * (LOD dérivé de Q = 1/w) : le HUD (sprites FST, Q = 1) passe use_mip = false. */
+static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest, bool use_mip) {
+    bool mip = use_mip && !nearest && g_tex[tex].mxl > 0;
+    /* MMAG=1 ; MMIN=1 (LINEAR) ou 4 (LINEAR_MIPMAP_NEAREST, 1 seul niveau lu : pas de surcoût
+     * trilinéaire) ; MXL ; L=0 ; K=-3.0 (S7.4 signé, bits 32..43 de TEX1 : GS manual §4.2) car
+     * LOD = -log2(Q) + K avec Q = 1/w ~ 1/8..1/16 dans nos arènes : sans biais, le niveau 3-4
+     * serait déjà choisi au premier plan. */
+    u64 tex1 = nearest ? 0u : (1u << 5) | ((mip ? 4u : 1u) << 6);
+    if (mip) tex1 |= (u64)((-48) & 0xFFF) << 32;
     /* draw_setup_environment() (appelé à chaque frame) met CLAMP_1 en WRAP_CLAMP : on le
      * réécrit ici. REPEAT (0) pour les textures 3D (UV > 1), CLAMP (WMS=WMT=1) pour la police. */
     u64 clamp = nearest ? 0x05u : 0x00u;
-    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_PACKED, 1);
+    if (mip) tex1 |= (u64)g_tex[tex].mxl << 2;
+    q->dw[0] = GIF_SET_TAG(mip ? 5 : 3, 0, 0, 0, GIF_FLG_PACKED, 1);
     q->dw[1] = GIF_REG_AD;
     ++q;
     q->dw[0] = clamp;
@@ -251,6 +267,14 @@ static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest) {
     q->dw[0] = tex1;
     q->dw[1] = PS2_GSREG_TEX1_1;
     ++q;
+    if (mip) {
+        q->dw[0] = g_tex[tex].miptbp1;
+        q->dw[1] = PS2_GSREG_MIPTBP1_1;
+        ++q;
+        q->dw[0] = g_tex[tex].miptbp2;
+        q->dw[1] = PS2_GSREG_MIPTBP2_1;
+        ++q;
+    }
     return q;
 }
 
@@ -313,7 +337,7 @@ static void ps2_bind_3d(ps2_emit_ctx_t *ctx, r3d_tex_t tex) {
         ctx->tme = want;
     }
     if (want && ctx->cur_tex != (int)tex) {
-        ctx->q = ps2_set_texstate(ctx->q, (int)tex, false);
+        ctx->q = ps2_set_texstate(ctx->q, (int)tex, false, true);
         ctx->cur_tex = (int)tex;
     }
 }
@@ -526,36 +550,32 @@ static int ps2_log2_pow2(int v) {
     return n;
 }
 
-/* Upload DMA PSMCT32 vers la VRAM GS (BITBLTBUF/TRXPOS/TRXREG/TRXDIR + GIF IMAGE).
+/* Upload DMA PSMCT32 d'un niveau vers la VRAM GS (BITBLTBUF/TRXPOS/TRXREG/TRXDIR + GIF IMAGE).
  * Alpha ramené sur [0..128] (0x80 = opaque pour le GS). Appelé hors frame uniquement. */
-static bool ps2_upload_texture(ps2_tex_t *t, int tw_log, int th_log, const uint8_t *rgba) {
-    int nq = (t->w * t->h * 4) / 16;
-    int i, n = t->w * t->h;
+static bool ps2_upload_level(int addr, int w, int h, const uint8_t *rgba) {
+    int bytes = w * h * 4;
+    int nq = (bytes + 15) / 16; /* niveau 1x1 : complété à 16 octets (transfert IMAGE par qword) */
+    int i, n = w * h;
     packet_t *pkt;
     qword_t *q;
     uint8_t *dst;
 
     if (nq < 1 || nq > PS2_TEX_MAX_QW) return false;
-    t->vram_addr = graph_vram_allocate((t->w < 64) ? 64 : t->w, t->h, PS2_TEX_PSM, GRAPH_ALIGN_BLOCK);
-    if (t->vram_addr < 0) return false;
     pkt = packet_init(nq + 10, PACKET_NORMAL);
-    if (!pkt) {
-        graph_vram_free(t->vram_addr);
-        return false;
-    }
+    if (!pkt) return false;
     packet_reset(pkt);
     q = pkt->data;
     q->dw[0] = GIF_SET_TAG(4, 0, 0, 0, GIF_FLG_PACKED, 1);
     q->dw[1] = GIF_REG_AD;
     ++q;
-    q->dw[0] = ((u64)(t->vram_addr >> 6) << 32) | ((u64)((t->w + 63) / 64) << 48) |
+    q->dw[0] = ((u64)(addr >> 6) << 32) | ((u64)((w + 63) / 64) << 48) |
                ((u64)PS2_TEX_PSM << 56);
     q->dw[1] = PS2_GSREG_BITBLTBUF;
     ++q;
     q->dw[0] = 0u;
     q->dw[1] = PS2_GSREG_TRXPOS;
     ++q;
-    q->dw[0] = (u64)t->w | ((u64)t->h << 32);
+    q->dw[0] = (u64)w | ((u64)h << 32);
     q->dw[1] = PS2_GSREG_TRXREG;
     ++q;
     q->dw[0] = 0u; /* host -> local */
@@ -565,6 +585,7 @@ static bool ps2_upload_texture(ps2_tex_t *t, int tw_log, int th_log, const uint8
     q->dw[1] = 0u;
     ++q;
     dst = (uint8_t *)q;
+    memset(dst, 0, (size_t)nq * 16u);
     for (i = 0; i < n; ++i) {
         dst[i * 4 + 0] = rgba[i * 4 + 0];
         dst[i * 4 + 1] = rgba[i * 4 + 1];
@@ -583,11 +604,82 @@ static bool ps2_upload_texture(ps2_tex_t *t, int tw_log, int th_log, const uint8
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
     packet_free(pkt);
+    return true;
+}
+
+/* Filtre boîte 2x2 (RGBA8888, dimension src_w carrée) -> dst (src_w/2). */
+static void ps2_box_downsample(const uint8_t *src, int src_w, uint8_t *dst) {
+    int x, y, c, dw = src_w / 2;
+    for (y = 0; y < dw; ++y) {
+        for (x = 0; x < dw; ++x) {
+            const uint8_t *p = src + ((y * 2) * src_w + x * 2) * 4;
+            for (c = 0; c < 4; ++c) {
+                unsigned sum = (unsigned)p[c] + p[4 + c] + p[src_w * 4 + c] + p[src_w * 4 + 4 + c];
+                dst[(y * dw + x) * 4 + c] = (uint8_t)((sum + 2u) >> 2);
+            }
+        }
+    }
+}
+
+/* Pyramide de mipmaps (niveaux 1..MXL) pour une texture carrée opaque : un bloc VRAM par niveau,
+ * MIPTBP1_1/MIPTBP2_1 renseignés. En cas d'échec VRAM : rollback, texture sans mipmap. */
+static void ps2_upload_mips(ps2_tex_t *t, int tw_log, const uint8_t *rgba) {
+    static uint8_t buf_a[(PS2_MIP_MAX_DIM / 2) * (PS2_MIP_MAX_DIM / 2) * 4];
+    static uint8_t buf_b[(PS2_MIP_MAX_DIM / 2) * (PS2_MIP_MAX_DIM / 2) * 4];
+    int levels = tw_log < PS2_MIP_MAX_LEVELS ? tw_log : PS2_MIP_MAX_LEVELS;
+    int first_addr = -1, lv, lw = t->w;
+    u64 tbp[PS2_MIP_MAX_LEVELS + 1], tbw[PS2_MIP_MAX_LEVELS + 1];
+    const uint8_t *src = rgba;
+    uint8_t *dst = buf_a;
+
+    for (lv = 1; lv <= levels; ++lv) {
+        int nw = lw / 2, addr;
+        ps2_box_downsample(src, lw, dst);
+        addr = graph_vram_allocate((nw < 64) ? 64 : nw, nw, PS2_TEX_PSM, GRAPH_ALIGN_BLOCK);
+        if (addr < 0 || !ps2_upload_level(addr, nw, nw, dst)) {
+            if (addr >= 0 && first_addr < 0) first_addr = addr;
+            if (first_addr >= 0) graph_vram_free(first_addr); /* pile VRAM : libère aussi les niveaux suivants */
+            return;
+        }
+        if (first_addr < 0) first_addr = addr;
+        tbp[lv] = (u64)(addr >> 6);
+        tbw[lv] = (u64)((nw + 63) / 64);
+        src = dst;
+        dst = (dst == buf_a) ? buf_b : buf_a;
+        lw = nw;
+    }
+    /* MIPTBP1_1 : niveaux 1..3 ; MIPTBP2_1 : niveaux 4..6 (TBP 14 bits + TBW 6 bits chacun). */
+    t->miptbp1 = 0u;
+    t->miptbp2 = 0u;
+    for (lv = 1; lv <= levels; ++lv) {
+        u64 v = tbp[lv] | (tbw[lv] << 14);
+        if (lv <= 3) t->miptbp1 |= v << (20 * (lv - 1));
+        else         t->miptbp2 |= v << (20 * (lv - 4));
+    }
+    t->mxl = levels;
+}
+
+static bool ps2_upload_texture(ps2_tex_t *t, int tw_log, int th_log, const uint8_t *rgba) {
+    int i, n = t->w * t->h;
+    bool opaque = true;
+
+    t->vram_addr = graph_vram_allocate((t->w < 64) ? 64 : t->w, t->h, PS2_TEX_PSM, GRAPH_ALIGN_BLOCK);
+    if (t->vram_addr < 0) return false;
+    if (!ps2_upload_level(t->vram_addr, t->w, t->h, rgba)) {
+        graph_vram_free(t->vram_addr);
+        return false;
+    }
 
     /* TEX0 : TBP0, TBW, PSM, TW, TH, TCC=1 (RGBA), TFUNC=0 (MODULATE). */
     t->tex0 = (u64)(t->vram_addr >> 6) | ((u64)((t->w + 63) / 64) << 14) |
               ((u64)PS2_TEX_PSM << 20) | ((u64)tw_log << 26) | ((u64)th_log << 30) |
               (1ull << 34);
+
+    /* Mipmaps : mêmes critères que Dreamcast (carrée + opaque), 8 <= dim <= 128. */
+    for (i = 0; i < n; ++i) {
+        if (rgba[i * 4 + 3] != 255u) { opaque = false; break; }
+    }
+    if (opaque && t->w == t->h && t->w <= PS2_MIP_MAX_DIM) ps2_upload_mips(t, tw_log, rgba);
     return true;
 }
 
@@ -746,7 +838,7 @@ static qword_t *hud_set_mode(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *b
             b->textured = textured;
         }
         if (textured) {
-            q = ps2_set_texstate(q, tex, nearest);
+            q = ps2_set_texstate(q, tex, nearest, false);
             b->cur_tex = tex;
         }
     }
