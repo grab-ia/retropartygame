@@ -40,7 +40,9 @@ typedef struct sw_light_ctx_t {
     float           dif_r, dif_g, dif_b;
     float           tint_r, tint_g, tint_b, tint_a;
     bool            spec_on;
-    vec3_t          spec_h;      /* demi-vecteur en espace vue */
+    vec3_t          spec_h;      /* demi-vecteur en espace vue (chemin general) */
+    vec3_t          spec_h_obj;  /* demi-vecteur en espace objet */
+    vec3_t          inv_s2;      /* (1/sx^2, 1/sy^2, 1/sz^2) pour SW_LIGHT_ORTHO */
     const mat4_t   *mv;
 } sw_light_ctx_t;
 
@@ -402,15 +404,30 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     out_cv->a = base_a;
     out_cv->sr = out_cv->sg = out_cv->sb = 0.0f;
     if (lc->spec_on) {
-        vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
-        float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
-        if (len2 > 1e-12f) {
-            float nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) / sqrtf(len2);
-            if (nh > 0.0f) {
-                float n2 = nh * nh;
-                float s = n2 * n2 * 160.0f; /* (N.H)^4, intensité max ~0.63 */
-                out_cv->sr = out_cv->sg = out_cv->sb = s;
+        float nh = 0.0f;
+        if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+            nh = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+        } else if (lc->kind == SW_LIGHT_ORTHO) {
+            float dot_h = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            if (dot_h > 0.0f) {
+                float len2 = v->nx * v->nx * lc->inv_s2.x +
+                             v->ny * v->ny * lc->inv_s2.y +
+                             v->nz * v->nz * lc->inv_s2.z;
+                if (len2 > 1e-12f) {
+                    nh = dot_h / sqrtf(len2);
+                }
             }
+        } else {
+            vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
+            float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
+            if (len2 > 1e-12f) {
+                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) / sqrtf(len2);
+            }
+        }
+        if (nh > 0.0f) {
+            float n2 = nh * nh;
+            float s = n2 * n2 * 160.0f; /* (N.H)^4, intensite max ~0.63 */
+            out_cv->sr = out_cv->sg = out_cv->sb = s;
         }
     }
     *out_oc = check_outcode ? compute_outcode(out_cv, eps_near) : 0u;
@@ -528,10 +545,30 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
     lc.spec_on = false;
     lc.mv = &mv;
     if ((flags & R3D_FLAG_SPECULAR) != 0u && lc.kind != SW_LIGHT_UNLIT) {
-        /* H = norm(L_vue + V), V ~ (0,0,1) : ni inverse de la vue, ni surcoût par sommet */
-        vec3_t lv = vec3_norm(mat4_transform_dir(view, lc.light_dir));
-        lc.spec_h = vec3_norm(vec3_make(lv.x, lv.y, lv.z + 1.0f));
+        vec3_t vw = vec3_norm(vec3_make(view->m[2], view->m[6], view->m[10]));
+        vec3_t hw = vec3_norm(vec3_add(lc.light_dir, vw));
         lc.spec_on = true;
+        if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT || lc.kind == SW_LIGHT_ORTHO) {
+            vec3_t c0 = vec3_make(model->m[0], model->m[1], model->m[2]);
+            vec3_t c1 = vec3_make(model->m[4], model->m[5], model->m[6]);
+            vec3_t c2 = vec3_make(model->m[8], model->m[9], model->m[10]);
+            if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+                float inv_s = 1.0f / sqrtf(vec3_dot(c0, c0));
+                lc.spec_h_obj.x = vec3_dot(c0, hw) * inv_s;
+                lc.spec_h_obj.y = vec3_dot(c1, hw) * inv_s;
+                lc.spec_h_obj.z = vec3_dot(c2, hw) * inv_s;
+            } else {
+                lc.inv_s2.x = (lc.s2.x > 1e-8f) ? (1.0f / lc.s2.x) : 0.0f;
+                lc.inv_s2.y = (lc.s2.y > 1e-8f) ? (1.0f / lc.s2.y) : 0.0f;
+                lc.inv_s2.z = (lc.s2.z > 1e-8f) ? (1.0f / lc.s2.z) : 0.0f;
+                lc.spec_h_obj.x = vec3_dot(c0, hw) * lc.inv_s2.x;
+                lc.spec_h_obj.y = vec3_dot(c1, hw) * lc.inv_s2.y;
+                lc.spec_h_obj.z = vec3_dot(c2, hw) * lc.inv_s2.z;
+            }
+        } else {
+            vec3_t lv = vec3_norm(mat4_transform_dir(view, lc.light_dir));
+            lc.spec_h = vec3_norm(vec3_make(lv.x, lv.y, lv.z + 1.0f));
+        }
     }
 
     if (mesh->vertex_count <= SW_VCACHE_MAX) {

@@ -329,7 +329,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
     bool active_spec = false;
 
     if (!translucent_pass) {
-        enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 2 };
+        enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 4 };
         uint16_t offsets[BUCKET_CNT];
         uint16_t sum = 0u;
         memset(offsets, 0, sizeof(offsets));
@@ -341,7 +341,9 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) continue;
             eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
                           ? cmd->tex : R3D_TEX_NONE;
-            key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
+            key = ((int)eff_tex + 1) * 4 +
+                  ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 2 : 0) +
+                  ((cmd->flags & R3D_FLAG_SPECULAR) ? 1 : 0);
             offsets[key]++;
         }
         for (i = 0; i < BUCKET_CNT; ++i) {
@@ -357,7 +359,9 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) continue;
             eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
                           ? cmd->tex : R3D_TEX_NONE;
-            key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
+            key = ((int)eff_tex + 1) * 4 +
+                  ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 2 : 0) +
+                  ((cmd->flags & R3D_FLAG_SPECULAR) ? 1 : 0);
             s_op_order[offsets[key]++] = (uint16_t)i;
         }
     } else {

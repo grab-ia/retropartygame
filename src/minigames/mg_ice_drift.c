@@ -499,12 +499,12 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     mat4_t m_ice = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                             vec3_make(0.0f, 0.0f, 0.0f),
                             vec3_make(ICE_ARENA_R, 0.7f, ICE_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(155, 226, 255), a->tex_grid, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(155, 226, 255), a->tex_grid, R3D_FLAG_SPECULAR);
 
     mat4_t m_core = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.25f, 0.0f),
                              vec3_make(3.2f, 1.0f, 3.2f));
-    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(205, 242, 255), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(205, 242, 255), a->tex_checker, R3D_FLAG_SPECULAR);
 
     mat4_t m_rim = mat4_trs(vec3_make(0.0f, 0.06f, 0.0f),
                             vec3_make(0.0f, -ctx->elapsed_time * 0.3f, 0.0f),
@@ -569,7 +569,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                              vec3_make(0.0f, ctx->elapsed_time * 0.45f, 0.0f),
                              vec3_make(ICE_ARENA_R * 1.02f, 1.4f, ICE_ARENA_R * 1.02f));
     r3d_draw_mesh(&a->mesh_ring, &m_aura, r3d_rgba(110, 235, 255, 85),
-                  R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                  R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* 2D HUD overlay */
     r3d_begin_2d();
