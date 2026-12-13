@@ -99,6 +99,27 @@ static void test_math_and_collisions(void) {
     p = mat4_transform_point(&trs, vec3_make(1.0f, 0.0f, 0.0f));
     assert(approx(p.x, 3.0f, 1e-4f) && approx(p.y, -2.0f, 1e-4f) && approx(p.z, 3.0f, 1e-4f));
 
+    /* Verify fast analytic mat4_trs against explicit T * Ry * Rx * Rz * S */
+    {
+        vec3_t pos = vec3_make(-1.5f, 2.25f, 4.0f);
+        vec3_t rot = vec3_make(0.37f, -1.12f, 0.64f);
+        vec3_t scl = vec3_make(1.5f, 0.75f, 2.25f);
+        mat4_t fast_m = mat4_trs(pos, rot, scl);
+        mat4_t ref_m  = mat4_mul(mat4_translate(pos.x, pos.y, pos.z),
+                                 mat4_mul(mat4_rotate_y(rot.y),
+                                          mat4_mul(mat4_rotate_x(rot.x),
+                                                   mat4_mul(mat4_rotate_z(rot.z),
+                                                            mat4_scale(scl.x, scl.y, scl.z)))));
+        mat4_t zero_m = mat4_trs(pos, vec3_make(0.0f, 0.0f, 0.0f), scl);
+        int k;
+        for (k = 0; k < 16; ++k) {
+            assert(approx(fast_m.m[k], ref_m.m[k], 1e-5f));
+        }
+        assert(approx(zero_m.m[0], scl.x, 1e-6f) && approx(zero_m.m[5], scl.y, 1e-6f) &&
+               approx(zero_m.m[10], scl.z, 1e-6f) && approx(zero_m.m[12], pos.x, 1e-6f) &&
+               approx(zero_m.m[13], pos.y, 1e-6f) && approx(zero_m.m[14], pos.z, 1e-6f));
+    }
+
     assert(col_sphere_sphere(vec3_make(0,0,0), 1.0f, vec3_make(1.5f,0,0), 1.0f));
     assert(!col_sphere_sphere(vec3_make(0,0,0), 0.5f, vec3_make(2.0f,0,0), 0.5f));
     assert(col_circle_xz(vec3_make(0,10,0), 1.0f, vec3_make(0.5f,-5,0), 1.0f));

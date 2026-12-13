@@ -203,12 +203,54 @@ mat4_t mat4_rotate_z(float rad) {
 }
 
 mat4_t mat4_trs(vec3_t pos, vec3_t rot_euler, vec3_t scale) {
-    mat4_t t  = mat4_translate(pos.x, pos.y, pos.z);
-    mat4_t ry = mat4_rotate_y(rot_euler.y);
-    mat4_t rx = mat4_rotate_x(rot_euler.x);
-    mat4_t rz = mat4_rotate_z(rot_euler.z);
-    mat4_t s  = mat4_scale(scale.x, scale.y, scale.z);
-    return mat4_mul(t, mat4_mul(ry, mat4_mul(rx, mat4_mul(rz, s))));
+    mat4_t r;
+
+    if (rot_euler.x == 0.0f && rot_euler.z == 0.0f) {
+        if (rot_euler.y == 0.0f) {
+            r.m[0]  = scale.x; r.m[4]  = 0.0f;    r.m[8]  = 0.0f;    r.m[12] = pos.x;
+            r.m[1]  = 0.0f;    r.m[5]  = scale.y; r.m[9]  = 0.0f;    r.m[13] = pos.y;
+            r.m[2]  = 0.0f;    r.m[6]  = 0.0f;    r.m[10] = scale.z; r.m[14] = pos.z;
+            r.m[3]  = 0.0f;    r.m[7]  = 0.0f;    r.m[11] = 0.0f;    r.m[15] = 1.0f;
+            return r;
+        }
+        {
+            float cy = cosf(rot_euler.y);
+            float sy = sinf(rot_euler.y);
+            r.m[0]  =  cy * scale.x; r.m[4]  = 0.0f;    r.m[8]  = sy * scale.z; r.m[12] = pos.x;
+            r.m[1]  =  0.0f;         r.m[5]  = scale.y; r.m[9]  = 0.0f;         r.m[13] = pos.y;
+            r.m[2]  = -sy * scale.x; r.m[6]  = 0.0f;    r.m[10] = cy * scale.z; r.m[14] = pos.z;
+            r.m[3]  =  0.0f;         r.m[7]  = 0.0f;    r.m[11] = 0.0f;         r.m[15] = 1.0f;
+            return r;
+        }
+    }
+
+    {
+        float cx = cosf(rot_euler.x), sx = sinf(rot_euler.x);
+        float cy = cosf(rot_euler.y), sy = sinf(rot_euler.y);
+        float cz = cosf(rot_euler.z), sz = sinf(rot_euler.z);
+
+        /* Exact equivalent of T(pos) * Ry(y) * Rx(x) * Rz(z) * S(scale) */
+        r.m[0]  = ( cy * cz + sy * sx * sz) * scale.x;
+        r.m[1]  = ( cx * sz)                * scale.x;
+        r.m[2]  = (-sy * cz + cy * sx * sz) * scale.x;
+        r.m[3]  = 0.0f;
+
+        r.m[4]  = (-cy * sz + sy * sx * cz) * scale.y;
+        r.m[5]  = ( cx * cz)                * scale.y;
+        r.m[6]  = ( sy * sz + cy * sx * cz) * scale.y;
+        r.m[7]  = 0.0f;
+
+        r.m[8]  = ( sy * cx)                * scale.z;
+        r.m[9]  = (-sx)                     * scale.z;
+        r.m[10] = ( cy * cx)                * scale.z;
+        r.m[11] = 0.0f;
+
+        r.m[12] = pos.x;
+        r.m[13] = pos.y;
+        r.m[14] = pos.z;
+        r.m[15] = 1.0f;
+        return r;
+    }
 }
 
 mat4_t mat4_perspective(float fov_y_rad, float aspect, float znear, float zfar) {
