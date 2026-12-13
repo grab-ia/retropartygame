@@ -17,3 +17,8 @@ build-cmake/
 *~
 .vscode/
 .idea/
+
+# Agents IA (à ajouter à la fin du .gitignore existant)
+.agent-logs/
+.claude/settings.local.json
+.claude/usage-guard/
