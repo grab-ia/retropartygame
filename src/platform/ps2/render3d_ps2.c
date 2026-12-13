@@ -762,9 +762,16 @@ void r3d_end_frame(void) {
     q_limit = pkt->data + PS2_PACKET_QWS - 32;
 
     q = draw_setup_environment(q, 0, &g_fb[g_ctx], &g_zb);
+    /* draw_setup_environment() arme TEST_1 avec g_zb.method (GEQUAL) et draw_clear() (ps2sdk
+     * ee/draw/src/draw.c, f59ffda) dessine ses bandes à Z = 0 sans toucher au test : sous GEQUAL
+     * le clear échouait partout où le Z-buffer était > 0 (3D et HUD de la frame précédente
+     * restaient affichés, Z jamais remis à zéro). Même séquence que les exemples ps2sdk :
+     * tests désactivés (ALLPASS) pendant le clear, puis rétablis. */
+    q = ps2_set_ztest(q, ZTEST_METHOD_ALLPASS);
     q = draw_clear(q, 0, PS2_GS_ORIGIN, PS2_GS_ORIGIN,
                    (float)PS2_FB_W, (float)PS2_FB_H,
                    g_clear_color.r, g_clear_color.g, g_clear_color.b);
+    q = ps2_set_ztest(q, g_zb.method);
 
     {
         /* Après le clear (couleur unie) : dithering 4x4 + brouillard FOGCOL = couleur de fond.
