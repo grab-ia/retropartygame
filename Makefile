@@ -26,7 +26,7 @@ TEST_BIN := $(PC_BUILD)/test_core
 SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || echo "")
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null || echo "-lSDL2")
 
-.PHONY: all pc test smoke check-consoles dc ps2 clean
+.PHONY: all pc test smoke check-consoles dc ps2 ps2-iso clean
 
 all: pc
 
@@ -54,6 +54,10 @@ dc:
 
 ps2:
 	./scripts/build_ps2.sh
+
+# ISO bootable (SYSTEM.CNF + ELF) ; PS2_VMODE=PAL|NTSC (défaut NTSC)
+ps2-iso: ps2
+	./scripts/build_ps2_iso.sh
 
 clean:
 	rm -rf build build-cmake
