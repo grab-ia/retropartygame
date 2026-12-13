@@ -267,7 +267,27 @@ void r3d_draw_quad_2d(float x, float y, float w, float h,
 
 void r3d_end_2d(void) {}
 
-static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit,
+/* HUD 2D : tous les sprites (rectangles et runs de glyphes) partagent le même PRIM
+ * (PRIM_SPRITE posé avant la passe), on les regroupe donc sous un seul tag GIF REGLIST
+ * (RGBAQ+XYZ2, 1 qword par sommet) au lieu d'un tag par sprite : 2 qwords par sprite
+ * au lieu de 3. Le tag est réservé au premier sprite et complété au flush (#16). */
+#define PS2_SPRITE_BATCH_MAX_LOOPS 8192 /* NLOOP tient sur 15 bits ; marge confortable */
+
+typedef struct ps2_sprite_batch_t {
+    qword_t *tag;
+    int      nloop;
+} ps2_sprite_batch_t;
+
+static void sprite_batch_flush(ps2_sprite_batch_t *b) {
+    if (b->tag && b->nloop > 0) {
+        b->tag->dw[0] = GIF_SET_TAG(b->nloop, 0, 0, 0, GIF_FLG_REGLIST, 2);
+        b->tag->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+    }
+    b->tag = NULL;
+    b->nloop = 0;
+}
+
+static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *batch,
                                float x, float y, float w, float h,
                                r3d_color_t c) {
     float sx0 = x * ((float)PS2_FB_W / DCG_VIRTUAL_W);
@@ -279,15 +299,18 @@ static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit,
         return q;
     }
 
-    q->dw[0] = GIF_SET_TAG(2, 0, 0, 0, GIF_FLG_REGLIST, 2);
-    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
-    ++q;
+    if (!batch->tag || batch->nloop >= PS2_SPRITE_BATCH_MAX_LOOPS) {
+        sprite_batch_flush(batch);
+        batch->tag = q; /* complété par sprite_batch_flush() */
+        ++q;
+    }
     q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx0, sy0, 1u);
     q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx1, sy1, 1u);
+    batch->nloop += 2;
     return q;
 }
 
-static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit,
+static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *batch,
                                    const ps2_quad_cmd_t *quad) {
     int col = (int)(quad->u0 * 16.0f + 0.1f);
     int row = (int)(quad->v0 * 8.0f + 0.1f);
@@ -304,7 +327,7 @@ static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit,
             if ((bits >> (7 - c)) & 1u) {
                 int start = c;
                 while (c < 8 && ((bits >> (7 - c)) & 1u)) ++c;
-                q = emit_sprite_2d(q, q_limit,
+                q = emit_sprite_2d(q, q_limit, batch,
                                    quad->x + (float)start * pw,
                                    quad->y + (float)r * ph,
                                    (float)(c - start) * pw,
@@ -324,6 +347,7 @@ void r3d_end_frame(void) {
     qword_t *q_limit;
     const r3d_assets_t *assets = r3d_assets_get();
     ps2_emit_ctx_t emit;
+    ps2_sprite_batch_t hud_batch;
     int pass, i;
 
     packet_reset(pkt);
@@ -361,14 +385,17 @@ void r3d_end_frame(void) {
     q = ps2_set_ztest(q, ZTEST_METHOD_ALLPASS);
     q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, 0, 0, 1, 0, 0, 0, 0));
 
+    hud_batch.tag = NULL;
+    hud_batch.nloop = 0;
     for (i = 0; i < g_quad_count; ++i) {
         const ps2_quad_cmd_t *qd = &g_quads[i];
         if (assets->initialized && qd->tex == assets->tex_font && qd->tex != R3D_TEX_NONE) {
-            q = emit_font_glyph_2d(q, q_limit, qd);
+            q = emit_font_glyph_2d(q, q_limit, &hud_batch, qd);
         } else {
-            q = emit_sprite_2d(q, q_limit, qd->x, qd->y, qd->w, qd->h, qd->color);
+            q = emit_sprite_2d(q, q_limit, &hud_batch, qd->x, qd->y, qd->w, qd->h, qd->color);
         }
     }
+    sprite_batch_flush(&hud_batch);
 
     q = draw_finish(q);
     /* Le paquet est en RAM cachée (PACKET_NORMAL) : sans write-back du D-cache,
