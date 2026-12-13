@@ -1,0 +1,121 @@
+# Diagnostic temporaire (#43) : lance le CDI dans Flycast sous Xvfb pour obtenir le journal
+# série KallistiOS et le PC de l'exception SH-4. Ne tourne que sur les branches diag/**.
+name: diag-flycast
+
+on:
+  push:
+    branches: ['diag/**']
+
+jobs:
+  dc-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat/opus-43-dc-stack-overflow, main]
+    runs-on: ubuntu-latest
+    container: kazade/dreamcast-sdk:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Build ELF
+        shell: bash
+        run: |
+          for f in /opt/toolchains/dc/kos/environ.sh "${KOS_BASE:-/nonexistent}/environ.sh"; do
+            [ -f "$f" ] && source "$f" && break
+          done
+          ./scripts/build_dc.sh
+          echo "KOS_BASE=$KOS_BASE"; git -C "$KOS_BASE" log -1 --format='KOS %H %cd' 2>/dev/null || true
+          mkdir -p out && cp src/platform/dreamcast/dreamcastagne.elf out/
+          sh-elf-size out/dreamcastagne.elf || kos-size out/dreamcastagne.elf || true
+          sh-elf-nm -n out/dreamcastagne.elf > out/symbols.txt
+      - name: Name
+        id: n
+        shell: bash
+        run: echo "name=$(echo '${{ matrix.ref }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elf-${{ steps.n.outputs.name }}
+          path: out/
+
+  flycast:
+    needs: dc-build
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat_opus-43-dc-stack-overflow, main]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: elf-${{ matrix.ref }}
+          path: out
+      - name: Dépendances
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build meson pkg-config libisofs-dev \
+            libsdl2-dev libzip-dev libcurl4-openssl-dev libudev-dev libasound2-dev \
+            libgl-dev libegl-dev xvfb mesa-utils binutils-sh-elf || true
+          sudo apt-get install -y -qq cmake ninja-build meson pkg-config libisofs-dev \
+            libsdl2-dev libzip-dev libcurl4-openssl-dev libudev-dev libasound2-dev libgl-dev xvfb
+      - name: CDI (mkdcdisc)
+        run: |
+          git clone -q https://gitlab.com/simulant/mkdcdisc.git /tmp/mkdcdisc
+          git -C /tmp/mkdcdisc checkout -q f37d47dd6b89a683def12bc415e13fbf5af9b66b
+          meson setup /tmp/mkdcdisc/build /tmp/mkdcdisc >/dev/null
+          meson compile -C /tmp/mkdcdisc/build >/dev/null
+          /tmp/mkdcdisc/build/mkdcdisc --no-banner -N -e out/dreamcastagne.elf -n DREAMCASTAGNE -o game.cdi
+      - name: Build Flycast (instrumenté)
+        run: |
+          git clone -q https://github.com/flyinghead/flycast.git /tmp/flycast
+          cd /tmp/flycast
+          git checkout -q 3ca60892cc2d852cec41a49f9398ec0cf22ed15b
+          git submodule update --init --recursive --depth 1 -q
+          # Imprimer l'état SH-4 avant l'erreur fatale « exception when blocked ».
+          python3 - <<'PY'
+          p='core/hw/sh4/sh4_interrupts.cpp'
+          s=open(p).read()
+          o='\tif (Sh4cntx.sr.BL != 0)\n\t\tthrow FlycastException("Fatal: SH4 exception when blocked");'
+          n=('\tif (Sh4cntx.sr.BL != 0) {\n'
+             '\t\tfprintf(stderr, "DIAG blocked-exception expevt=%03x epc=%08x pc=%08x spc=%08x pr=%08x r15=%08x vbr=%08x sr=%08x ssr=%08x prev_expevt=%03x\\n",'
+             ' (unsigned)expEvn, epc, Sh4cntx.pc, Sh4cntx.spc, Sh4cntx.pr, Sh4cntx.r[15], Sh4cntx.vbr, Sh4cntx.sr.getFull(), Sh4cntx.ssr, (unsigned)CCN_EXPEVT);\n'
+             '\t\tfflush(stderr);\n'
+             '\t\tthrow FlycastException("Fatal: SH4 exception when blocked");\n\t}')
+          assert s.count(o)==1, 'patch'
+          s=s.replace(o,n)
+          s=s.replace('\tCCN_EXPEVT = expEvn;\n','\tfprintf(stderr, "DIAG exception expevt=%03x epc=%08x pr=%08x r15=%08x vbr=%08x\\n", (unsigned)expEvn, epc, Sh4cntx.pr, Sh4cntx.r[15], Sh4cntx.vbr);\n\tCCN_EXPEVT = expEvn;\n',1)
+          if '#include <cstdio>' not in s: s='#include <cstdio>\n'+s
+          open(p,'w').write(s)
+          PY
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_VULKAN=OFF -DUSE_BREAKPAD=OFF \
+            -DUSE_LUA=OFF -DUSE_PULSEAUDIO=OFF -DUSE_LIBAO=OFF -DUSE_OPENMP=OFF >/dev/null
+          cmake --build build -j"$(nproc)" 2>&1 | tail -3
+          ls -l build/flycast
+      - name: Lancer le CDI (BIOS HLE)
+        run: |
+          mkdir -p ~/.config/flycast ~/.local/share/flycast
+          printf '[config]\nDebug.SerialConsoleEnabled = yes\nrend.ThreadedRendering = no\n[log]\nLogToFile = yes\nVerbosity = 3\n' > ~/.config/flycast/emu.cfg
+          set +e
+          SDL_AUDIODRIVER=dummy timeout 60 xvfb-run -a -s "-screen 0 1024x768x24" /tmp/flycast/build/flycast "$PWD/game.cdi" > run.log 2>&1
+          echo "exit=$?"
+          set -e
+          grep -n "DIAG\|Fatal\|KallistiOS\|kos\|assert\|abort\|panic\|exception\|Thread" run.log | head -80 || true
+          echo ---- tail; tail -80 run.log
+          find ~/.config/flycast ~/.local/share/flycast -name '*.log' -exec tail -60 {} \; || true
+      - name: Symboliser les PC
+        if: always()
+        run: |
+          for a in $(grep -o '\(epc\|pc\|spc\|pr\)=8c[0-9a-f]\{6\}' run.log | cut -d= -f2 | sort -u); do
+            python3 - "$a" out/symbols.txt <<'PY'
+          import sys
+          a=int(sys.argv[1],16); best=None
+          for l in open(sys.argv[2]):
+              p=l.split()
+              if len(p)>=3:
+                  try: v=int(p[0],16)
+                  except: continue
+                  if v<=a and p[1] in 'tTwW': best=(v,p[2])
+          print(hex(a), best[1]+'+'+hex(a-best[0]) if best else '?')
+          PY
+          done
