@@ -90,7 +90,7 @@ bool r3d_init(void) {
     pvr_init_params_t params;
     memset(&params, 0, sizeof(params));
     params.opb_sizes[PVR_LIST_OP_POLY] = PVR_BINSIZE_16;
-    params.opb_sizes[PVR_LIST_TR_POLY] = PVR_BINSIZE_16;
+    params.opb_sizes[PVR_LIST_TR_POLY] = PVR_BINSIZE_32;
     params.vertex_buf_size = 1024 * 1024;
     if (pvr_init(&params) < 0) {
         return false;
@@ -306,22 +306,59 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
     }
 }
 
+static uint16_t s_op_order[DC_MAX_DRAWS];
+
 static void submit_3d_list(int list_type, bool translucent_pass) {
-    int i;
+    int i, count = 0;
     r3d_tex_t active_tex = (r3d_tex_t)-2;
     bool active_no_dw = false;
 
-    for (i = 0; i < g_draw_count; ++i) {
-        const dc_draw_cmd_t *cmd = &g_draws[i];
-        bool is_tr = (cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u;
-        r3d_tex_t eff_tex;
-        bool no_dw;
-        dc_emit_ctx_t ctx;
+    if (!translucent_pass) {
+        enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 2 };
+        uint16_t offsets[BUCKET_CNT];
+        uint16_t sum = 0u;
+        memset(offsets, 0, sizeof(offsets));
 
-        if (is_tr != translucent_pass) continue;
-        eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
-                      ? cmd->tex : R3D_TEX_NONE;
-        no_dw = (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
+        for (i = 0; i < g_draw_count; ++i) {
+            const dc_draw_cmd_t *cmd = &g_draws[i];
+            r3d_tex_t eff_tex;
+            int key;
+            if ((cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u) continue;
+            eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                          ? cmd->tex : R3D_TEX_NONE;
+            key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
+            offsets[key]++;
+        }
+        for (i = 0; i < BUCKET_CNT; ++i) {
+            uint16_t c = offsets[i];
+            offsets[i] = sum;
+            sum = (uint16_t)(sum + c);
+        }
+        count = (int)sum;
+        for (i = 0; i < g_draw_count; ++i) {
+            const dc_draw_cmd_t *cmd = &g_draws[i];
+            r3d_tex_t eff_tex;
+            int key;
+            if ((cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u) continue;
+            eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                          ? cmd->tex : R3D_TEX_NONE;
+            key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
+            s_op_order[offsets[key]++] = (uint16_t)i;
+        }
+    } else {
+        for (i = 0; i < g_draw_count; ++i) {
+            if ((g_draws[i].flags & R3D_FLAG_TRANSLUCENT) != 0u) {
+                s_op_order[count++] = (uint16_t)i;
+            }
+        }
+    }
+
+    for (i = 0; i < count; ++i) {
+        const dc_draw_cmd_t *cmd = &g_draws[s_op_order[i]];
+        r3d_tex_t eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                                ? cmd->tex : R3D_TEX_NONE;
+        bool no_dw = (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
+        dc_emit_ctx_t ctx;
 
         memset(&ctx, 0, sizeof(ctx));
         if (eff_tex == active_tex && no_dw == active_no_dw) {

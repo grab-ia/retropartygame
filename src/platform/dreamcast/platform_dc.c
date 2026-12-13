@@ -72,22 +72,24 @@ uint64_t platform_get_time_ms(void) {
     return (uint64_t)timer_ms_gettime64();
 }
 
+static void vmu_set_px(uint8_t bitmap[192], int x, int y) {
+    int vx, vy;
+    if (x < 0 || x >= 48 || y < 0 || y >= 32) return;
+    /* Flip 180 deg because Dreamcast VMU mounts inverted inside controller */
+    vx = 47 - x;
+    vy = 31 - y;
+    bitmap[vy * 6 + (vx >> 3)] |= (uint8_t)(0x80u >> (vx & 7));
+}
+
 static void vmu_draw_char(uint8_t bitmap[192], int px, int py, char c) {
     int r, col;
     int idx = (unsigned char)c - 32;
     if (idx < 0 || idx >= 96) idx = 0;
     for (r = 0; r < 8; ++r) {
         uint8_t bits = DCG_FONT8X8[idx][r];
-        int y = py + r;
-        if (y < 0 || y >= 32) continue;
         for (col = 0; col < 8; ++col) {
-            int x = px + col;
-            if (x < 0 || x >= 48) continue;
             if ((bits >> (7 - col)) & 1u) {
-                /* Flip 180 deg because Dreamcast VMU mounts inverted inside controller */
-                int vx = 47 - x;
-                int vy = 31 - y;
-                bitmap[vy * 6 + (vx >> 3)] |= (uint8_t)(0x80u >> (vx & 7));
+                vmu_set_px(bitmap, px + col, py + r);
             }
         }
     }
@@ -97,7 +99,7 @@ void platform_set_vmu_status(const char *line1, int score) {
     maple_device_t *vmu;
     uint8_t bitmap[192];
     char score_str[16];
-    int i;
+    int i, x;
     const char *lbl = line1 ? line1 : "DREAMCASTAGNE";
 
     if (strncmp(g_last_vmu_line, lbl, sizeof(g_last_vmu_line) - 1) == 0 &&
@@ -113,12 +115,18 @@ void platform_set_vmu_status(const char *line1, int score) {
     if (!vmu) return;
 
     memset(bitmap, 0, sizeof(bitmap));
+    /* Top and bottom arcade border lines + divider */
+    for (x = 0; x < 48; ++x) {
+        vmu_set_px(bitmap, x, 0);
+        vmu_set_px(bitmap, x, 31);
+        if ((x & 1) == 0) vmu_set_px(bitmap, x, 14);
+    }
     for (i = 0; i < 6 && lbl[i] != '\0'; ++i) {
         vmu_draw_char(bitmap, i * 8, 4, lbl[i]);
     }
-    snprintf(score_str, sizeof(score_str), "PTS:%d", score);
+    snprintf(score_str, sizeof(score_str), "%5dP", score);
     for (i = 0; i < 6 && score_str[i] != '\0'; ++i) {
-        vmu_draw_char(bitmap, i * 8, 18, score_str[i]);
+        vmu_draw_char(bitmap, i * 8, 19, score_str[i]);
     }
 
     vmu_draw_lcd(vmu, bitmap);

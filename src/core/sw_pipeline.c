@@ -504,11 +504,45 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
 
     if (mesh->vertex_count <= SW_VCACHE_MAX) {
         uint16_t vi;
+        if (all_inside) {
+            for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                sw_clip_vert_t *cv = &g_vcache[vi];
+                uint8_t oc = 0u;
+                float inv_w;
+                sw_screen_vert_t *sv = &g_vscreen[vi];
+                transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                     eps_near, false, cv, &oc);
+                inv_w = 1.0f / ((cv->w > 1e-5f) ? cv->w : 1e-5f);
+                sv->sx = (cv->x * inv_w + 1.0f) * half_w;
+                sv->sy = (1.0f - cv->y * inv_w) * half_h;
+                sv->inv_w = inv_w;
+                sv->u = cv->u;
+                sv->v = cv->v;
+                sv->r = clamp_u8(cv->r);
+                sv->g = clamp_u8(cv->g);
+                sv->b = clamp_u8(cv->b);
+                sv->a = clamp_u8(cv->a);
+            }
+            for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
+                uint16_t i0 = mesh->indices[idx + 0u];
+                uint16_t i1 = mesh->indices[idx + 1u];
+                uint16_t i2 = mesh->indices[idx + 2u];
+                if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
+                    continue;
+                }
+                if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
+                                           double_sided, emit, user)) {
+                    ++emitted;
+                }
+            }
+            return emitted;
+        }
+
         for (vi = 0; vi < mesh->vertex_count; ++vi) {
             sw_clip_vert_t *cv = &g_vcache[vi];
             uint8_t oc = 0u;
             transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
-                                 eps_near, !all_inside, cv, &oc);
+                                 eps_near, true, cv, &oc);
             g_vout[vi] = oc;
             if ((oc & SW_OUT_NEAR) == 0u) {
                 float inv_w = 1.0f / ((cv->w > 1e-5f) ? cv->w : 1e-5f);
@@ -523,22 +557,6 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                 sv->b = clamp_u8(cv->b);
                 sv->a = clamp_u8(cv->a);
             }
-        }
-
-        if (all_inside) {
-            for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
-                uint16_t i0 = mesh->indices[idx + 0u];
-                uint16_t i1 = mesh->indices[idx + 1u];
-                uint16_t i2 = mesh->indices[idx + 2u];
-                if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
-                    continue;
-                }
-                if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
-                                           double_sided, emit, user)) {
-                    ++emitted;
-                }
-            }
-            return emitted;
         }
 
         for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {

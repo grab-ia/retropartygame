@@ -473,6 +473,12 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
         r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 34.0f, 2.0f,
                                  fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD);
+        if (a->initialized && a->tex_star != R3D_TEX_NONE) {
+            r3d_draw_quad_2d(188.0f, 15.0f, 22.0f, 22.0f, 0.0f, 0.0f, 1.0f, 1.0f,
+                             fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD, a->tex_star);
+            r3d_draw_quad_2d(430.0f, 15.0f, 22.0f, 22.0f, 0.0f, 0.0f, 1.0f, 1.0f,
+                             fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD, a->tex_star);
+        }
         snprintf(buf, sizeof(buf), "%s %02d.%01dS",
                  fever ? "FEVER!" : "ETOILES", (int)rem, (int)((rem - (int)rem) * 10.0f));
         r3d_draw_text_centered_2d(320.0f, 18.0f, 1.75f,

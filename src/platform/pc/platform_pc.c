@@ -150,6 +150,7 @@ void platform_shutdown(void) {
 void platform_poll_input(dcg_input_t *input) {
     SDL_Event ev;
     const Uint8 *keys;
+    uint32_t tap_p1 = 0u, tap_p2 = 0u, tap_p3 = 0u;
     int i;
 
     input_begin_frame(input);
@@ -161,6 +162,39 @@ void platform_poll_input(dcg_input_t *input) {
             break;
         case SDL_KEYDOWN:
             if (!ev.key.repeat) {
+                switch (ev.key.keysym.scancode) {
+                case SDL_SCANCODE_W: tap_p1 |= DCG_BTN_UP; break;
+                case SDL_SCANCODE_S: tap_p1 |= DCG_BTN_DOWN; break;
+                case SDL_SCANCODE_A: tap_p1 |= DCG_BTN_LEFT; break;
+                case SDL_SCANCODE_D: tap_p1 |= DCG_BTN_RIGHT; break;
+                case SDL_SCANCODE_UP:    if (g_p3_kbd_active) tap_p3 |= DCG_BTN_UP;    else tap_p1 |= DCG_BTN_UP;    break;
+                case SDL_SCANCODE_DOWN:  if (g_p3_kbd_active) tap_p3 |= DCG_BTN_DOWN;  else tap_p1 |= DCG_BTN_DOWN;  break;
+                case SDL_SCANCODE_LEFT:  if (g_p3_kbd_active) tap_p3 |= DCG_BTN_LEFT;  else tap_p1 |= DCG_BTN_LEFT;  break;
+                case SDL_SCANCODE_RIGHT: if (g_p3_kbd_active) tap_p3 |= DCG_BTN_RIGHT; else tap_p1 |= DCG_BTN_RIGHT; break;
+                case SDL_SCANCODE_SPACE:
+                case SDL_SCANCODE_Z: tap_p1 |= DCG_BTN_A; break;
+                case SDL_SCANCODE_J:
+                    if (g_p2_kbd_active) tap_p2 |= DCG_BTN_LEFT; else tap_p1 |= DCG_BTN_A;
+                    break;
+                case SDL_SCANCODE_LSHIFT:
+                case SDL_SCANCODE_X: tap_p1 |= DCG_BTN_B; break;
+                case SDL_SCANCODE_RETURN:
+                case SDL_SCANCODE_ESCAPE: tap_p1 |= DCG_BTN_START; break;
+                case SDL_SCANCODE_I: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_UP; break;
+                case SDL_SCANCODE_K: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_DOWN; break;
+                case SDL_SCANCODE_L: tap_p2 |= DCG_BTN_RIGHT; break;
+                case SDL_SCANCODE_U: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_A; break;
+                case SDL_SCANCODE_O: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_B; break;
+                case SDL_SCANCODE_KP_0:
+                    g_p3_kbd_active = true;
+                    tap_p3 |= DCG_BTN_A;
+                    break;
+                case SDL_SCANCODE_KP_PERIOD:
+                    g_p3_kbd_active = true;
+                    tap_p3 |= DCG_BTN_B;
+                    break;
+                default: break;
+                }
                 switch (ev.key.keysym.sym) {
                 case SDLK_F1: input->toggle_bot_mask |= (1u << 0); break;
                 case SDLK_F2: input->toggle_bot_mask |= (1u << 1); break;
@@ -196,14 +230,14 @@ void platform_poll_input(dcg_input_t *input) {
         keys[SDL_SCANCODE_U] || keys[SDL_SCANCODE_O]) {
         g_p2_kbd_active = true;
     }
-    if (keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_KP_0] ||
-        keys[SDL_SCANCODE_RSHIFT] || keys[SDL_SCANCODE_KP_PERIOD]) {
+    if (keys[SDL_SCANCODE_KP_0] || keys[SDL_SCANCODE_KP_PERIOD]) {
         g_p3_kbd_active = true;
     }
 
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
         float ax = 0.0f, ay = 0.0f;
         uint32_t btns = 0u;
+        uint32_t tapped = 0u;
         bool connected = false;
 
         if (g_controllers[i]) {
@@ -227,6 +261,7 @@ void platform_poll_input(dcg_input_t *input) {
 
         if (i == 0) {
             connected = true;
+            tapped = tap_p1;
             if (keys[SDL_SCANCODE_W] || (!g_p3_kbd_active && keys[SDL_SCANCODE_UP]))    { btns |= DCG_BTN_UP; ay -= 1.0f; }
             if (keys[SDL_SCANCODE_S] || (!g_p3_kbd_active && keys[SDL_SCANCODE_DOWN]))  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
             if (keys[SDL_SCANCODE_A] || (!g_p3_kbd_active && keys[SDL_SCANCODE_LEFT]))  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
@@ -241,7 +276,10 @@ void platform_poll_input(dcg_input_t *input) {
             if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_ESCAPE]) btns |= DCG_BTN_START;
             if (keys[SDL_SCANCODE_TAB]) btns |= DCG_BTN_SELECT;
         } else if (i == 1 && !g_controllers[1]) {
-            if (g_p2_kbd_active) connected = true;
+            if (g_p2_kbd_active) {
+                connected = true;
+                tapped = tap_p2;
+            }
             if (keys[SDL_SCANCODE_I]) { btns |= DCG_BTN_UP; ay -= 1.0f; }
             if (keys[SDL_SCANCODE_K]) { btns |= DCG_BTN_DOWN; ay += 1.0f; }
             if (keys[SDL_SCANCODE_L]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
@@ -250,6 +288,7 @@ void platform_poll_input(dcg_input_t *input) {
             if (g_p2_kbd_active && keys[SDL_SCANCODE_J]) { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
         } else if (i == 2 && !g_controllers[2] && g_p3_kbd_active) {
             connected = true;
+            tapped = tap_p3;
             if (keys[SDL_SCANCODE_UP])    { btns |= DCG_BTN_UP; ay -= 1.0f; }
             if (keys[SDL_SCANCODE_DOWN])  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
             if (keys[SDL_SCANCODE_LEFT])  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
@@ -260,7 +299,11 @@ void platform_poll_input(dcg_input_t *input) {
 
         ax = dcg_clampf(ax, -1.0f, 1.0f);
         ay = dcg_clampf(ay, -1.0f, 1.0f);
-        input_update_pad(&input->pads[i], ax, ay, btns, connected);
+        {
+            uint32_t prev_held = input->pads[i].held;
+            input_update_pad(&input->pads[i], ax, ay, btns, connected);
+            input->pads[i].pressed |= (tapped & ~prev_held);
+        }
     }
 }
 
