@@ -662,7 +662,7 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
                      mat4_scale(st->wave_r, 0.42f, st->wave_r));
         r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(255, 168, 48, 180),
                       R3D_TEX_NONE,
-                      R3D_FLAG_TRANSLUCENT | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Burst rings */
@@ -677,7 +677,7 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
             r3d_draw_mesh(&assets->mesh_ring, &m,
                           r3d_rgba(s->color.r, s->color.g, s->color.b, a),
                           R3D_TEX_NONE,
-                          R3D_FLAG_TRANSLUCENT | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+                          R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 

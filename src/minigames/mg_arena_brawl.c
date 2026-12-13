@@ -399,7 +399,7 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0.0f, prog * 4.0f, 0.0f),
                          vec3_make(rad, 1.0f, rad));
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(80, 235, 255, al),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_DOUBLE_SIDED);
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 

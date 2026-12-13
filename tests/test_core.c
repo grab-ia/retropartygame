@@ -238,15 +238,15 @@ static void test_sw_pipeline(void) {
             assert(near_cnt > 0);
 
             sw_pipeline_transform_mesh(&sphere, &m_uni, &view, &proj, 0.2f,
-                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
-                                       640.0f, 480.0f, count_tri_cb, &uni_cnt);
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_SPECULAR,
+                                       640.0f, 480.0f, spec_cb, &uni_cnt);
             sw_pipeline_transform_mesh(&sphere, &m_nonuni, &view, &proj, 0.2f,
-                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
-                                       640.0f, 480.0f, count_tri_cb, &nonuni_cnt);
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_SPECULAR,
+                                       640.0f, 480.0f, spec_cb, &nonuni_cnt);
             sw_pipeline_transform_mesh(&cube, &m_shear, &view, &proj, 0.2f,
-                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_SPECULAR,
                                        640.0f, 480.0f, count_tri_cb, &shear_cnt);
-            assert(uni_cnt > 20 && nonuni_cnt > 20 && shear_cnt >= 3);
+            assert(uni_cnt > 0 && nonuni_cnt > 0 && shear_cnt >= 3);
         }
 
         mesh_destroy(&sphere);

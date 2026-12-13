@@ -298,7 +298,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + hover, p->pos.z),
                      vec3_make(0.0f, p->yaw, roll),
                      vec3_make(0.70f, 0.70f, 0.70f));
-        r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
         if (p->beam_timer > 0.0f) {
             vec3_t target = vec3_make(0.0f, 1.0f, 0.0f);
@@ -308,7 +308,8 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
             float beam_yaw = atan2f(target.x - ship_p.x, target.z - ship_p.z);
             float thick = 0.20f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
             m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick, thick, dist));
-            r3d_draw_mesh(&a->mesh_cube, &m, ctx->players[i].color, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, 220),
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 

@@ -315,12 +315,12 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(zx, 1.8f, zz), vec3_make(0, 0, 0),
                      vec3_make(KH_ZONE_R * 0.92f, 1.8f, KH_ZONE_R * 0.92f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgba(zc.r, zc.g, zc.b, 55),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_trs(vec3_make(zx, 3.0f + sinf(ctx->elapsed_time * 3.5f) * 0.18f, zz),
                      vec3_make(0, ctx->elapsed_time * 2.0f, 0),
                      vec3_make(0.85f, 0.85f, 0.85f));
-        r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
     }
 
     /* Players & Shockwaves */
@@ -337,7 +337,7 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(p->shock_origin.x, 0.22f, p->shock_origin.z),
                          vec3_make(0, prog * 4.0f, 0), vec3_make(rad, 1.0f, rad));
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(80, 235, 255, al),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_DOUBLE_SIDED);
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 

@@ -487,7 +487,7 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     m = mat4_trs(vec3_make(0.0f, 1.55f + sinf(t * 2.2f) * 0.16f, 0.0f),
                  vec3_make(0.0f, t * 1.15f, 0.0f),
                  vec3_make(1.25f, 1.25f, 1.25f));
-    r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
     /* Active fighters circling the trophy */
     for (i = 0; i < n; ++i) {
@@ -579,7 +579,7 @@ static void render_podium_3d(const dcg_game_t *game) {
     m = mat4_trs(vec3_make(slot_x[0], slot_h[0] + 2.45f + sinf(t * 2.5f) * 0.14f, slot_z[0]),
                  vec3_make(0.0f, t * 1.8f, 0.0f),
                  vec3_make(0.9f, 0.9f, 0.9f));
-    r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
     /* 20 falling colorful confetti cubes */
     for (i = 0; i < 20; ++i) {
