@@ -420,6 +420,38 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_PODIUM);
     printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
 
+    /* Verify 8th minigame registration and deterministic Party Tour shuffle */
+    assert(cnt >= 8);
+    assert(mg_registry_find("laser_sweep") != NULL);
+    {
+        int order_a[16], order_b[16], order_c[16];
+        int seen[16];
+        int k;
+        int total;
+
+        game_init(&game, 0x55AA55AAu);
+        game_start_party_tour(&game);
+        total = game.party_total_rounds;
+        assert(total == ((cnt <= 16) ? cnt : 16));
+        memset(seen, 0, sizeof(seen));
+        for (k = 0; k < total; ++k) {
+            order_a[k] = game.party_order[k];
+            assert(order_a[k] >= 0 && order_a[k] < total);
+            seen[order_a[k]]++;
+        }
+        for (k = 0; k < total; ++k) assert(seen[k] == 1);
+
+        game_start_party_tour(&game);
+        for (k = 0; k < total; ++k) order_b[k] = game.party_order[k];
+        assert(memcmp(order_a, order_b, (size_t)total * sizeof(int)) != 0);
+
+        game_init(&game, 0x55AA55AAu);
+        game_start_party_tour(&game);
+        for (k = 0; k < total; ++k) order_c[k] = game.party_order[k];
+        assert(memcmp(order_a, order_c, (size_t)total * sizeof(int)) == 0);
+        printf("[PASS] deterministic Party Tour shuffle (8+ minigames)\n");
+    }
+
     game_shutdown(&game);
     audio_shutdown();
     r3d_assets_shutdown();
