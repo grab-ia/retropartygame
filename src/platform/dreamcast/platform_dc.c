@@ -30,7 +30,7 @@ void platform_poll_input(dcg_input_t *input) {
     input_begin_frame(input);
 
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        maple_device_t *dev = maple_enum_type(i, MAPLE_FUNC_CONTROLLER);
+        maple_device_t *dev = (i < 4) ? maple_enum_type(i, MAPLE_FUNC_CONTROLLER) : NULL;
         cont_state_t *st = NULL;
         float ax = 0.0f, ay = 0.0f;
         uint32_t btns = 0u;

@@ -7,8 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define STAR_ARENA_HALF 7.5f
-#define STAR_MAX_ITEMS  16
+#define STAR_ARENA_HALF 8.2f
+#define STAR_MAX_ITEMS  24
 #define STAR_MAX_METEOR 6
 
 typedef struct sr_player_t {
@@ -48,8 +48,8 @@ typedef struct sr_state_t {
 } sr_state_t;
 
 static const float BUMPER_POS[4][2] = {
-    { -5.6f, -5.6f }, { 5.6f, -5.6f },
-    { -5.6f,  5.6f }, { 5.6f,  5.6f }
+    { -6.2f, -6.2f }, { 6.2f, -6.2f },
+    { -6.2f,  6.2f }, { 6.2f,  6.2f }
 };
 
 static void spawn_star(sr_state_t *st, dcg_rng_t *rng, vec3_t pos, vec3_t vel, int value) {
@@ -88,24 +88,25 @@ static void spawn_meteor(sr_state_t *st, dcg_rng_t *rng) {
 
 static void sr_init(dcg_minigame_ctx_t *ctx) {
     sr_state_t *st = (sr_state_t *)ctx->state;
-    static const float sx[4] = { -2.8f, 2.8f, -2.8f, 2.8f };
-    static const float sz[4] = { -2.8f,-2.8f,  2.8f, 2.8f };
+    int n = ctx->player_count;
     int i;
 
     memset(st, 0, sizeof(*st));
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        st->p[i].pos = vec3_make(sx[i], 0.0f, sz[i]);
-        st->p[i].yaw = atan2f(-sx[i], -sz[i]);
+    for (i = 0; i < n; ++i) {
+        float ang = (float)i * (DCG_TAU / (float)n);
+        float r = (n > 4) ? 4.3f : 3.2f;
+        st->p[i].pos = vec3_make(cosf(ang) * r, 0.0f, sinf(ang) * r);
+        st->p[i].yaw = atan2f(-st->p[i].pos.x, -st->p[i].pos.z);
     }
-    for (i = 0; i < 6; ++i) {
+    for (i = 0; i < 8; ++i) {
         vec3_t pos = vec3_make(
             dcg_rng_range(&ctx->rng, -STAR_ARENA_HALF + 1.5f, STAR_ARENA_HALF - 1.5f),
-            4.5f + (float)i * 0.8f,
+            4.0f + (float)i * 0.7f,
             dcg_rng_range(&ctx->rng, -STAR_ARENA_HALF + 1.5f, STAR_ARENA_HALF - 1.5f)
         );
-        spawn_star(st, &ctx->rng, pos, vec3_make(0, 0, 0), (i == 0) ? 3 : 1);
+        spawn_star(st, &ctx->rng, pos, vec3_make(0, 0, 0), (i < 2) ? 3 : 1);
     }
-    st->star_spawn_cd = 0.4f;
+    st->star_spawn_cd = 0.35f;
     st->meteor_spawn_cd = 1.8f;
 }
 
@@ -119,7 +120,6 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
 
     *out_dash = false;
 
-    /* Priority 1: evade incoming meteor zones */
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
         if (!st->meteors[i].active || st->meteors[i].impacted) continue;
         float d = vec3_dist_xz(me->pos, st->meteors[i].target);
@@ -136,7 +136,6 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
         }
     }
 
-    /* Priority 2: seek highest value-per-distance star */
     for (i = 0; i < STAR_MAX_ITEMS; ++i) {
         float d, sc;
         if (!st->stars[i].active || st->stars[i].pos.y > 4.8f) continue;
@@ -169,10 +168,10 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
 
 static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
     sr_state_t *st = (sr_state_t *)ctx->state;
+    int n = ctx->player_count;
     bool fever = (ctx->elapsed_time >= ctx->duration_limit - 10.0f);
     int i, j;
 
-    /* Spawns */
     st->star_spawn_cd -= dt;
     if (st->star_spawn_cd <= 0.0f) {
         int val = (dcg_rng_float(&ctx->rng) < (fever ? 0.28f : 0.16f)) ? 3 : 1;
@@ -182,7 +181,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             dcg_rng_range(&ctx->rng, -STAR_ARENA_HALF + 1.2f, STAR_ARENA_HALF - 1.2f)
         );
         spawn_star(st, &ctx->rng, pos, vec3_make(0, 0, 0), val);
-        st->star_spawn_cd = fever ? 0.34f : 0.62f;
+        st->star_spawn_cd = (n > 4) ? (fever ? 0.24f : 0.45f) : (fever ? 0.34f : 0.62f);
     }
 
     st->meteor_spawn_cd -= dt;
@@ -191,8 +190,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         st->meteor_spawn_cd = fever ? 1.1f : 1.75f;
     }
 
-    /* Update players */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         sr_player_t *p = &st->p[i];
         float ax = 0.0f, ay = 0.0f;
         bool want_dash = false;
@@ -240,7 +238,6 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         p->pos.x = dcg_clampf(p->pos.x + p->vel.x * dt, -STAR_ARENA_HALF + 0.55f, STAR_ARENA_HALF - 0.55f);
         p->pos.z = dcg_clampf(p->pos.z + p->vel.z * dt, -STAR_ARENA_HALF + 0.55f, STAR_ARENA_HALF - 0.55f);
 
-        /* Corner bumpers */
         for (j = 0; j < 4; ++j) {
             float dx = p->pos.x - BUMPER_POS[j][0];
             float dz = p->pos.z - BUMPER_POS[j][1];
@@ -257,9 +254,8 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
-    /* Player tackle collisions (dash steals 1 star onto the floor) */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        for (j = i + 1; j < DCG_MAX_PLAYERS; ++j) {
+    for (i = 0; i < n; ++i) {
+        for (j = i + 1; j < n; ++j) {
             sr_player_t *a = &st->p[i];
             sr_player_t *b = &st->p[j];
             float dx = b->pos.x - a->pos.x;
@@ -293,7 +289,6 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
-    /* Update stars & pickups */
     for (i = 0; i < STAR_MAX_ITEMS; ++i) {
         sr_star_t *s = &st->stars[i];
         if (!s->active) continue;
@@ -311,7 +306,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
 
         if (s->pos.y <= 1.55f) {
-            for (j = 0; j < DCG_MAX_PLAYERS; ++j) {
+            for (j = 0; j < n; ++j) {
                 if (st->p[j].stun_timer > 0.0f) continue;
                 if (vec3_dist_xz(st->p[j].pos, s->pos) < 0.98f) {
                     st->p[j].stars += s->value;
@@ -324,7 +319,6 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (s->age > 11.0f) s->active = false;
     }
 
-    /* Update meteors */
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
         sr_meteor_t *m = &st->meteors[i];
         if (!m->active) continue;
@@ -335,7 +329,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 m->impacted = true;
                 m->flash_timer = 0.35f;
                 audio_play_sfx(SFX_HIT_BUMP, 0.85f, 0.65f);
-                for (j = 0; j < DCG_MAX_PLAYERS; ++j) {
+                for (j = 0; j < n; ++j) {
                     sr_player_t *p = &st->p[j];
                     float d = vec3_dist_xz(p->pos, m->target);
                     if (d < 1.95f) {
@@ -362,10 +356,10 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 
     if (ctx->elapsed_time >= ctx->duration_limit) {
-        for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        for (i = 0; i < n; ++i) {
             ctx->result.scores[i] = st->p[i].stars;
         }
-        dcg_compute_rankings_from_scores(&ctx->result, true);
+        dcg_compute_rankings_count(&ctx->result, n, true);
         ctx->result.finished = true;
     }
 }
@@ -373,6 +367,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 static void sr_render(const dcg_minigame_ctx_t *ctx) {
     const sr_state_t *st = (const sr_state_t *)ctx->state;
     const r3d_assets_t *a = r3d_assets_get();
+    int n = ctx->player_count;
     bool fever = (ctx->elapsed_time >= ctx->duration_limit - 10.0f);
     r3d_camera_t cam;
     r3d_light_t light;
@@ -382,7 +377,7 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_begin_frame(fever ? r3d_rgb(44, 16, 48) : r3d_rgb(16, 24, 52));
 
-    cam.pos = vec3_make(0.0f, 13.8f, 13.8f);
+    cam.pos = vec3_make(0.0f, 14.5f, 14.8f);
     cam.target = vec3_make(0.0f, 0.2f, 0.2f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
     cam.fov_deg = 48.0f;
@@ -395,14 +390,12 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(88, 92, 125);
     r3d_set_light(&light);
 
-    /* Main courtyard floor */
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(STAR_ARENA_HALF * 2.0f, 0.7f, STAR_ARENA_HALF * 2.0f));
     r3d_draw_mesh(&a->mesh_cube, &m,
                   fever ? r3d_rgb(235, 190, 255) : r3d_rgb(140, 195, 250),
                   a->tex_grid, R3D_FLAG_NONE);
 
-    /* Low perimeter walls */
     m = mat4_trs(vec3_make(0.0f, 0.25f, -STAR_ARENA_HALF - 0.3f), vec3_make(0,0,0),
                  vec3_make(STAR_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
@@ -416,14 +409,12 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(0.6f, 0.6f, STAR_ARENA_HALF * 2.0f));
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_NONE);
 
-    /* 4 Corner Bumpers */
     for (i = 0; i < 4; ++i) {
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.45f, BUMPER_POS[i][1]),
                      vec3_make(0, 0, 0), vec3_make(0.75f, 0.45f, 0.75f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, DCG_PLAYER_COLORS[i], R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* Meteor telegraph danger rings & falling spheres */
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
         const sr_meteor_t *mt = &st->meteors[i];
         if (!mt->active) continue;
@@ -448,7 +439,6 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
 
-    /* Collectible stars */
     for (i = 0; i < STAR_MAX_ITEMS; ++i) {
         const sr_star_t *s = &st->stars[i];
         float sc;
@@ -469,8 +459,7 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_star, &m, col, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* 4 Fighters */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         const sr_player_t *p = &st->p[i];
         float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         float bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
@@ -478,12 +467,11 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
                               ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
     }
 
-    /* HUD */
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 36.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 36.0f, 2.0f,
+        r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
+        r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 34.0f, 2.0f,
                                  fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD);
         snprintf(buf, sizeof(buf), "%s %02d.%01dS",
                  fever ? "FEVER!" : "ETOILES", (int)rem, (int)((rem - (int)rem) * 10.0f));
@@ -491,15 +479,24 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
                                   fever ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, buf);
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float x = 14.0f + (float)i * 155.0f;
-        r3d_draw_rect_2d(x, 424.0f, 146.0f, 46.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, 424.0f, 146.0f, 46.0f, 2.0f, ctx->players[i].color);
-        snprintf(buf, sizeof(buf), "%s  *:%2d", ctx->players[i].name, st->p[i].stars);
-        r3d_draw_text_2d(x + 10.0f, 434.0f, 1.5f, ctx->players[i].color, buf);
-        r3d_draw_progress_bar_2d(x + 10.0f, 454.0f, 126.0f, 9.0f,
-                                 1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
-                                 r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+    for (i = 0; i < n; ++i) {
+        float x, y, w, h;
+        r3d_get_hud_slot(i, n, &x, &y, &w, &h);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
+        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        if (h > 36.0f) {
+            snprintf(buf, sizeof(buf), "%s  *:%2d", ctx->players[i].name, st->p[i].stars);
+            r3d_draw_text_2d(x + 10.0f, y + 10.0f, 1.5f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 10.0f, y + 30.0f, w - 20.0f, 9.0f,
+                                     1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+        } else {
+            snprintf(buf, sizeof(buf), "%s *:%2d", ctx->players[i].name, st->p[i].stars);
+            r3d_draw_text_2d(x + 6.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 6.0f, y + 19.0f, w - 12.0f, 6.0f,
+                                     1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+        }
     }
     r3d_end_2d();
 }

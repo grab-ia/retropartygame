@@ -16,9 +16,11 @@ typedef enum dcg_screen_t {
 typedef struct dcg_game_t {
     dcg_screen_t        screen;
     dcg_player_info_t   players[DCG_MAX_PLAYERS];
+    int                 active_player_count;
 
     /* Menu & tournament progression */
     int                 menu_cursor;
+    int                 menu_scroll;
     int                 selected_minigame;
     bool                party_mode;
     int                 party_round;
@@ -47,6 +49,7 @@ void game_shutdown(dcg_game_t *game);
 void game_update(dcg_game_t *game, const dcg_input_t *input, float dt);
 void game_render(const dcg_game_t *game);
 
+void game_set_player_count(dcg_game_t *game, int count);
 bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intro);
 void game_start_party_tour(dcg_game_t *game);
 

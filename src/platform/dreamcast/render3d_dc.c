@@ -6,8 +6,8 @@
 #include <string.h>
 
 #define DC_MAX_TEXTURES 32
-#define DC_MAX_DRAWS    512
-#define DC_MAX_QUADS    512
+#define DC_MAX_DRAWS    1024
+#define DC_MAX_QUADS    1024
 
 typedef struct dc_tex_t {
     bool      used;

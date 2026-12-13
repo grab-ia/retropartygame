@@ -57,7 +57,7 @@
 ## 4. Contrat Mini-Jeux (`src/core/minigame.h`)
 Tout mini-jeu exporte un `const dcg_minigame_t` enregistré dans `src/minigames/registry.c` :
 - `init(dcg_minigame_ctx_t *ctx)` : remet l'état à zéro dans `ctx->state` (`<= 65536` octets).
-- `update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt)` : tick fixe `1/60s` ; positionne `ctx->result.finished = true` et remplit `rank[4]` / `award_points[4]` (ou appelle `dcg_compute_rankings_from_scores`).
+- `update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt)` : tick fixe `1/60s` ; positionne `ctx->result.finished = true` et remplit `rank[DCG_MAX_PLAYERS]` / `award_points[DCG_MAX_PLAYERS]` pour `ctx->player_count` joueurs (`2..8`, via `dcg_compute_rankings_count` ou `dcg_compute_rankings_from_scores`).
 - `render(const dcg_minigame_ctx_t *ctx)` : passe 3D (`r3d_set_camera`, `r3d_set_light`, `r3d_draw_mesh`) puis passe HUD (`r3d_begin_2d`, ..., `r3d_end_2d`).
 - `cleanup(dcg_minigame_ctx_t *ctx)` : libération éventuelle (aucune si état pur dans `ctx->state`).
 

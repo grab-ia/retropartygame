@@ -1,6 +1,12 @@
 #ifndef MOCK_DC_SOUND_STREAM_H
 #define MOCK_DC_SOUND_STREAM_H
 
+#include <stdint.h>
+
+/*
+ * Constantes et signatures alignées sur KallistiOS/KallistiOS commit 60229d9 :
+ * kernel/arch/dreamcast/include/dc/sound/stream.h.
+ */
 typedef int snd_stream_hnd_t;
 #define SND_STREAM_INVALID (-1)
 

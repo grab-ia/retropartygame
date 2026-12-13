@@ -44,7 +44,7 @@ test: $(TEST_BIN)
 	./$(TEST_BIN)
 
 smoke: $(PC_BIN)
-	LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy xvfb-run -a ./$(PC_BIN) --smoke-test 240
+	LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy xvfb-run -a ./$(PC_BIN) --smoke-test 360
 
 check-consoles:
 	./tests/check_consoles.sh

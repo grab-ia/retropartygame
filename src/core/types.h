@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DCG_MAX_PLAYERS 4
+#define DCG_MAX_PLAYERS 8
 #define DCG_FIXED_DT    (1.0f / 60.0f)
 #define DCG_VIRTUAL_W   640.0f
 #define DCG_VIRTUAL_H   480.0f

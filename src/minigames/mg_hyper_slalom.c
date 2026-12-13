@@ -8,7 +8,7 @@
 #include <string.h>
 
 #define SLALOM_TRACK_LEN  220.0f
-#define SLALOM_HALF_W     6.4f
+#define SLALOM_HALF_W     7.0f
 #define SLALOM_MAX_OBJS   64
 
 typedef enum slalom_obj_type_t {
@@ -56,19 +56,24 @@ typedef struct slalom_state_t {
 
 static void slalom_init(dcg_minigame_ctx_t *ctx) {
     slalom_state_t *st = (slalom_state_t *)ctx->state;
+    int n = ctx->player_count;
     int i;
     float z;
 
     memset(st, 0, sizeof(*st));
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        st->r[i].pos = vec3_make(-3.0f + (float)i * 2.0f, 0.35f, 0.0f);
+    for (i = 0; i < n; ++i) {
+        int row = i / 4;
+        int col = i % 4;
+        int row_count = (n <= 4) ? n : ((row == 0) ? 4 : (n - 4));
+        float span = (row_count > 1) ? 7.2f : 0.0f;
+        float px = (row_count > 1) ? (-span * 0.5f + (float)col * (span / (float)(row_count - 1))) : 0.0f;
+        st->r[i].pos = vec3_make(px, 0.35f, (float)row * 2.6f);
         st->r[i].speed = 13.0f;
         st->r[i].turbo = 55.0f;
         st->r[i].grounded = true;
     }
-    st->cam_z = 9.0f;
+    st->cam_z = 11.0f;
 
-    /* Procedural course layout along -Z */
     for (z = -18.0f; z > -(SLALOM_TRACK_LEN - 10.0f) && st->obj_count < SLALOM_MAX_OBJS; z -= 6.4f) {
         slalom_obj_t *o = &st->objs[st->obj_count++];
         int roll = dcg_rng_int(&ctx->rng, 0, 9);
@@ -124,10 +129,9 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
     *out_jump = false;
     *out_turbo = (me->turbo > 72.0f && me->hit_stun <= 0.0f && dcg_rng_float(rng) < 0.08f);
 
-    /* Find closest obstacle or bonus ahead */
     for (i = 0; i < st->obj_count; ++i) {
         const slalom_obj_t *o = &st->objs[i];
-        float dz = me->pos.z - o->z; /* positive when o is ahead (-Z) */
+        float dz = me->pos.z - o->z;
         float dx = o->x - me->pos.x;
         if (dz < -0.5f || dz > best_look) continue;
 
@@ -158,11 +162,11 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
 
 static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
     slalom_state_t *st = (slalom_state_t *)ctx->state;
+    int n = ctx->player_count;
     int i, k;
     float lead_z = 0.0f;
     int finished_count = 0;
 
-    /* Move sliding gates */
     for (i = 0; i < st->obj_count; ++i) {
         if (st->objs[i].type == SL_OBS_SLIDER) {
             st->objs[i].x = dcg_clampf(
@@ -171,7 +175,7 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
         }
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         slalom_racer_t *r = &st->r[i];
         float ax = 0.0f;
         bool want_jump = false, want_turbo = false;
@@ -233,7 +237,6 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
             }
         }
 
-        /* Object collisions */
         for (k = 0; k < st->obj_count; ++k) {
             slalom_obj_t *o = &st->objs[k];
             if (dcg_absf(r->pos.z - o->z) > 1.1f) continue;
@@ -283,17 +286,17 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
         st->first_finish_timer += dt;
     }
 
-    if (finished_count == DCG_MAX_PLAYERS ||
+    if (finished_count == n ||
         (st->any_finished && st->first_finish_timer >= 4.0f) ||
         ctx->elapsed_time >= ctx->duration_limit) {
-        for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        for (i = 0; i < n; ++i) {
             int32_t dist_pts = (int32_t)(dcg_minf(-st->r[i].pos.z, SLALOM_TRACK_LEN) * 4.0f);
             int32_t time_bonus = st->r[i].finished
                 ? (int32_t)((ctx->duration_limit - st->r[i].finish_time) * 20.0f) + 500
                 : 0;
             ctx->result.scores[i] = dist_pts + time_bonus + st->r[i].bonus_pts;
         }
-        dcg_compute_rankings_from_scores(&ctx->result, true);
+        dcg_compute_rankings_count(&ctx->result, n, true);
         ctx->result.finished = true;
     }
 }
@@ -301,6 +304,7 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
 static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     const slalom_state_t *st = (const slalom_state_t *)ctx->state;
     const r3d_assets_t *a = r3d_assets_get();
+    int n = ctx->player_count;
     r3d_camera_t cam;
     r3d_light_t light;
     mat4_t m;
@@ -310,7 +314,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_begin_frame(r3d_rgb(14, 18, 46));
 
-    cam.pos = vec3_make(0.0f, 6.4f, st->cam_z);
+    cam.pos = vec3_make(0.0f, 6.6f, st->cam_z);
     cam.target = vec3_make(0.0f, 1.0f, focus_z - 12.0f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
     cam.fov_deg = 54.0f;
@@ -323,7 +327,6 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(80, 90, 125);
     r3d_set_light(&light);
 
-    /* Visible tiled track segments around camera window */
     {
         int start_seg = (int)((-st->cam_z) / 20.0f) - 1;
         if (start_seg < 0) start_seg = 0;
@@ -335,7 +338,6 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(SLALOM_HALF_W * 2.0f + 0.6f, 0.5f, 20.0f));
             r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(110, 175, 245), a->tex_grid, R3D_FLAG_NONE);
 
-            /* Left & Right neon guardrails */
             m = mat4_trs(vec3_make(-SLALOM_HALF_W - 0.35f, 0.35f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(0.4f, 0.7f, 20.0f));
@@ -348,7 +350,6 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
 
-    /* Checkered Finish Arch */
     if (st->cam_z - -(SLALOM_TRACK_LEN) < 95.0f) {
         float fz = -SLALOM_TRACK_LEN;
         m = mat4_trs(vec3_make(-SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.8f, 4.4f, 0.8f));
@@ -359,7 +360,6 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_checker, R3D_FLAG_UNLIT);
     }
 
-    /* Course objects in visible frustum */
     for (i = 0; i < st->obj_count; ++i) {
         const slalom_obj_t *o = &st->objs[i];
         float rel_z = st->cam_z - o->z;
@@ -394,15 +394,13 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
 
-    /* 4 Racers */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         const slalom_racer_t *r = &st->r[i];
         float bank = dcg_clampf(r->vx * 0.045f, -0.55f, 0.55f);
         float steer_yaw = DCG_PI - dcg_clampf(r->vx * 0.025f, -0.35f, 0.35f);
         r3d_color_t col = (r->hit_stun > 0.0f && (((int)(ctx->elapsed_time * 18.0f)) & 1))
                         ? R3D_COLOR_WHITE : ctx->players[i].color;
 
-        /* Shadow disc */
         m = mat4_trs(vec3_make(r->pos.x, 0.04f, r->pos.z),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.75f, 1.0f, 0.9f));
@@ -415,7 +413,6 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* HUD */
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
@@ -425,15 +422,23 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_text_centered_2d(320.0f, 18.0f, 1.5f, R3D_COLOR_WHITE, buf);
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float x = 14.0f + (float)i * 155.0f;
+    for (i = 0; i < n; ++i) {
+        float x, y, w, h;
         float pct = dcg_clampf(-st->r[i].pos.z / SLALOM_TRACK_LEN, 0.0f, 1.0f);
-        r3d_draw_rect_2d(x, 424.0f, 146.0f, 46.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, 424.0f, 146.0f, 46.0f, 2.0f, ctx->players[i].color);
-        snprintf(buf, sizeof(buf), "%s %3d%%", ctx->players[i].name, (int)(pct * 100.0f));
-        r3d_draw_text_2d(x + 8.0f, 430.0f, 1.25f, ctx->players[i].color, buf);
-        r3d_draw_progress_bar_2d(x + 8.0f, 448.0f, 130.0f, 12.0f, st->r[i].turbo / 100.0f,
-                                 r3d_rgb(30, 34, 58), R3D_COLOR_GOLD, R3D_COLOR_WHITE);
+        r3d_get_hud_slot(i, n, &x, &y, &w, &h);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
+        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        if (h > 36.0f) {
+            snprintf(buf, sizeof(buf), "%s %3d%%", ctx->players[i].name, (int)(pct * 100.0f));
+            r3d_draw_text_2d(x + 8.0f, y + 6.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 8.0f, y + 24.0f, w - 16.0f, 12.0f, st->r[i].turbo / 100.0f,
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_GOLD, R3D_COLOR_WHITE);
+        } else {
+            snprintf(buf, sizeof(buf), "%s %3d%%", ctx->players[i].name, (int)(pct * 100.0f));
+            r3d_draw_text_2d(x + 6.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 6.0f, y + 19.0f, w - 12.0f, 6.0f, st->r[i].turbo / 100.0f,
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_GOLD, R3D_COLOR_WHITE);
+        }
     }
     r3d_end_2d();
 }

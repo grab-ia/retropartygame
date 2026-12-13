@@ -7,9 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ARENA_MAX_SPARKS 24
-#define ARENA_INIT_RADIUS 8.5f
-#define ARENA_MIN_RADIUS  3.0f
+#define ARENA_MAX_SPARKS 32
+#define ARENA_MIN_RADIUS 3.0f
 
 typedef struct arena_fighter_t {
     vec3_t pos;
@@ -40,6 +39,7 @@ typedef struct arena_spark_t {
 typedef struct arena_state_t {
     arena_fighter_t f[DCG_MAX_PLAYERS];
     arena_spark_t   sparks[ARENA_MAX_SPARKS];
+    float           init_radius;
     float           arena_radius;
     float           end_delay;
     bool            finishing;
@@ -63,15 +63,18 @@ static void spawn_sparks(arena_state_t *st, dcg_rng_t *rng, vec3_t origin, r3d_c
 
 static void arena_init(dcg_minigame_ctx_t *ctx) {
     arena_state_t *st = (arena_state_t *)ctx->state;
-    static const float spawn_ang[4] = { 0.7854f, 2.3562f, 3.9270f, 5.4978f };
+    int n = ctx->player_count;
+    float spawn_r;
     int i;
 
     memset(st, 0, sizeof(*st));
-    st->arena_radius = ARENA_INIT_RADIUS;
+    st->init_radius = (n > 4) ? 9.4f : 8.5f;
+    st->arena_radius = st->init_radius;
+    spawn_r = (n > 4) ? 5.6f : 4.5f;
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float r = 4.5f;
-        st->f[i].pos = vec3_make(cosf(spawn_ang[i]) * r, 0.0f, sinf(spawn_ang[i]) * r);
+    for (i = 0; i < n; ++i) {
+        float ang = (float)i * (DCG_TAU / (float)n) + 0.35f;
+        st->f[i].pos = vec3_make(cosf(ang) * spawn_r, 0.0f, sinf(ang) * spawn_r);
         st->f[i].vel = vec3_make(0.0f, 0.0f, 0.0f);
         st->f[i].yaw = atan2f(-st->f[i].pos.x, -st->f[i].pos.z);
         st->f[i].alive = true;
@@ -79,7 +82,7 @@ static void arena_init(dcg_minigame_ctx_t *ctx) {
     }
 }
 
-static void arena_bot_think(const arena_state_t *st, int idx, dcg_rng_t *rng,
+static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *rng,
                             float *out_ax, float *out_ay, bool *out_dash, bool *out_shock) {
     const arena_fighter_t *me = &st->f[idx];
     float dist_center = sqrtf(me->pos.x * me->pos.x + me->pos.z * me->pos.z);
@@ -92,7 +95,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, dcg_rng_t *rng,
     *out_dash = false;
     *out_shock = false;
 
-    for (j = 0; j < DCG_MAX_PLAYERS; ++j) {
+    for (j = 0; j < n; ++j) {
         float d, edge_r, sc;
         if (j == idx || !st->f[j].alive || st->f[j].falling) continue;
         d = vec3_dist_xz(me->pos, st->f[j].pos);
@@ -106,7 +109,6 @@ static void arena_bot_think(const arena_state_t *st, int idx, dcg_rng_t *rng,
     }
 
     if (dist_center > st->arena_radius * 0.68f) {
-        /* Retreat safely toward center */
         dx = -me->pos.x;
         dz = -me->pos.z;
     } else if (best_target >= 0) {
@@ -141,16 +143,16 @@ static void arena_bot_think(const arena_state_t *st, int idx, dcg_rng_t *rng,
 
 static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
     arena_state_t *st = (arena_state_t *)ctx->state;
+    int n = ctx->player_count;
     int i, j;
     int alive_count = 0;
 
-    /* Shrink arena after initial 8 seconds */
     if (ctx->elapsed_time > 8.0f) {
         float t = dcg_clampf((ctx->elapsed_time - 8.0f) / 32.0f, 0.0f, 1.0f);
-        st->arena_radius = dcg_lerpf(ARENA_INIT_RADIUS, ARENA_MIN_RADIUS, t);
+        st->arena_radius = dcg_lerpf(st->init_radius, ARENA_MIN_RADIUS, t);
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         arena_fighter_t *f = &st->f[i];
         float ax = 0.0f, ay = 0.0f;
         bool want_dash = false, want_shock = false;
@@ -182,7 +184,7 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
 
         if (!st->finishing) {
             if (ctx->players[i].is_bot) {
-                arena_bot_think(st, i, &ctx->rng, &ax, &ay, &want_dash, &want_shock);
+                arena_bot_think(st, i, n, &ctx->rng, &ax, &ay, &want_dash, &want_shock);
             } else {
                 const dcg_pad_t *p = &input->pads[i];
                 if (p->connected) {
@@ -219,7 +221,7 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
             f->shock_cd = 3.2f;
             f->shock_origin = f->pos;
             audio_play_sfx(SFX_LASER_DUEL, 0.55f, 0.75f);
-            for (j = 0; j < DCG_MAX_PLAYERS; ++j) {
+            for (j = 0; j < n; ++j) {
                 arena_fighter_t *other = &st->f[j];
                 float d;
                 if (j == i || !other->alive || other->falling) continue;
@@ -234,12 +236,11 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
                     other->hit_flash = 0.18f;
                     other->last_hitter = i;
                     other->last_hit_timer = 3.5f;
-                    spawn_sparks(st, &ctx->rng, other->pos, ctx->players[i].color, 5);
+                    spawn_sparks(st, &ctx->rng, other->pos, ctx->players[i].color, 4);
                 }
             }
         }
 
-        /* Movement integration & linear damping */
         f->vel.x += ax * 28.0f * dt;
         f->vel.z += ay * 28.0f * dt;
         {
@@ -250,7 +251,6 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
         f->pos.x += f->vel.x * dt;
         f->pos.z += f->vel.z * dt;
 
-        /* Check arena edge fall */
         if (sqrtf(f->pos.x * f->pos.x + f->pos.z * f->pos.z) > st->arena_radius + 0.32f) {
             f->falling = true;
             f->vel.y = 2.0f;
@@ -261,10 +261,9 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
         }
     }
 
-    /* Fighter-to-fighter elastic + dash knockback collisions */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         if (!st->f[i].alive || st->f[i].falling) continue;
-        for (j = i + 1; j < DCG_MAX_PLAYERS; ++j) {
+        for (j = i + 1; j < n; ++j) {
             arena_fighter_t *a = &st->f[i];
             arena_fighter_t *b = &st->f[j];
             float dx, dz, dist, nx, nz, overlap;
@@ -300,13 +299,12 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
                         a->hit_flash = 0.22f;
                     }
                     audio_play_sfx(SFX_HIT_BUMP, 0.7f, (a->dash_timer > 0.0f || b->dash_timer > 0.0f) ? 1.15f : 0.9f);
-                    spawn_sparks(st, &ctx->rng, vec3_lerp(a->pos, b->pos, 0.5f), R3D_COLOR_GOLD, 6);
+                    spawn_sparks(st, &ctx->rng, vec3_lerp(a->pos, b->pos, 0.5f), R3D_COLOR_GOLD, 5);
                 }
             }
         }
     }
 
-    /* Update sparks */
     for (i = 0; i < ARENA_MAX_SPARKS; ++i) {
         if (!st->sparks[i].active) continue;
         st->sparks[i].vel.y -= 16.0f * dt;
@@ -315,7 +313,6 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
         if (st->sparks[i].life <= 0.0f) st->sparks[i].active = false;
     }
 
-    /* Check finish condition */
     if (!st->finishing && (alive_count <= 1 || ctx->elapsed_time >= ctx->duration_limit)) {
         st->finishing = true;
         st->end_delay = 0.8f;
@@ -323,14 +320,14 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
     if (st->finishing) {
         st->end_delay -= dt;
         if (st->end_delay <= 0.0f) {
-            for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+            for (i = 0; i < n; ++i) {
                 int32_t surv_pts = (int32_t)(st->f[i].survive_time * 10.0f);
                 if (st->f[i].alive && !st->f[i].falling) {
                     surv_pts += 200;
                 }
                 ctx->result.scores[i] = surv_pts + st->f[i].kos * 100;
             }
-            dcg_compute_rankings_from_scores(&ctx->result, true);
+            dcg_compute_rankings_count(&ctx->result, n, true);
             ctx->result.finished = true;
         }
     }
@@ -339,6 +336,7 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
 static void arena_render(const dcg_minigame_ctx_t *ctx) {
     const arena_state_t *st = (const arena_state_t *)ctx->state;
     const r3d_assets_t *a = r3d_assets_get();
+    int n = ctx->player_count;
     r3d_camera_t cam;
     r3d_light_t light;
     mat4_t m;
@@ -347,7 +345,7 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_begin_frame(r3d_rgb(16, 20, 46));
 
-    cam.pos = vec3_make(0.0f, 12.8f, 15.2f);
+    cam.pos = vec3_make(0.0f, (n > 4) ? 14.2f : 12.8f, (n > 4) ? 16.8f : 15.2f);
     cam.target = vec3_make(0.0f, 0.2f, 0.4f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
     cam.fov_deg = 48.0f;
@@ -360,10 +358,9 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(85, 92, 120);
     r3d_set_light(&light);
 
-    /* Scenic abyss rings floating below platform */
     for (i = 0; i < 3; ++i) {
         float y = -2.8f - (float)i * 2.5f;
-        float sc = 10.5f + (float)i * 3.5f;
+        float sc = 11.2f + (float)i * 3.5f;
         m = mat4_trs(vec3_make(0.0f, y, 0.0f),
                      vec3_make(0.0f, ctx->elapsed_time * (0.2f + (float)i * 0.1f), 0.0f),
                      vec3_make(sc, 1.0f, sc));
@@ -371,13 +368,11 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
     }
 
-    /* Main shrinking circular platform */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_radius, 0.45f, st->arena_radius));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 200, 230), a->tex_checker, R3D_FLAG_NONE);
 
-    /* Pulsing hazard edge ring */
     {
         float pulse = 0.5f + 0.5f * sinf(ctx->elapsed_time * 7.0f);
         r3d_color_t edge_c = r3d_color_lerp(r3d_rgb(255, 110, 24), r3d_rgb(255, 36, 48), pulse);
@@ -387,8 +382,7 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_ring, &m, edge_c, a->tex_hazard, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
     }
 
-    /* 4 Fighters + shockwaves */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         const arena_fighter_t *f = &st->f[i];
         if (f->alive) {
             r3d_color_t col = (f->hit_flash > 0.0f) ? R3D_COLOR_WHITE : ctx->players[i].color;
@@ -409,7 +403,6 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
 
-    /* Knockback sparks */
     for (i = 0; i < ARENA_MAX_SPARKS; ++i) {
         if (!st->sparks[i].active) continue;
         float sc = dcg_clampf(st->sparks[i].life * 0.7f, 0.08f, 0.28f);
@@ -419,28 +412,36 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_cube, &m, st->sparks[i].color, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* HUD */
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(220.0f, 10.0f, 200.0f, 36.0f, r3d_rgba(10, 14, 34, 200));
-        r3d_draw_rect_outline_2d(220.0f, 10.0f, 200.0f, 36.0f, 2.0f, R3D_COLOR_GOLD);
+        r3d_draw_rect_2d(220.0f, 10.0f, 200.0f, 34.0f, r3d_rgba(10, 14, 34, 200));
+        r3d_draw_rect_outline_2d(220.0f, 10.0f, 200.0f, 34.0f, 2.0f, R3D_COLOR_GOLD);
         snprintf(buf, sizeof(buf), "TEMPS: %02d.%01d", (int)rem, (int)((rem - (int)rem) * 10.0f));
-        r3d_draw_text_centered_2d(320.0f, 18.0f, 2.0f, R3D_COLOR_WHITE, buf);
+        r3d_draw_text_centered_2d(320.0f, 18.0f, 1.75f, R3D_COLOR_WHITE, buf);
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float x = 14.0f + (float)i * 155.0f;
+    for (i = 0; i < n; ++i) {
+        float x, y, w, h;
         bool ok = st->f[i].alive && !st->f[i].falling;
-        r3d_draw_rect_2d(x, 424.0f, 146.0f, 46.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, 424.0f, 146.0f, 46.0f, 2.0f, ctx->players[i].color);
-        snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name, ok ? "ACTIF" : "ELIM.");
-        r3d_draw_text_2d(x + 8.0f, 430.0f, 1.25f, ctx->players[i].color, buf);
-        snprintf(buf, sizeof(buf), "KO:%d", st->f[i].kos);
-        r3d_draw_text_2d(x + 8.0f, 448.0f, 1.25f, R3D_COLOR_WHITE, buf);
-        r3d_draw_progress_bar_2d(x + 68.0f, 448.0f, 68.0f, 12.0f,
-                                 1.0f - dcg_clampf(st->f[i].dash_cd / 1.15f, 0.0f, 1.0f),
-                                 r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+        r3d_get_hud_slot(i, n, &x, &y, &w, &h);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
+        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        if (h > 36.0f) {
+            snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name, ok ? "ACTIF" : "ELIM.");
+            r3d_draw_text_2d(x + 8.0f, y + 6.0f, 1.25f, ctx->players[i].color, buf);
+            snprintf(buf, sizeof(buf), "KO:%d", st->f[i].kos);
+            r3d_draw_text_2d(x + 8.0f, y + 24.0f, 1.25f, R3D_COLOR_WHITE, buf);
+            r3d_draw_progress_bar_2d(x + 68.0f, y + 24.0f, 68.0f, 12.0f,
+                                     1.0f - dcg_clampf(st->f[i].dash_cd / 1.15f, 0.0f, 1.0f),
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+        } else {
+            snprintf(buf, sizeof(buf), "%s %s KO:%d", ctx->players[i].name, ok ? "OK" : "--", st->f[i].kos);
+            r3d_draw_text_2d(x + 6.0f, y + 8.0f, 1.0f, ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
+            r3d_draw_progress_bar_2d(x + 6.0f, y + 20.0f, w - 12.0f, 6.0f,
+                                     1.0f - dcg_clampf(st->f[i].dash_cd / 1.15f, 0.0f, 1.0f),
+                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+        }
     }
     r3d_end_2d();
 }
