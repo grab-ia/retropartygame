@@ -87,7 +87,7 @@ static void apply_gl_light(void) {
 
 bool r3d_init(void) {
     GLfloat zero_amb[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-    GLfloat mat_spec[4] = { 0.32f, 0.34f, 0.40f, 1.0f };
+    GLfloat mat_spec[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; /* activé par R3D_FLAG_SPECULAR */
     const char *gl_ver = (const char *)glGetString(GL_VERSION);
     const char *gl_exts = (const char *)glGetString(GL_EXTENSIONS);
     memset(g_textures, 0, sizeof(g_textures));
@@ -333,6 +333,18 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
     glPushMatrix();
     if (model) {
         glMultMatrixf(model->m);
+    }
+
+    {
+        /* Spéculaire opt-in, aligné sur DC/PS2 (sinon reflets sur tous les objets éclairés) */
+        static const GLfloat spec_on[4]  = { 0.32f, 0.34f, 0.40f, 1.0f };
+        static const GLfloat spec_off[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+        static int s_spec_state = -1;
+        int want = (flags & R3D_FLAG_SPECULAR) ? 1 : 0;
+        if (want != s_spec_state) {
+            glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, want ? spec_on : spec_off);
+            s_spec_state = want;
+        }
     }
 
     if (flags & R3D_FLAG_UNLIT) {

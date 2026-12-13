@@ -7,6 +7,7 @@ typedef struct sw_clip_vert_t {
     float x, y, z, w;
     float u, v;
     float r, g, b, a;
+    float sr, sg, sb;   /* spéculaire (0..255), interpolé au clipping */
 } sw_clip_vert_t;
 
 typedef struct sw_screen_vert_t {
@@ -14,6 +15,7 @@ typedef struct sw_screen_vert_t {
     float   inv_w;
     float   u, v;
     uint8_t r, g, b, a;
+    uint32_t spec;      /* 0x00RRGGBB, 0 si R3D_FLAG_SPECULAR absent (= oargb PVR2) */
 } sw_screen_vert_t;
 
 typedef struct sw_tri_t {

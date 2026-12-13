@@ -371,7 +371,7 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_radius, 0.45f, st->arena_radius));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 200, 230), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 200, 230), a->tex_checker, R3D_FLAG_SPECULAR);
 
     {
         float pulse = 0.5f + 0.5f * sinf(ctx->elapsed_time * 7.0f);

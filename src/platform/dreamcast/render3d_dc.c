@@ -38,6 +38,8 @@ typedef struct dc_quad_cmd_t {
 typedef struct dc_emit_ctx_t {
     pvr_poly_hdr_t hdr;
     bool           hdr_sent;
+    bool           spec;      /* R3D_FLAG_SPECULAR */
+    bool           textured;  /* oargb n'agit que sur les polys texturés */
 } dc_emit_ctx_t;
 
 static dc_tex_t      g_textures[DC_MAX_TEXTURES];
@@ -300,8 +302,19 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
         pv->z = tri->v[k].inv_w;
         pv->u = tri->v[k].u;
         pv->v = tri->v[k].v;
-        pv->argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
-        pv->oargb = 0u;
+        if (ctx->spec && !ctx->textured) {
+            /* Pas de texture : l'offset color PVR2 est ignoré, on l'ajoute à la couleur de base */
+            uint32_t s = tri->v[k].spec;
+            uint32_t r = tri->v[k].r + ((s >> 16) & 0xFFu);
+            uint32_t g = tri->v[k].g + ((s >> 8) & 0xFFu);
+            uint32_t b = tri->v[k].b + (s & 0xFFu);
+            pv->argb = pack_argb(tri->v[k].a, (uint8_t)(r > 255u ? 255u : r),
+                                 (uint8_t)(g > 255u ? 255u : g), (uint8_t)(b > 255u ? 255u : b));
+            pv->oargb = 0u;
+        } else {
+            pv->argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
+            pv->oargb = ctx->spec ? tri->v[k].spec : 0u;
+        }
         pvr_dr_commit(pv);
     }
 }
@@ -313,6 +326,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
     r3d_tex_t active_tex = (r3d_tex_t)-2;
     bool active_no_dw = false;
     bool active_add = false;
+    bool active_spec = false;
 
     if (!translucent_pass) {
         enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 2 };
@@ -360,10 +374,13 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
                                 ? cmd->tex : R3D_TEX_NONE;
         bool no_dw = (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
         bool additive = translucent_pass && (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
+        bool spec = (cmd->flags & R3D_FLAG_SPECULAR) != 0u;
         dc_emit_ctx_t ctx;
 
         memset(&ctx, 0, sizeof(ctx));
-        if (eff_tex == active_tex && no_dw == active_no_dw && additive == active_add) {
+        ctx.spec = spec;
+        ctx.textured = (eff_tex != R3D_TEX_NONE);
+        if (eff_tex == active_tex && no_dw == active_no_dw && additive == active_add && spec == active_spec) {
             ctx.hdr_sent = true;
         } else {
             pvr_poly_cxt_t cxt;
@@ -379,6 +396,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             }
             cxt.gen.culling = PVR_CULLING_NONE;
             cxt.gen.fog_type = PVR_FOG_TABLE;
+            cxt.gen.specular = (spec && eff_tex != R3D_TEX_NONE) ? PVR_SPECULAR_ENABLE : PVR_SPECULAR_DISABLE;
             if (no_dw) {
                 cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
             }
@@ -398,6 +416,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             active_tex = eff_tex;
             active_no_dw = no_dw;
             active_add = additive;
+            active_spec = spec;
         }
     }
 }

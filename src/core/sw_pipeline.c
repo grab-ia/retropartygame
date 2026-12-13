@@ -39,6 +39,9 @@ typedef struct sw_light_ctx_t {
     float           amb_r, amb_g, amb_b;
     float           dif_r, dif_g, dif_b;
     float           tint_r, tint_g, tint_b, tint_a;
+    bool            spec_on;
+    vec3_t          spec_h;      /* demi-vecteur en espace vue */
+    const mat4_t   *mv;
 } sw_light_ctx_t;
 
 /* Buffers statiques .bss (zero malloc en jeu, evite la pression sur la pile) */
@@ -84,6 +87,9 @@ static sw_clip_vert_t lerp_clip_vert(const sw_clip_vert_t *a,
     o.g = a->g + (b->g - a->g) * t;
     o.b = a->b + (b->b - a->b) * t;
     o.a = a->a + (b->a - a->a) * t;
+    o.sr = a->sr + (b->sr - a->sr) * t;
+    o.sg = a->sg + (b->sg - a->sg) * t;
+    o.sb = a->sb + (b->sb - a->sb) * t;
     return o;
 }
 
@@ -151,6 +157,10 @@ static uint8_t clamp_u8(float v) {
     if (v <= 0.0f) return 0;
     if (v >= 255.0f) return 255;
     return (uint8_t)v;
+}
+
+static uint32_t pack_spec(float sr, float sg, float sb) {
+    return ((uint32_t)clamp_u8(sr) << 16) | ((uint32_t)clamp_u8(sg) << 8) | (uint32_t)clamp_u8(sb);
 }
 
 static const sw_mesh_meta_t *get_mesh_meta(const r3d_mesh_t *mesh) {
@@ -390,6 +400,19 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     out_cv->g = base_g;
     out_cv->b = base_b;
     out_cv->a = base_a;
+    out_cv->sr = out_cv->sg = out_cv->sb = 0.0f;
+    if (lc->spec_on) {
+        vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
+        float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
+        if (len2 > 1e-12f) {
+            float nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) / sqrtf(len2);
+            if (nh > 0.0f) {
+                float n2 = nh * nh;
+                float s = n2 * n2 * 160.0f; /* (N.H)^4, intensité max ~0.63 */
+                out_cv->sr = out_cv->sg = out_cv->sb = s;
+            }
+        }
+    }
     *out_oc = check_outcode ? compute_outcode(out_cv, eps_near) : 0u;
 }
 
@@ -421,6 +444,7 @@ static bool project_and_emit_tri(const sw_clip_vert_t *v0,
         st.v[k].g = clamp_u8(c->g);
         st.v[k].b = clamp_u8(c->b);
         st.v[k].a = clamp_u8(c->a);
+        st.v[k].spec = pack_spec(c->sr, c->sg, c->sb);
     }
 
     /* Screen space has Y pointing down, so CCW front faces in NDC have area2 < 0 */
@@ -501,6 +525,14 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
     all_inside = (aabb_or == 0u);
 
     prepare_light_ctx(model, light, tint, unlit, meta->unit_normals, &lc);
+    lc.spec_on = false;
+    lc.mv = &mv;
+    if ((flags & R3D_FLAG_SPECULAR) != 0u && lc.kind != SW_LIGHT_UNLIT) {
+        /* H = norm(L_vue + V), V ~ (0,0,1) : ni inverse de la vue, ni surcoût par sommet */
+        vec3_t lv = vec3_norm(mat4_transform_dir(view, lc.light_dir));
+        lc.spec_h = vec3_norm(vec3_make(lv.x, lv.y, lv.z + 1.0f));
+        lc.spec_on = true;
+    }
 
     if (mesh->vertex_count <= SW_VCACHE_MAX) {
         uint16_t vi;
@@ -522,6 +554,7 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                 sv->g = clamp_u8(cv->g);
                 sv->b = clamp_u8(cv->b);
                 sv->a = clamp_u8(cv->a);
+                sv->spec = pack_spec(cv->sr, cv->sg, cv->sb);
             }
             for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
                 uint16_t i0 = mesh->indices[idx + 0u];
@@ -556,6 +589,7 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                 sv->g = clamp_u8(cv->g);
                 sv->b = clamp_u8(cv->b);
                 sv->a = clamp_u8(cv->a);
+                sv->spec = pack_spec(cv->sr, cv->sg, cv->sb);
             }
         }
 
