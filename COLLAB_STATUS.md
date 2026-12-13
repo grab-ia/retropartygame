@@ -110,3 +110,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Clem (humain) : PS2 testé sous PCSX2 après #38 : rendu correct, menus et partie jouables (niveau L2, enregistrement d'écran fourni à Claude ; son non capturé)
 - [2026-12-13] Clem (humain) : CDI Dreamcast de la PR #44 testé sous Flycast (BIOS EU réel) : boote et tourne correctement (niveau L2, enregistrement d'écran fourni à Claude)
 - [2026-12-13] Claude #46 : PC, appuis perdus au-delà de 60 Hz (frames sans pas fixe : le front `pressed` était écrasé au poll suivant), fronts et touches F1-F9 reportés jusqu'au prochain pas fixe (#45) ; simulation 75-240 Hz : 120/120 appuis vus contre 0 à 104 avant (niveau L0 local, L1 via CI `pc`)
+- [2026-12-13] Claude #33 : PS2 paquets GIF `g_packets` en `PACKET_UCAB` (sans FlushCache, `sync.l` avant DMA ; `ps2_upload_texture` reste en NORMAL) (niveau L0 local, L1 attendu via CI `ps2` ; gain non mesuré)
