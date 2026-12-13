@@ -339,6 +339,9 @@ void r3d_end_frame(void) {
     }
 
     q = draw_finish(q);
+    /* Le paquet est en RAM cachée (PACKET_NORMAL) : sans write-back du D-cache,
+     * le DMAC lit des données périmées sur vraie console (PCSX2 masque le bug). */
+    FlushCache(WRITEBACK_DCACHE);
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 
