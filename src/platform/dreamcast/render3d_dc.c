@@ -95,6 +95,7 @@ bool r3d_init(void) {
     params.opb_sizes[PVR_LIST_OP_POLY] = PVR_BINSIZE_16;
     params.opb_sizes[PVR_LIST_TR_POLY] = PVR_BINSIZE_32;
     params.vertex_buf_size = 1024 * 1024;
+    params.opb_overflow_count = 4;
     if (pvr_init(&params) < 0) {
         return false;
     }
@@ -400,9 +401,10 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
     bool active_add = false;
     bool active_spec = false;
 
+    enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 4 };
+    uint16_t offsets[BUCKET_CNT];
+
     if (!translucent_pass) {
-        enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 4 };
-        uint16_t offsets[BUCKET_CNT];
         uint16_t sum = 0u;
         memset(offsets, 0, sizeof(offsets));
 
@@ -437,10 +439,45 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             s_op_order[offsets[key]++] = (uint16_t)i;
         }
     } else {
+        uint16_t sum;
+        /* Non-additive translucent draws stay in submission order; commutative additive FX follow sorted by header state. */
         for (i = 0; i < g_draw_count; ++i) {
-            if (R3D_FLAGS_IS_TRANSLUCENT(g_draws[i].flags)) {
+            uint32_t fl = g_draws[i].flags;
+            if (R3D_FLAGS_IS_TRANSLUCENT(fl) && !(fl & R3D_FLAG_ADDITIVE)) {
                 s_op_order[count++] = (uint16_t)i;
             }
+        }
+        sum = (uint16_t)count;
+        memset(offsets, 0, sizeof(offsets));
+        for (i = 0; i < g_draw_count; ++i) {
+            const dc_draw_cmd_t *cmd = &g_draws[i];
+            r3d_tex_t eff_tex;
+            int key;
+            if (!R3D_FLAGS_IS_TRANSLUCENT(cmd->flags) || !(cmd->flags & R3D_FLAG_ADDITIVE)) continue;
+            eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                          ? cmd->tex : R3D_TEX_NONE;
+            key = ((int)eff_tex + 1) * 4 +
+                  ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 2 : 0) +
+                  ((cmd->flags & R3D_FLAG_SPECULAR) ? 1 : 0);
+            offsets[key]++;
+        }
+        for (i = 0; i < BUCKET_CNT; ++i) {
+            uint16_t c = offsets[i];
+            offsets[i] = sum;
+            sum = (uint16_t)(sum + c);
+        }
+        count = (int)sum;
+        for (i = 0; i < g_draw_count; ++i) {
+            const dc_draw_cmd_t *cmd = &g_draws[i];
+            r3d_tex_t eff_tex;
+            int key;
+            if (!R3D_FLAGS_IS_TRANSLUCENT(cmd->flags) || !(cmd->flags & R3D_FLAG_ADDITIVE)) continue;
+            eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
+                          ? cmd->tex : R3D_TEX_NONE;
+            key = ((int)eff_tex + 1) * 4 +
+                  ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 2 : 0) +
+                  ((cmd->flags & R3D_FLAG_SPECULAR) ? 1 : 0);
+            s_op_order[offsets[key]++] = (uint16_t)i;
         }
     }
 
@@ -469,7 +506,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
                 }
                 if (t->mipmapped) {
                     cxt.txr.mipmap = PVR_MIPMAP_ENABLE;
-                    cxt.txr.mipmap_bias = PVR_MIPBIAS_NORMAL;
+                    cxt.txr.mipmap_bias = PVR_MIPBIAS_0_75;
                 }
             } else {
                 pvr_poly_cxt_col(&cxt, list_type);

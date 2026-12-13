@@ -1,6 +1,34 @@
 #include "core/math3d.h"
 
 #include <math.h>
+#ifdef DCG_PLATFORM_DC
+#include <dc/fmath.h>
+#endif
+
+static float dcg_sqrtf(float x) {
+#ifdef DCG_PLATFORM_DC
+    return fsqrt(x);
+#else
+    return sqrtf(x);
+#endif
+}
+
+static float dcg_rsqrtf(float x) {
+#ifdef DCG_PLATFORM_DC
+    return frsqrt(x);
+#else
+    return 1.0f / sqrtf(x);
+#endif
+}
+
+static void dcg_sincosf(float rad, float *out_s, float *out_c) {
+#ifdef DCG_PLATFORM_DC
+    fsincosr(rad, out_s, out_c);
+#else
+    *out_s = sinf(rad);
+    *out_c = cosf(rad);
+#endif
+}
 
 float dcg_clampf(float v, float lo, float hi) {
     if (v < lo) return lo;
@@ -72,15 +100,15 @@ float vec3_len_sq(vec3_t v) {
 }
 
 float vec3_len(vec3_t v) {
-    return sqrtf(vec3_len_sq(v));
+    return dcg_sqrtf(vec3_len_sq(v));
 }
 
 vec3_t vec3_norm(vec3_t v) {
-    float len = vec3_len(v);
-    if (len < 1e-6f) {
+    float len2 = vec3_len_sq(v);
+    if (len2 < 1e-12f) {
         return vec3_make(0.0f, 0.0f, 0.0f);
     }
-    return vec3_scale(v, 1.0f / len);
+    return vec3_scale(v, dcg_rsqrtf(len2));
 }
 
 vec3_t vec3_lerp(vec3_t a, vec3_t b, float t) {
@@ -98,7 +126,7 @@ float vec3_dist(vec3_t a, vec3_t b) {
 float vec3_dist_xz(vec3_t a, vec3_t b) {
     float dx = a.x - b.x;
     float dz = a.z - b.z;
-    return sqrtf(dx * dx + dz * dz);
+    return dcg_sqrtf(dx * dx + dz * dz);
 }
 
 mat4_t mat4_identity(void) {
@@ -171,8 +199,8 @@ mat4_t mat4_scale(float x, float y, float z) {
 
 mat4_t mat4_rotate_x(float rad) {
     mat4_t r = mat4_identity();
-    float c = cosf(rad);
-    float s = sinf(rad);
+    float s, c;
+    dcg_sincosf(rad, &s, &c);
     r.m[5]  = c;
     r.m[6]  = s;
     r.m[9]  = -s;
@@ -182,8 +210,8 @@ mat4_t mat4_rotate_x(float rad) {
 
 mat4_t mat4_rotate_y(float rad) {
     mat4_t r = mat4_identity();
-    float c = cosf(rad);
-    float s = sinf(rad);
+    float s, c;
+    dcg_sincosf(rad, &s, &c);
     r.m[0]  = c;
     r.m[2]  = -s;
     r.m[8]  = s;
@@ -193,8 +221,8 @@ mat4_t mat4_rotate_y(float rad) {
 
 mat4_t mat4_rotate_z(float rad) {
     mat4_t r = mat4_identity();
-    float c = cosf(rad);
-    float s = sinf(rad);
+    float s, c;
+    dcg_sincosf(rad, &s, &c);
     r.m[0] = c;
     r.m[1] = s;
     r.m[4] = -s;
@@ -214,8 +242,8 @@ mat4_t mat4_trs(vec3_t pos, vec3_t rot_euler, vec3_t scale) {
             return r;
         }
         {
-            float cy = cosf(rot_euler.y);
-            float sy = sinf(rot_euler.y);
+            float sy, cy;
+            dcg_sincosf(rot_euler.y, &sy, &cy);
             r.m[0]  =  cy * scale.x; r.m[4]  = 0.0f;    r.m[8]  = sy * scale.z; r.m[12] = pos.x;
             r.m[1]  =  0.0f;         r.m[5]  = scale.y; r.m[9]  = 0.0f;         r.m[13] = pos.y;
             r.m[2]  = -sy * scale.x; r.m[6]  = 0.0f;    r.m[10] = cy * scale.z; r.m[14] = pos.z;
@@ -225,9 +253,10 @@ mat4_t mat4_trs(vec3_t pos, vec3_t rot_euler, vec3_t scale) {
     }
 
     {
-        float cx = cosf(rot_euler.x), sx = sinf(rot_euler.x);
-        float cy = cosf(rot_euler.y), sy = sinf(rot_euler.y);
-        float cz = cosf(rot_euler.z), sz = sinf(rot_euler.z);
+        float sx, cx, sy, cy, sz, cz;
+        dcg_sincosf(rot_euler.x, &sx, &cx);
+        dcg_sincosf(rot_euler.y, &sy, &cy);
+        dcg_sincosf(rot_euler.z, &sz, &cz);
 
         /* Exact equivalent of T(pos) * Ry(y) * Rx(x) * Rz(z) * S(scale) */
         r.m[0]  = ( cy * cz + sy * sx * sz) * scale.x;
