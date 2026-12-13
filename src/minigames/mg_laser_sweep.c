@@ -730,6 +730,7 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
             float row2_y;
             const ls_player_t *pl = &st->players[i];
             r3d_get_hud_slot(i, n, &sx, &sy, &sw, &sh);
+            /* Compact 8-player HUD slots (<= 36 px high) need tighter 2nd-line spacing. */
             row2_y = (sh > 36.0f) ? (sy + 21.0f) : (sy + 18.0f);
             r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(12, 16, 36, 185));
             r3d_draw_rect_outline_2d(sx, sy, sw, sh, 2.0f, ctx->players[i].color);
