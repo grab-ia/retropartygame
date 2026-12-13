@@ -55,6 +55,29 @@ jobs:
           path: dist/dreamcastagne-ps2.elf
           if-no-files-found: error
 
+  ps2-iso:
+    name: ps2-iso
+    needs: ps2
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dreamcastagne-ps2
+          path: dist
+      - name: Générer dreamcastagne-ps2.iso
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso
+          ./scripts/build_ps2_iso.sh dist/dreamcastagne-ps2.elf dist/dreamcastagne-ps2.iso
+          xorriso -indev dist/dreamcastagne-ps2.iso -find
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-ps2-iso
+          path: dist/dreamcastagne-ps2.iso
+          if-no-files-found: error
+
   dreamcast:
     name: dreamcast
     runs-on: ubuntu-latest
