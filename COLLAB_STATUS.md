@@ -11,8 +11,8 @@ Dernière mise à jour : 2026-12-13 (Phase 1 — Contrats d'interface & squelett
 |---|---|---|
 | `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md` | Partagé (MAJ à chaque jalon) | Initialisé |
 | `src/core/*.h` | Contrats gelés (Antigravity) | Défini (Phase 1) |
-| `src/core/*.c` | Antigravity (`feat/ag-core-3d`) | Planifié (Phase 2) |
-| `src/platform/pc/*` | Antigravity (`feat/ag-pc-backend`) | Planifié (Phase 3) |
+| `src/core/*.c` | Antigravity (`feat/ag-core-3d`) | Implémenté & compilé sans warning (`-Werror`) |
+| `src/platform/pc/*` | Antigravity (`feat/ag-pc-backend`) | Prochaine étape (Phase 3) |
 | `src/platform/dreamcast/*` | Antigravity (`feat/ag-console-backends`) | Planifié (Phase 4) |
 | `src/platform/ps2/*` | Antigravity (`feat/ag-console-backends`) | Planifié (Phase 4) |
 | `src/minigames/mg_arena_brawl.c`, `mg_hyper_slalom.c`, `mg_star_rush.c`, `mg_space_duel.c` | Antigravity | Planifié (Phases 3 & 5) |
@@ -41,3 +41,4 @@ Une fois les implémentations fusionnées sur `main`, Claude Opus peut travaille
 
 ## 5. Journal d'avancement
 - **[2026-12-13] Phase 1** : Création de `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `.gitignore`, et de tous les headers d'interface dans `src/core/`.
+- **[2026-12-13] Phase 2 (`feat/ag-core-3d`)** : Implémentation complète de `math3d.c`, `input.c`, `mesh.c`, `textures.c`, `sw_pipeline.c`, `audio_synth.c`, `render3d_common.c` et `game.c`. Compilation C99 `-Werror` validée.
