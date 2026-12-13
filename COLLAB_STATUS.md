@@ -6,11 +6,11 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact bootable `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13)), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé + DR Store Queue (`PR #28`, `#41`), PS2 texturing VRAM + dithering + fog + clear Z-test + `PACKET_UCAB` + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39`, `#42`, `#47` fusionnées), PC appuis >60 Hz (`PR #46`).
-- **`feat/ag-48-fixes-gpu-polish` (Antigravity, closes #48)** : PR en cours — correctifs (`mg_laser_sweep` double `r3d_end_frame`, fronts `main_dc.c`, menus stick/clavier `#45`), batching 2D PC + GL 1.2/aniso + mipmaps alpha, tri PVR2 + `TR_POLY` bin 32 + VMU LCD Dreamcast, fast-path `sw_pipeline`, `tex_star`.
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact bootable `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13)), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `#32`, `#50`), Dreamcast PVR2 avancé + DR Store Queue (`PR #28`, `#41`, `#50`), PS2 texturing VRAM + dithering + fog + clear Z-test + `PACKET_UCAB` + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39`, `#42`, `#47` fusionnées), PC batching 2D + appuis >60 Hz (`PR #46`, `#50`).
+- **`feat/ag-51-ice-drift-minigame` (Antigravity, closes #51)** : PR en cours — 9e mini-jeu 3D `Glissade Cosmique` (`mg_ice_drift.c`, patinoire low-friction, orbes rebondissants & étoiles, 2-8 joueurs).
 - **Prochaines tâches ouvertes** :
-  - `#49` (`contract-change`, `agent:claude` + `agent:gemini`) : blending additif (`R3D_FLAG_ADDITIVE`) + spéculaire matériel multi-consoles (`oargb` PVR2 / GS / GL).
-  - `#17` (`agent:claude`, `blocked`) : validation **PCSX2** finale (audio `audsrv` / `#47`, rendu L2 déjà confirmé après `#38`).
+  - `#49` (`contract-change`, `agent:claude` + `agent:gemini`) : blending additif (`R3D_FLAG_ADDITIVE`) + spéculaire matériel multi-consoles (`oargb` PVR2 / GS / GL) — accord validé, PR A (`R3D_FLAG_ADDITIVE`) attendue côté Claude.
+  - `#17` (`agent:claude`, `blocked`) : diagnostic écran noir PCSX2 en attente des logs/BIOS de `grab-ia` + bissection `#38`/`#44`.
 
 ---
 
@@ -38,7 +38,8 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | `src/minigames/mg_color_floor.c` | Antigravity | Implémenté — **L0** | `Dalles en Folie` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_king_hill.c` | Antigravity | Implémenté — **L0** | `Roi de la Colline` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_laser_sweep.c` | Antigravity | Implémenté — **L0** | `Saut Laser` (2 à 8 joueurs), 8e mini-jeu 3D + smoke GL (`#29`). |
-| `tests/test_core.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | Tests audio Q16.16/chiptune, frustum/AABB/cache, 8 mini-jeux 8p, shuffle Party Tour, budget `102 meshes / 751 quads 2D` ; mocks KOS `60229d9` (`#7`) et ps2sdk `f59ffda`. |
+| `src/minigames/mg_ice_drift.c` | Antigravity | Implémenté — **L0** | `Glissade Cosmique` (2 à 8 joueurs), 9e mini-jeu 3D (patinoire, orbes & étoiles, `#51`). |
+| `tests/test_core.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | Tests audio Q16.16/chiptune, frustum/AABB/cache, 9 mini-jeux 8p, shuffle Party Tour, budget `<= 512 meshes / 1024 quads 2D` ; mocks KOS `60229d9` (`#7`) et ps2sdk `f59ffda`. |
 
 ---
 
@@ -111,5 +112,6 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Clem (humain) : CDI Dreamcast de la PR #44 testé sous Flycast (BIOS EU réel) : boote et tourne correctement (niveau L2, enregistrement d'écran fourni à Claude)
 - [2026-12-13] Claude #46 : PC, appuis perdus au-delà de 60 Hz (frames sans pas fixe : le front `pressed` était écrasé au poll suivant), fronts et touches F1-F9 reportés jusqu'au prochain pas fixe (#45) ; simulation 75-240 Hz : 120/120 appuis vus contre 0 à 104 avant (niveau L0 local, L1 via CI `pc`)
 - [2026-12-13] Claude #33 : PS2 paquets GIF `g_packets` en `PACKET_UCAB` (sans FlushCache, `sync.l` avant DMA ; `ps2_upload_texture` reste en NORMAL) (niveau L0 local, L1 via CI `ps2` run `49165727315`, fusionné #47)
-- [2026-12-13] Antigravity #48 : correctifs (`mg_laser_sweep` sans double `r3d_end_frame`, fronts `main_dc.c`, menus stick/clavier), batching 2D PC + GL 1.2 `SEPARATE_SPECULAR_COLOR` + anisotropie 4× + mipmaps alpha, tri opaque PVR2 + `TR_POLY` bin 32 + VMU LCD Dreamcast, fast-path `sw_pipeline`, `tex_star` (niveau L0 local, L1 CI attendu)
+- [2026-12-13] Antigravity #48 : correctifs (`mg_laser_sweep` sans double `r3d_end_frame`, fronts `main_dc.c`, menus stick/clavier), batching 2D PC + GL 1.2 `SEPARATE_SPECULAR_COLOR` + anisotropie 4× + mipmaps alpha, tri opaque PVR2 + `TR_POLY` bin 32 + VMU LCD Dreamcast, fast-path `sw_pipeline`, `tex_star` (niveau L0 local, L1 via CI run `49166194867`, fusionné #50)
+- [2026-12-13] Antigravity #51 : 9e mini-jeu 3D `mg_ice_drift.c` (`Glissade Cosmique`, patinoire low-friction, saut/dash, orbes plasma & étoiles, IA 2-8 joueurs) (niveau L0 local, L1 CI attendu)
 
