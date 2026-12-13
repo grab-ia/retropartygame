@@ -312,16 +312,28 @@ static void ps2_sync_zmask(ps2_emit_ctx_t *ctx, uint32_t flags) {
  * réémis. Passe 0 uniquement (Z-test : l'ordre n'influe pas sur le rendu, sauf surfaces coplanaires
  * strictement égales en Z, qui gardent leur ordre relatif au sein d'un même seau). Les passes
  * translucides restent en ordre de soumission (ordre de peinture). Retourne le nombre d'indices. */
-static int ps2_sort_opaque(void) {
+static int ps2_sort_draws(bool additive) {
     enum { NB = PS2_MAX_TEXTURES + 1, NK = 2 * NB };
     static int start[NK + 1];
     static uint8_t keys[PS2_MAX_DRAWS];
     int i, n = 0, k;
     for (k = 0; k <= NK; ++k) start[k] = 0;
+    if (additive) {
+        /* Passe 2 : regroupement permis seulement si aucun draw additif n'écrit Z (ZMSK=1 partout) :
+         * A+B saturé est alors commutatif et l'ordre n'a plus d'effet. Sinon : ordre de soumission
+         * (retour -1). */
+        for (i = 0; i < g_draw_count; ++i) {
+            uint32_t f = g_draws[i].flags;
+            if ((f & R3D_FLAG_ADDITIVE) != 0u && (f & R3D_FLAG_NO_DEPTH_WRITE) == 0u) return -1;
+        }
+    }
     for (i = 0; i < g_draw_count; ++i) {
         const ps2_draw_cmd_t *cmd = &g_draws[i];
         int key;
-        if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) { keys[i] = 0xFF; continue; }
+        if (additive ? ((cmd->flags & R3D_FLAG_ADDITIVE) == 0u) : R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) {
+            keys[i] = 0xFF;
+            continue;
+        }
         key = (ps2_tex_ready(cmd->tex) ? (int)cmd->tex + 1 : 0) +
               (((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u) ? NB : 0);
         keys[i] = (uint8_t)key;
@@ -941,6 +953,7 @@ void r3d_end_frame(void) {
     ps2_emit_ctx_t emit;
     ps2_sprite_batch_t hud_batch;
     int pass, i, j, n_iter;
+    bool use_order;
     int spec_replay_from = 0; /* 1er maillage de la passe 0 non mémorisé dans g_spec_cache (= n_iter si tous le sont) */
 
     packet_reset(pkt);
@@ -990,7 +1003,12 @@ void r3d_end_frame(void) {
         emit.tme = false;
         emit.cur_tex = -1;
         emit.no_dw = false; /* ZMSK=0 en début de passe (restauré en fin de passe) */
-        n_iter = want_tr ? g_draw_count : ps2_sort_opaque();
+        use_order = !want_tr;
+        n_iter = want_tr ? g_draw_count : ps2_sort_draws(false);
+        if (want_add) {
+            int na = ps2_sort_draws(true);
+            if (na >= 0) { n_iter = na; use_order = true; }
+        }
         if (pass == 0) {
             g_spec_cache_n = 0;
             spec_replay_from = n_iter;
@@ -999,7 +1017,7 @@ void r3d_end_frame(void) {
         for (j = 0; j < n_iter; ++j) {
             const ps2_draw_cmd_t *cmd;
             bool is_tr, is_add;
-            i = want_tr ? j : (int)g_opaque_order[j];
+            i = use_order ? (int)g_opaque_order[j] : j;
             cmd = &g_draws[i];
             is_tr = R3D_FLAGS_IS_TRANSLUCENT(cmd->flags);
             is_add = (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
