@@ -55,9 +55,36 @@ typedef struct ps2_emit_ctx_t {
     qword_t *q;
     qword_t *q_limit;
     bool     translucent;
+    bool     tme;      /* PRIM courant texturé (STQ) ? */
+    int      cur_tex;  /* texture actuellement liée en TEX0_1/TEX1_1, -1 = aucune */
 } ps2_emit_ctx_t;
 
-static bool           g_tex_used[PS2_MAX_TEXTURES];
+/* Texture résidente en VRAM GS (#22). vram_ok = false : repli Gouraud / glyphes non texturés. */
+typedef struct ps2_tex_t {
+    bool     used;
+    bool     vram_ok;
+    int      w, h;
+    int      vram_addr; /* mots GS, renvoyé par graph_vram_allocate */
+    u64      tex0;
+} ps2_tex_t;
+
+/* Registres GS / GIF utilisés pour le texturing (GS User's Manual ch. 4/5 ; valeurs
+ * volontairement locales : aucune dépendance à des noms du SDK absents des mocks). */
+#define PS2_GSREG_UV        0x03u
+#define PS2_GSREG_ST        0x02u
+#define PS2_GSREG_TEX0_1    0x06u
+#define PS2_GSREG_TEX1_1    0x14u
+#define PS2_GSREG_CLAMP_1   0x08u
+#define PS2_GSREG_TEXFLUSH  0x3Fu
+#define PS2_GSREG_BITBLTBUF 0x50u
+#define PS2_GSREG_TRXPOS    0x51u
+#define PS2_GSREG_TRXREG    0x52u
+#define PS2_GSREG_TRXDIR    0x53u
+#define PS2_GIF_FLG_IMAGE   2
+#define PS2_TEX_PSM         GS_PSM_32 /* PSMCT32 : même ordre d'octets que RGBA8888 */
+#define PS2_TEX_MAX_QW      8192      /* 128 Ko par texture (ex. 128x256) */
+
+static ps2_tex_t      g_tex[PS2_MAX_TEXTURES];
 static ps2_draw_cmd_t g_draws[PS2_MAX_DRAWS];
 static int            g_draw_count = 0;
 static ps2_quad_cmd_t g_quads[PS2_MAX_QUADS];
@@ -122,8 +149,58 @@ static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b,
     return q;
 }
 
+static u32 ps2_f2u(float f) {
+    u32 u;
+    memcpy(&u, &f, sizeof(u)); /* strict aliasing C99 */
+    return u;
+}
+
+static u64 ps2_prim_tri(bool tme, bool abe) {
+    return GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD, tme ? 1 : 0, 0, abe ? 1 : 0, 0, 0, 0, 0);
+}
+
+/* Poser TEX0_1 + TEX1_1 (bilinéaire ou plus proche voisin). */
+static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest) {
+    u64 tex1 = nearest ? 0u : ((1u << 5) | (1u << 6)); /* MMAG=1, MMIN=1 (LINEAR) */
+    /* draw_setup_environment() (appelé à chaque frame) met CLAMP_1 en WRAP_CLAMP : on le
+     * réécrit ici. REPEAT (0) pour les textures 3D (UV > 1), CLAMP (WMS=WMT=1) pour la police. */
+    u64 clamp = nearest ? 0x05u : 0x00u;
+    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = clamp;
+    q->dw[1] = PS2_GSREG_CLAMP_1;
+    ++q;
+    q->dw[0] = g_tex[tex].tex0;
+    q->dw[1] = PS2_GSREG_TEX0_1;
+    ++q;
+    q->dw[0] = tex1;
+    q->dw[1] = PS2_GSREG_TEX1_1;
+    ++q;
+    return q;
+}
+
+static bool ps2_tex_ready(r3d_tex_t tex) {
+    return tex >= 0 && tex < PS2_MAX_TEXTURES && g_tex[tex].used && g_tex[tex].vram_ok;
+}
+
+/* Prépare l'état 3D (PRIM texturé ou non + texture liée) avant un mesh. */
+static void ps2_bind_3d(ps2_emit_ctx_t *ctx, r3d_tex_t tex) {
+    bool want = ps2_tex_ready(tex);
+    if (ctx->q + 8 >= ctx->q_limit) return;
+    if (want != ctx->tme) {
+        ctx->q = ps2_set_prim(ctx->q, ps2_prim_tri(want, ctx->translucent));
+        ctx->tme = want;
+    }
+    if (want && ctx->cur_tex != (int)tex) {
+        ctx->q = ps2_set_texstate(ctx->q, (int)tex, false);
+        ctx->cur_tex = (int)tex;
+    }
+}
+
 typedef struct ps2_clip_vert_t {
     float sx, sy, inv_w;
+    float s, t; /* u/w, v/w : affines en espace écran comme 1/w (texturing STQ, #22) */
     float r, g, b, a;
 } ps2_clip_vert_t;
 
@@ -132,6 +209,8 @@ static ps2_clip_vert_t ps2_clip_lerp(const ps2_clip_vert_t *p0, const ps2_clip_v
     o.sx    = p0->sx    + (p1->sx    - p0->sx)    * t;
     o.sy    = p0->sy    + (p1->sy    - p0->sy)    * t;
     o.inv_w = p0->inv_w + (p1->inv_w - p0->inv_w) * t; /* 1/w est affine en espace écran */
+    o.s     = p0->s     + (p1->s     - p0->s)     * t;
+    o.t     = p0->t     + (p1->t     - p0->t)     * t;
     o.r     = p0->r     + (p1->r     - p0->r)     * t;
     o.g     = p0->g     + (p1->g     - p0->g)     * t;
     o.b     = p0->b     + (p1->b     - p0->b)     * t;
@@ -171,6 +250,8 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     ps2_clip_vert_t poly_a[8], poly_b[8];
     const float min_x = -PS2_GUARD_BAND, max_x = (float)PS2_FB_W + PS2_GUARD_BAND;
     const float min_y = -PS2_GUARD_BAND, max_y = (float)PS2_FB_H + PS2_GUARD_BAND;
+    /* Par triangle : texturé = tag + 3 x (ST, RGBAQ, XYZ2) = 1 + 5 qwords (9 dwords + padding) ; sinon 1 + 3. */
+    const int qw_per_tri = ctx->tme ? 6 : 4;
     bool inside = true;
     int k, n;
 
@@ -179,6 +260,8 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         poly_a[k].sx = v->sx;
         poly_a[k].sy = v->sy;
         poly_a[k].inv_w = v->inv_w;
+        poly_a[k].s = v->u * v->inv_w;
+        poly_a[k].t = v->v * v->inv_w;
         poly_a[k].r = (float)v->r;
         poly_a[k].g = (float)v->g;
         poly_a[k].b = (float)v->b;
@@ -198,8 +281,8 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         if (n < 3) return;
     }
 
-    /* Éventail de n-2 triangles, chacun : 1 tag + 3 sommets. */
-    if (q + 4 * (n - 2) + 2 >= ctx->q_limit) {
+    /* Éventail de n-2 triangles. */
+    if (q + qw_per_tri * (n - 2) + 2 >= ctx->q_limit) {
         ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
         return;
     }
@@ -209,6 +292,31 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         fan[0] = &poly_a[0];
         fan[1] = &poly_a[k];
         fan[2] = &poly_a[k + 1];
+        if (ctx->tme) {
+            /* REGLIST ST -> RGBAQ -> XYZ2 (cf. DRAW_STQ2_REGLIST, ps2sdk draw3d.h) :
+             * S = u/w, T = v/w, Q = 1/w. 3 dwords par sommet, 9 dwords + padding = 5 qwords après le tag. */
+            u64 *d;
+            q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 3);
+            q->dw[1] = (u64)PS2_GSREG_ST | ((u64)GIF_REG_RGBAQ << 4) | ((u64)GIF_REG_XYZ2 << 8);
+            ++q;
+            d = (u64 *)q;
+            for (j = 0; j < 3; ++j) {
+                const ps2_clip_vert_t *c = fan[j];
+                int ix = ps2_ftoi4(PS2_GS_ORIGIN + c->sx);
+                int iy = ps2_ftoi4(PS2_GS_ORIGIN + c->sy);
+                /* Modulation GS : 0x80 = 1.0 -> couleurs sommet ramenées sur [0..128]. */
+                u32 r = ((u32)(c->r + 0.5f) + 1u) >> 1;
+                u32 g = ((u32)(c->g + 0.5f) + 1u) >> 1;
+                u32 b = ((u32)(c->b + 0.5f) + 1u) >> 1;
+                u32 a = ((u32)(c->a + 0.5f) + 1u) >> 1;
+                *d++ = (u64)ps2_f2u(c->s) | ((u64)ps2_f2u(c->t) << 32);
+                *d++ = GS_SET_RGBAQ(r, g, b, a, ps2_f2u(c->inv_w));
+                *d++ = GS_SET_XYZ(ix, iy, ps2_z24(c->inv_w));
+            }
+            *d = 0u; /* padding du dernier qword */
+            q += 5;
+            continue;
+        }
         q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
         q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
         ++q;
@@ -225,7 +333,7 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
 
 bool r3d_init(void) {
     int i;
-    memset(g_tex_used, 0, sizeof(g_tex_used));
+    memset(g_tex, 0, sizeof(g_tex));
 
     dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0);
     dma_channel_fast_waits(DMA_CHANNEL_GIF);
@@ -272,14 +380,96 @@ void r3d_shutdown(void) {
     graph_shutdown();
 }
 
+static int ps2_log2_pow2(int v) {
+    int n = 0;
+    if (v < 8 || v > 1024 || (v & (v - 1)) != 0) return -1;
+    while ((1 << n) < v) ++n;
+    return n;
+}
+
+/* Upload DMA PSMCT32 vers la VRAM GS (BITBLTBUF/TRXPOS/TRXREG/TRXDIR + GIF IMAGE).
+ * Alpha ramené sur [0..128] (0x80 = opaque pour le GS). Appelé hors frame uniquement. */
+static bool ps2_upload_texture(ps2_tex_t *t, int tw_log, int th_log, const uint8_t *rgba) {
+    int nq = (t->w * t->h * 4) / 16;
+    int i, n = t->w * t->h;
+    packet_t *pkt;
+    qword_t *q;
+    uint8_t *dst;
+
+    if (nq < 1 || nq > PS2_TEX_MAX_QW) return false;
+    t->vram_addr = graph_vram_allocate((t->w < 64) ? 64 : t->w, t->h, PS2_TEX_PSM, GRAPH_ALIGN_BLOCK);
+    if (t->vram_addr < 0) return false;
+    pkt = packet_init(nq + 10, PACKET_NORMAL);
+    if (!pkt) {
+        graph_vram_free(t->vram_addr);
+        return false;
+    }
+    packet_reset(pkt);
+    q = pkt->data;
+    q->dw[0] = GIF_SET_TAG(4, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = ((u64)(t->vram_addr >> 6) << 32) | ((u64)((t->w + 63) / 64) << 48) |
+               ((u64)PS2_TEX_PSM << 56);
+    q->dw[1] = PS2_GSREG_BITBLTBUF;
+    ++q;
+    q->dw[0] = 0u;
+    q->dw[1] = PS2_GSREG_TRXPOS;
+    ++q;
+    q->dw[0] = (u64)t->w | ((u64)t->h << 32);
+    q->dw[1] = PS2_GSREG_TRXREG;
+    ++q;
+    q->dw[0] = 0u; /* host -> local */
+    q->dw[1] = PS2_GSREG_TRXDIR;
+    ++q;
+    q->dw[0] = GIF_SET_TAG(nq, 0, 0, 0, PS2_GIF_FLG_IMAGE, 0);
+    q->dw[1] = 0u;
+    ++q;
+    dst = (uint8_t *)q;
+    for (i = 0; i < n; ++i) {
+        dst[i * 4 + 0] = rgba[i * 4 + 0];
+        dst[i * 4 + 1] = rgba[i * 4 + 1];
+        dst[i * 4 + 2] = rgba[i * 4 + 2];
+        dst[i * 4 + 3] = (uint8_t)(((unsigned)rgba[i * 4 + 3] + 1u) >> 1);
+    }
+    q += nq;
+    /* TEXFLUSH : invalide le cache texture GS après l'upload (cf. draw_texture_flush, ps2sdk). */
+    q->dw[0] = GIF_SET_TAG(1, 1, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = 1u;
+    q->dw[1] = PS2_GSREG_TEXFLUSH;
+    ++q;
+    FlushCache(WRITEBACK_DCACHE); /* paquet en RAM cachée : cf. piège DMA PS2 */
+    dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
+    dma_channel_wait(DMA_CHANNEL_GIF, 0);
+    packet_free(pkt);
+
+    /* TEX0 : TBP0, TBW, PSM, TW, TH, TCC=1 (RGBA), TFUNC=0 (MODULATE). */
+    t->tex0 = (u64)(t->vram_addr >> 6) | ((u64)((t->w + 63) / 64) << 14) |
+              ((u64)PS2_TEX_PSM << 20) | ((u64)tw_log << 26) | ((u64)th_log << 30) |
+              (1ull << 34);
+    return true;
+}
+
 r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
     int i;
-    (void)width;
-    (void)height;
     if (!rgba8888) return R3D_TEX_NONE;
     for (i = 0; i < PS2_MAX_TEXTURES; ++i) {
-        if (!g_tex_used[i]) {
-            g_tex_used[i] = true;
+        if (!g_tex[i].used) {
+            int tw = ps2_log2_pow2(width), th = ps2_log2_pow2(height);
+            memset(&g_tex[i], 0, sizeof(g_tex[i]));
+            g_tex[i].used = true;
+            g_tex[i].w = width;
+            g_tex[i].h = height;
+            g_tex[i].vram_addr = -1;
+            if (tw >= 0 && th >= 0) {
+                g_tex[i].vram_ok = ps2_upload_texture(&g_tex[i], tw, th, rgba8888);
+            }
+            if (!g_tex[i].vram_ok) {
+                printf("[render3d_ps2] texture %d (%dx%d) non uploadee en VRAM : repli sans texture\n",
+                       i, width, height);
+            }
             return (r3d_tex_t)i;
         }
     }
@@ -288,7 +478,11 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
 
 void r3d_destroy_texture(r3d_tex_t tex) {
     if (tex >= 0 && tex < PS2_MAX_TEXTURES) {
-        g_tex_used[tex] = false;
+        /* graph_vram_free() de ps2sdk (graph_vram.c, f59ffda) ramène simplement le pointeur
+         * de pile VRAM à cette adresse : libérer une texture libère aussi toutes celles allouées
+         * après. Correct ici car les textures ne sont détruites qu'à l'arrêt (render3d_common.c). */
+        if (g_tex[tex].vram_ok) graph_vram_free(g_tex[tex].vram_addr);
+        memset(&g_tex[tex], 0, sizeof(g_tex[tex]));
     }
 }
 
@@ -359,12 +553,19 @@ void r3d_end_2d(void) {}
 typedef struct ps2_sprite_batch_t {
     qword_t *tag;
     int      nloop;
+    bool     textured; /* batch UV+RGBAQ+XYZ2 (FST=1) au lieu de RGBAQ+XYZ2 */
+    int      cur_tex;
 } ps2_sprite_batch_t;
 
 static void sprite_batch_flush(ps2_sprite_batch_t *b) {
     if (b->tag && b->nloop > 0) {
-        b->tag->dw[0] = GIF_SET_TAG(b->nloop, 0, 0, 0, GIF_FLG_REGLIST, 2);
-        b->tag->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+        if (b->textured) {
+            b->tag->dw[0] = GIF_SET_TAG(b->nloop, 0, 0, 0, GIF_FLG_REGLIST, 3);
+            b->tag->dw[1] = (u64)PS2_GSREG_UV | ((u64)GIF_REG_RGBAQ << 4) | ((u64)GIF_REG_XYZ2 << 8);
+        } else {
+            b->tag->dw[0] = GIF_SET_TAG(b->nloop, 0, 0, 0, GIF_FLG_REGLIST, 2);
+            b->tag->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+        }
     }
     b->tag = NULL;
     b->nloop = 0;
@@ -391,6 +592,63 @@ static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t 
     q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx1, sy1, 1u);
     batch->nloop += 2;
     return q;
+}
+
+/* Bascule le batch HUD entre sprites unis (TME=0) et sprites texturés (TME=1, FST=1).
+ * Flush du batch en cours : l'ordre de dessin (peintre) est conservé. */
+static qword_t *hud_set_mode(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *b,
+                             bool textured, int tex, bool nearest) {
+    if (q + 8 >= q_limit) return q;
+    if (textured != b->textured || (textured && tex != b->cur_tex)) {
+        sprite_batch_flush(b);
+        if (textured != b->textured) {
+            q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, textured ? 1 : 0,
+                                            0, 1, 0, textured ? 1 : 0, 0, 0));
+            b->textured = textured;
+        }
+        if (textured) {
+            q = ps2_set_texstate(q, tex, nearest);
+            b->cur_tex = tex;
+        }
+    }
+    return q;
+}
+
+/* 1 sprite texturé = 2 sommets UV (texels, 12.4) + RGBAQ + XYZ2 = 3 qwords. */
+static qword_t *emit_sprite_tex_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *batch,
+                                   const ps2_quad_cmd_t *quad) {
+    const ps2_tex_t *t = &g_tex[quad->tex];
+    float sx = (float)PS2_FB_W / DCG_VIRTUAL_W;
+    float sy = (float)PS2_FB_H / DCG_VIRTUAL_H;
+    float xs[2], ys[2], us[2], vs[2];
+    u64 *d;
+    int k;
+
+    if (q + 6 >= q_limit) {
+        ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
+        return q;
+    }
+    if (!batch->tag || batch->nloop >= PS2_SPRITE_BATCH_MAX_LOOPS) {
+        sprite_batch_flush(batch);
+        batch->tag = q;
+        ++q;
+    }
+    xs[0] = quad->x * sx;             ys[0] = quad->y * sy;
+    xs[1] = (quad->x + quad->w) * sx; ys[1] = (quad->y + quad->h) * sy;
+    us[0] = quad->u0 * (float)t->w;   vs[0] = quad->v0 * (float)t->h;
+    us[1] = quad->u1 * (float)t->w;   vs[1] = quad->v1 * (float)t->h;
+    d = (u64 *)q;
+    for (k = 0; k < 2; ++k) {
+        int ix = ps2_ftoi4(PS2_GS_ORIGIN + xs[k]);
+        int iy = ps2_ftoi4(PS2_GS_ORIGIN + ys[k]);
+        u32 u = (u32)(us[k] * 16.0f), v = (u32)(vs[k] * 16.0f);
+        *d++ = (u64)(u & 0x3FFFu) | ((u64)(v & 0x3FFFu) << 16);
+        *d++ = GS_SET_RGBAQ(((u32)quad->color.r + 1u) >> 1, ((u32)quad->color.g + 1u) >> 1,
+                            ((u32)quad->color.b + 1u) >> 1, ((u32)quad->color.a + 1u) >> 1, 0x3F800000u);
+        *d++ = GS_SET_XYZ(ix, iy, 1u);
+    }
+    batch->nloop += 2;
+    return q + 3;
 }
 
 static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batch_t *batch,
@@ -451,10 +709,13 @@ void r3d_end_frame(void) {
         emit.q = ps2_set_prim(emit.q, GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD,
                                                   0, 0, want_tr ? 1 : 0, 0, 0, 0, 0));
         emit.translucent = want_tr;
+        emit.tme = false;
+        emit.cur_tex = -1;
         for (i = 0; i < g_draw_count; ++i) {
             const ps2_draw_cmd_t *cmd = &g_draws[i];
             bool is_tr = (cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u;
             if (is_tr != want_tr) continue;
+            ps2_bind_3d(&emit, cmd->tex);
             sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
                                        g_cam.znear, &g_light, cmd->tint, cmd->flags,
                                        (float)PS2_FB_W, (float)PS2_FB_H,
@@ -469,12 +730,25 @@ void r3d_end_frame(void) {
 
     hud_batch.tag = NULL;
     hud_batch.nloop = 0;
+    hud_batch.textured = false;
+    hud_batch.cur_tex = -1;
     for (i = 0; i < g_quad_count; ++i) {
         const ps2_quad_cmd_t *qd = &g_quads[i];
-        if (assets->initialized && qd->tex == assets->tex_font && qd->tex != R3D_TEX_NONE) {
-            q = emit_font_glyph_2d(q, q_limit, &hud_batch, qd);
+        bool is_font = assets->initialized && qd->tex == assets->tex_font && qd->tex != R3D_TEX_NONE;
+        if (ps2_tex_ready(qd->tex)) {
+            /* Police : NEAREST (pas de bavage entre glyphes 8x8) ; autres textures : bilinéaire. */
+            q = hud_set_mode(q, q_limit, &hud_batch, true, (int)qd->tex, is_font);
+            if (hud_batch.textured) q = emit_sprite_tex_2d(q, q_limit, &hud_batch, qd);
         } else {
-            q = emit_sprite_2d(q, q_limit, &hud_batch, qd->x, qd->y, qd->w, qd->h, qd->color);
+            q = hud_set_mode(q, q_limit, &hud_batch, false, -1, false);
+            if (hud_batch.textured) {
+                continue; /* hud_set_mode() n'a pas pu basculer (paquet plein) : ne pas mélanger les formats */
+            }
+            if (is_font) {
+                q = emit_font_glyph_2d(q, q_limit, &hud_batch, qd);
+            } else {
+                q = emit_sprite_2d(q, q_limit, &hud_batch, qd->x, qd->y, qd->w, qd->h, qd->color);
+            }
         }
     }
     sprite_batch_flush(&hud_batch);
