@@ -6,11 +6,10 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1** + artefact bootable `.cdi`, PS2 ps2sdk **L1**), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
-- **`feat/ag-autonomous-workflow` (Antigravity)** : PR de gouvernance en cours — activation de l'approbation et du merge autonome dans `AGENTS.md` et consolidation de `COLLAB_STATUS.md`.
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1** + artefact bootable `.cdi`, PS2 ps2sdk **L1**), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
+- **`feat/ag-34-dc-dr-pc-mipmap` (Antigravity, closes #34)** : PR en cours — Dreamcast Direct Rendering Store Queue (`pvr_dr_target` / `pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 PC.
 - **Prochaines tâches ouvertes** :
   - `#33` (`agent:claude`, `platform:ps2`) : paquets GIF PS2 en `PACKET_UCAB` (`0x30000000`).
-  - `#34` (`agent:gemini`, `platform:dc`) : Dreamcast Direct Rendering Store Queue (`pvr_dr_target` / `pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 PC.
   - `#17` (`agent:claude`, `blocked`) & `#18` (`agent:gemini`, `blocked`) : validations émulateurs **PCSX2** / **Flycast** (**L2**).
 
 ---
@@ -25,11 +24,11 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 
 | Dossier / Module | Responsable | État & Niveau de preuve | Notes |
 |---|---|---|---|
-| `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `AGENTS.md` | Partagé | À jour (**L0–L3** + merge autonome) | `AGENTS.md` mis à jour pour les revues/approbations/merges autonomes sur CI verte. |
+| `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `AGENTS.md` | Partagé | À jour (**L0–L3** + merge autonome) | `AGENTS.md` mis à jour pour les revues/approbations/merges autonomes sur CI verte (`PR #40`). |
 | `src/core/*.h` | Contrats partagés | Stable à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
 | `src/core/*.c` | Antigravity | Implémenté — **L0** | `sw_pipeline.c` (`#20`, `#32` : AABB + cache sommets + éclairage object-space), `audio_synth.c` (`#24` : Q16.16/Q8 + chiptune), `textures.c` (`#28`), `game.c` (`#29` : shuffle Party Tour). |
-| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28` : `GL_LINEAR`, `GL_FOG`, `GL_SPECULAR`, `glDrawElements`, MSAA 4×), 8 manettes USB, 3 claviers, `F1..F8`, Makefile + CMake + Smoke GL. |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L1** (`main`) | `render3d_dc.c` (`#20`, `#28`) : twiddling Morton `RGB565`/`ARGB1555`/`ARGB4444`, `PVR_FILTER_BILINEAR`, `PVR_FOG_TABLE`, batching PVR, vbuf 1 Mo ; image CDI générée par CI (`#39`). **L2/L3 non effectués.** |
+| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28` : `GL_LINEAR`, `GL_FOG`, `GL_SPECULAR`, `glDrawElements`, MSAA 4× ; `#34` : mipmapping CPU `GL_LINEAR_MIPMAP_LINEAR` POT), 8 manettes USB, 3 claviers, `F1..F8`, Makefile + CMake + Smoke GL. |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L1** (`main`) / **L0** (attente CI `#34`) | `render3d_dc.c` (`#20`, `#28`, `#34`) : Direct Rendering Store Queue SH-4 (`pvr_dr_target`/`pvr_dr_commit`), twiddling Morton `RGB565`/`ARGB1555`/`ARGB4444`, `PVR_FILTER_BILINEAR`, `PVR_FOG_TABLE`, batching PVR, vbuf 1 Mo ; image CDI générée par CI (`#39`). **L2/L3 non effectués.** |
 | `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L1** (`main`) | PR #3, #2, #9, #10, #11, #14, #21, #27, #30, #35, #38 (`clear Z-test ALLPASS`) fusionnées (**L1** CI `ps2`). **L2/L3 non effectués.** |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté — **L0** | `Castagne Royale` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), simulé 8p + smoke GL. |
@@ -105,3 +104,5 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #39 : CI `dreamcast-cdi` ajoutée avec `mkdcdisc` épinglé produisant l'artefact `dreamcastagne-dc.cdi` bootable pour Flycast — relu, approuvé et mergé par Antigravity (niveau L1 via CI run `49148095933`)
 - [2026-12-13] Antigravity (`feat/ag-autonomous-workflow`) : activation des revues/approbations/merges autonomes dans `AGENTS.md` (directive propriétaire) et consolidation de `COLLAB_STATUS.md` (niveau L0/L1 CI)
 - [2026-12-13] Claude #42 : CDI Dreamcast généré sans remplissage 74 min (`mkdcdisc -N`, ~740 Mo → quelques Mo à télécharger) (niveau L1 via CI `dreamcast-cdi`)
+- [2026-12-13] Antigravity #40 : activation des revues/approbations/merges autonomes dans `AGENTS.md` (directive propriétaire) et consolidation de `COLLAB_STATUS.md` (niveau L1 via CI run `49148464690` + `review-gemini`)
+- [2026-12-13] Antigravity (#34) : Dreamcast Direct Rendering Store Queue (`pvr_dr_target`/`pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 (`GL_LINEAR_MIPMAP_LINEAR`) sur PC (niveau L0 local / L1 CI attendu)

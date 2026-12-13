@@ -286,21 +286,23 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
     int k;
 
     if (!ctx->hdr_sent) {
-        pvr_prim(&ctx->hdr, sizeof(ctx->hdr));
+        pvr_poly_hdr_t *dr_hdr = (pvr_poly_hdr_t *)pvr_dr_target();
+        *dr_hdr = ctx->hdr;
+        pvr_dr_commit(dr_hdr);
         ctx->hdr_sent = true;
     }
 
     for (k = 0; k < 3; ++k) {
-        pvr_vertex_t pv;
-        pv.flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        pv.x = tri->v[k].sx;
-        pv.y = tri->v[k].sy;
-        pv.z = tri->v[k].inv_w;
-        pv.u = tri->v[k].u;
-        pv.v = tri->v[k].v;
-        pv.argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
-        pv.oargb = 0u;
-        pvr_prim(&pv, sizeof(pv));
+        pvr_vertex_t *pv = (pvr_vertex_t *)pvr_dr_target();
+        pv->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        pv->x = tri->v[k].sx;
+        pv->y = tri->v[k].sy;
+        pv->z = tri->v[k].inv_w;
+        pv->u = tri->v[k].u;
+        pv->v = tri->v[k].v;
+        pv->argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
+        pv->oargb = 0u;
+        pvr_dr_commit(pv);
     }
 }
 
@@ -356,12 +358,24 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
     }
 }
 
+static void dr_submit_quad_vert(uint32_t flags, float x, float y, float z,
+                                float u, float v, uint32_t argb) {
+    pvr_vertex_t *pv = (pvr_vertex_t *)pvr_dr_target();
+    pv->flags = flags;
+    pv->x     = x;
+    pv->y     = y;
+    pv->z     = z;
+    pv->u     = u;
+    pv->v     = v;
+    pv->argb  = argb;
+    pv->oargb = 0u;
+    pvr_dr_commit(pv);
+}
+
 static void submit_2d_quads(void) {
     int i;
     r3d_tex_t last_tex = (r3d_tex_t)-2;
-    pvr_vertex_t v;
 
-    v.oargb = 0u;
     for (i = 0; i < g_quad_count; ++i) {
         const dc_quad_cmd_t *q = &g_quads[i];
         r3d_tex_t eff_tex = (q->tex >= 0 && q->tex < DC_MAX_TEXTURES && g_textures[q->tex].used)
@@ -372,6 +386,7 @@ static void submit_2d_quads(void) {
         if (eff_tex != last_tex) {
             pvr_poly_cxt_t cxt;
             pvr_poly_hdr_t hdr;
+            pvr_poly_hdr_t *dr_hdr;
             if (eff_tex != R3D_TEX_NONE) {
                 const dc_tex_t *t = &g_textures[eff_tex];
                 pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, t->pvr_fmt,
@@ -387,26 +402,16 @@ static void submit_2d_quads(void) {
             cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
             cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
             pvr_poly_compile(&hdr, &cxt);
-            pvr_prim(&hdr, sizeof(hdr));
+            dr_hdr = (pvr_poly_hdr_t *)pvr_dr_target();
+            *dr_hdr = hdr;
+            pvr_dr_commit(dr_hdr);
             last_tex = eff_tex;
         }
 
-        v.argb = col;
-        v.z = z;
-
-        v.flags = PVR_CMD_VERTEX;
-        v.x = q->x; v.y = q->y + q->h; v.u = q->u0; v.v = q->v1;
-        pvr_prim(&v, sizeof(v));
-
-        v.x = q->x; v.y = q->y; v.u = q->u0; v.v = q->v0;
-        pvr_prim(&v, sizeof(v));
-
-        v.x = q->x + q->w; v.y = q->y + q->h; v.u = q->u1; v.v = q->v1;
-        pvr_prim(&v, sizeof(v));
-
-        v.flags = PVR_CMD_VERTEX_EOL;
-        v.x = q->x + q->w; v.y = q->y; v.u = q->u1; v.v = q->v0;
-        pvr_prim(&v, sizeof(v));
+        dr_submit_quad_vert(PVR_CMD_VERTEX,     q->x,        q->y + q->h, z, q->u0, q->v1, col);
+        dr_submit_quad_vert(PVR_CMD_VERTEX,     q->x,        q->y,        z, q->u0, q->v0, col);
+        dr_submit_quad_vert(PVR_CMD_VERTEX,     q->x + q->w, q->y + q->h, z, q->u1, q->v1, col);
+        dr_submit_quad_vert(PVR_CMD_VERTEX_EOL, q->x + q->w, q->y,        z, q->u1, q->v0, col);
     }
 }
 

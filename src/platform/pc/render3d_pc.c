@@ -121,27 +121,93 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
                 }
             }
 
-            /* 3D/glow textures get bilinear filtering; 1-bit pixel font keeps crisp nearest + clamp */
-            if (!all_opaque && binary_alpha) {
-                gl_filter = GL_NEAREST;
-                gl_wrap = GL_CLAMP;
-            } else {
-                gl_filter = GL_LINEAR;
-                gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
-            }
+            /* 3D/glow textures get bilinear/trilinear filtering; 1-bit pixel font keeps crisp nearest + clamp */
+            {
+                bool is_pot = ((width & (width - 1)) == 0) && ((height & (height - 1)) == 0);
+                glGenTextures(1, &id);
+                glBindTexture(GL_TEXTURE_2D, id);
 
-            glGenTextures(1, &id);
-            glBindTexture(GL_TEXTURE_2D, id);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
-            glBindTexture(GL_TEXTURE_2D, 0);
-            g_textures[i].used = true;
-            g_textures[i].gl_id = id;
-            return (r3d_tex_t)i;
+                if (!all_opaque && binary_alpha) {
+                    gl_filter = GL_NEAREST;
+                    gl_wrap = GL_CLAMP;
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                                 GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+                } else if (all_opaque && is_pot) {
+                    size_t cur_bytes = (size_t)px_count * 4u;
+                    size_t nxt_bytes = (cur_bytes > 4u) ? (cur_bytes / 2u) : 4u;
+                    uint8_t *cur_buf = (uint8_t *)malloc(cur_bytes);
+                    uint8_t *nxt_buf = (uint8_t *)malloc(nxt_bytes);
+
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+                    if (cur_buf && nxt_buf) {
+                        int level = 0;
+                        int mw = width, mh = height;
+                        memcpy(cur_buf, rgba8888, cur_bytes);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                                     GL_RGBA, GL_UNSIGNED_BYTE, cur_buf);
+
+                        while (mw > 1 || mh > 1) {
+                            int nw = (mw > 1) ? (mw >> 1) : 1;
+                            int nh = (mh > 1) ? (mh >> 1) : 1;
+                            int y, x;
+                            ++level;
+                            for (y = 0; y < nh; ++y) {
+                                int y0 = (mh > 1) ? (y * 2) : 0;
+                                int y1 = (mh > 1) ? (y * 2 + 1) : 0;
+                                for (x = 0; x < nw; ++x) {
+                                    int x0 = (mw > 1) ? (x * 2) : 0;
+                                    int x1 = (mw > 1) ? (x * 2 + 1) : 0;
+                                    const uint8_t *p00 = &cur_buf[(y0 * mw + x0) * 4];
+                                    const uint8_t *p10 = &cur_buf[(y0 * mw + x1) * 4];
+                                    const uint8_t *p01 = &cur_buf[(y1 * mw + x0) * 4];
+                                    const uint8_t *p11 = &cur_buf[(y1 * mw + x1) * 4];
+                                    uint8_t *dst = &nxt_buf[(y * nw + x) * 4];
+                                    dst[0] = (uint8_t)(((unsigned)p00[0] + p10[0] + p01[0] + p11[0] + 2u) >> 2);
+                                    dst[1] = (uint8_t)(((unsigned)p00[1] + p10[1] + p01[1] + p11[1] + 2u) >> 2);
+                                    dst[2] = (uint8_t)(((unsigned)p00[2] + p10[2] + p01[2] + p11[2] + 2u) >> 2);
+                                    dst[3] = 255u;
+                                }
+                            }
+                            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, nw, nh, 0,
+                                         GL_RGBA, GL_UNSIGNED_BYTE, nxt_buf);
+                            {
+                                uint8_t *tmp = cur_buf;
+                                cur_buf = nxt_buf;
+                                nxt_buf = tmp;
+                            }
+                            mw = nw;
+                            mh = nh;
+                        }
+                    } else {
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                                     GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+                    }
+                    free(cur_buf);
+                    free(nxt_buf);
+                } else {
+                    gl_filter = GL_LINEAR;
+                    gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                                 GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+                }
+                glBindTexture(GL_TEXTURE_2D, 0);
+                g_textures[i].used = true;
+                g_textures[i].gl_id = id;
+                return (r3d_tex_t)i;
+            }
         }
     }
     return R3D_TEX_NONE;
