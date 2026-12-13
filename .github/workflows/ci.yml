@@ -72,7 +72,7 @@ jobs:
           done
           ./scripts/build_dc.sh
       # Nom distinct par plateforme + contrôle de l'architecture (e_machine 42 = SuperH / SH-4).
-      # Cet ELF se lance dans un émulateur Dreamcast (Flycast...), pas dans PCSX2.
+      # Cet ELF n'est pas pour PCSX2 ; pour Flycast, utiliser l'artefact CDI (job dreamcast-cdi).
       - name: Vérifier et nommer l'ELF Dreamcast
         shell: bash
         run: |
@@ -84,4 +84,40 @@ jobs:
         with:
           name: dreamcastagne-dc
           path: dist/dreamcastagne-dc.elf
+          if-no-files-found: error
+
+  # Image disque CDI auto-bootable pour Flycast / ODE / CD-R : un ELF brut n'est pas
+  # chargé par toutes les versions de Flycast. mkdcdisc (Simulant) fait objcopy + scramble
+  # + IP.BIN + ISO + CDI en une commande ; version épinglée pour un build reproductible.
+  dreamcast-cdi:
+    name: dreamcast-cdi
+    needs: dreamcast
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MKDCDISC_REF: f37d47dd6b89a683def12bc415e13fbf5af9b66b
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dreamcastagne-dc
+          path: dist
+      - name: Construire mkdcdisc
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq meson ninja-build pkg-config libisofs-dev
+          git clone -q https://gitlab.com/simulant/mkdcdisc.git /tmp/mkdcdisc
+          git -C /tmp/mkdcdisc checkout -q "$MKDCDISC_REF"
+          meson setup /tmp/mkdcdisc/build /tmp/mkdcdisc
+          meson compile -C /tmp/mkdcdisc/build
+      - name: Générer dreamcastagne-dc.cdi
+        shell: bash
+        run: |
+          /tmp/mkdcdisc/build/mkdcdisc --no-banner -e dist/dreamcastagne-dc.elf -n "DREAMCASTAGNE" -o dist/dreamcastagne-dc.cdi
+          ls -l dist/dreamcastagne-dc.cdi
+          test -s dist/dreamcastagne-dc.cdi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-dc-cdi
+          path: dist/dreamcastagne-dc.cdi
           if-no-files-found: error
