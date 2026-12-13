@@ -264,7 +264,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(cosf(ang) * rad, 1.8f + sinf(t * 1.3f + (float)i) * 1.4f, sinf(ang) * rad - 2.0f),
                      vec3_make(t * 1.1f + (float)i, t * 0.8f, 0.0f),
                      vec3_make(0.65f, 0.55f, 0.75f));
-        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(125, 115, 145), R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(125, 115, 145), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
     }
 
     if (st->phase == SD_PHASE_SIGNAL) {
@@ -282,6 +282,12 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(t * 1.2f, t * 1.8f, 0.0f),
                  vec3_make(core_scale, core_scale, core_scale));
     r3d_draw_mesh(&a->mesh_sphere, &m, core_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+
+    m = mat4_trs(vec3_make(0.0f, 1.0f, 0.0f),
+                 vec3_make(0.0f, t * 1.1f, 0.0f),
+                 vec3_make(core_scale * 1.32f, core_scale * 1.32f, core_scale * 1.32f));
+    r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(core_c.r, core_c.g, core_c.b, 90), R3D_TEX_NONE,
+                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
     m = mat4_trs(vec3_make(0.0f, 1.0f, 0.0f),
                  vec3_make(0.6f, t * 2.2f, 0.4f),
@@ -306,9 +312,13 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
             vec3_t mid = vec3_lerp(ship_p, target, 0.5f);
             float dist = vec3_dist(ship_p, target);
             float beam_yaw = atan2f(target.x - ship_p.x, target.z - ship_p.z);
-            float thick = 0.20f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
+            float thick = 0.24f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
             m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick, thick, dist));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, 220),
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, 200),
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+
+            m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick * 0.45f, thick * 0.45f, dist));
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(255, 255, 255, 225),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
