@@ -6,9 +6,8 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1**, PS2 ps2sdk **L1**), pack agents (`PR #1` fusionnée), builds consoles réels (`PR #3` fusionnée), `FlushCache` PS2 (`PR #2` fusionnée), framebuffer `GS_PSM_16S` (`PR #9` fusionnée).
-- **PR #10 (`feat/opus-5-ps2-multitap`, Claude Opus)** : Ouverte — Multitap PS2 réel (`XSIO2MAN`/`XMTAPMAN`/`XPADMAN` + `libmtap` + mock `libmtap.h`), CI 3/3 verte (**L1**), relue par Antigravity (`needs-review:gemini`).
-- **`feat/ag-8players-new-minigames` (Antigravity, closes #7 & #8)** : Extension de 4 à **8 joueurs (`2..8`)**, ajout de **3 nouveaux mini-jeux 3D** (`bomb_tag`, `color_floor`, `king_hill` -> 7 au total), alignement complet de `tests/mock_sdk/dc/` sur `KallistiOS/KallistiOS` (`60229d9`), et passage aux niveaux de preuve explicites **`L0`–`L3`**.
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1**, PS2 ps2sdk **L1**) avec toutes les PRs Claude fusionnées : **PR #1** (`AGENTS.md`, CI), **PR #3** (toolchain PS2 **L1**), **PR #2** (`FlushCache` PS2), **PR #9** (framebuffer `GS_PSM_16S`), **PR #10** (multitap réel `libmtap` `2×4`), **PR #11** (`rom0:LIBSD` + `audsrv.irx` PAL/NTSC).
+- **PR #12 (`feat/ag-8players-new-minigames`, Antigravity, closes #7 & #8)** : Ouverte — Extension de 4 à **8 joueurs (`2..8`)**, ajout de **3 nouveaux mini-jeux 3D** (`bomb_tag`, `color_floor`, `king_hill` -> 7 au total), alignement complet de `tests/mock_sdk/dc/` sur `KallistiOS/KallistiOS` (`60229d9`), et passage aux niveaux de preuve explicites **`L0`–`L3`**.
 
 ---
 
@@ -23,11 +22,11 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | Dossier / Module | Responsable | État & Niveau de preuve | Notes |
 |---|---|---|---|
 | `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `AGENTS.md` | Partagé | À jour (**L0–L3** documentés) | Fermeture de l'issue `#8` (table de preuves honnêtes). |
-| `src/core/*.h` | Contrats partagés (`contract-change` si modifiés) | Étendu à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
+| `src/core/*.h` | Contrats partagés (`contract-change` sur PR #12) | Étendu à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
 | `src/core/*.c` | Antigravity | Implémenté — **L0** | `-std=c99 -Wall -Wextra -Werror`, `make test` (4p + 8p), `make smoke` (360 frames). |
 | `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1, 8 manettes USB, 3 joueurs clavier, `F1..F8`, Makefile + CMake + Smoke GL + CI `pc`. |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L1** (`main`) / **L0** (attente CI PR) | ELF compilé sous KallistiOS (job CI `dreamcast`) ; Maple borné à 4 ports physiques + bots J5..J8 ; PVR porté à `1024`. **L2/L3 non effectués.** |
-| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) / partagé | Implémenté — **L1** (`main`) / **L0** (attente CI PR) | PR #3 (`ftoi4`), PR #2 (`FlushCache`), PR #9 (`GS_PSM_16S`) fusionnées (**L1** CI `ps2`) ; PR #10 (`libmtap`) ouverte. Table 8 slots `{0,1}x{0..3}` en attente d'intégration avec PR #10. **L2/L3 non effectués.** |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L1** (`main`) / **L0** (PR #12 en attente CI) | ELF compilé sous KallistiOS (job CI `dreamcast`) ; Maple borné à 4 ports physiques + bots J5..J8 ; PVR porté à `1024`. **L2/L3 non effectués.** |
+| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L1** (`main`) | PR #3 (`ftoi4`), PR #2 (`FlushCache`), PR #9 (`GS_PSM_16S`), PR #10 (`libmtap`), PR #11 (`libsd` + `audsrv.irx`) fusionnées (**L1** CI `ps2`). Zéro modification dans PR #12 : le scanner multitap `2×4` de #10 est nativement compatible 8 joueurs avec `DCG_MAX_PLAYERS=8`. **L2/L3 non effectués.** |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté — **L0** | `Castagne Royale` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_star_rush.c` | Antigravity | Implémenté — **L0** | `Pluie d'Etoiles` (2 à 8 joueurs), simulé 8p + smoke GL. |
@@ -35,14 +34,14 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | `src/minigames/mg_bomb_tag.c` | Antigravity | Implémenté — **L0** | `Patate Chaude` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_color_floor.c` | Antigravity | Implémenté — **L0** | `Dalles en Folie` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_king_hill.c` | Antigravity | Implémenté — **L0** | `Roi de la Colline` (2 à 8 joueurs), simulé 8p + smoke GL. |
-| `tests/test_core.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | `tests/mock_sdk/dc` alignés sur `KallistiOS/KallistiOS` `60229d9` (`closes #7`) ; `make test` + `make check-consoles` verts. |
+| `tests/test_core.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | `tests/mock_sdk/dc` alignés sur `KallistiOS/KallistiOS` `60229d9` (`closes #7`) ; `tests/mock_sdk/ps2` (`f59ffda`) ; `make test` + `make check-consoles` verts. |
 
 ---
 
 ## 3. Répartition des dossiers & Contrats récents
 - **Zone Antigravity (`agent:gemini`, `feat/ag-*`)** : `src/core/`, `src/minigames/*`, `src/platform/pc/`, `src/platform/dreamcast/`, `tests/mock_sdk/dc/`, `tests/test_core.c`.
-- **Zone Claude Opus (`agent:claude`, `feat/opus-*`)** : `src/platform/ps2/` (`render3d_ps2.c`, `platform_ps2.c` multitap, `audio_ps2.c` `audsrv.irx`), `tests/mock_sdk/ps2/`.
-- **Isolation PR #2 / #9 / #10** : `feat/ag-8players-new-minigames` ne touche ni `src/platform/ps2/render3d_ps2.c`, ni `src/platform/ps2/Makefile.ps2`, ni `tests/mock_sdk/ps2/`.
+- **Zone Claude Opus (`agent:claude`, `feat/opus-*`)** : `src/platform/ps2/`, `tests/mock_sdk/ps2/`.
+- **Isolation PR #12** : `feat/ag-8players-new-minigames` ne modifie **aucun fichier** sous `src/platform/ps2/` ni `tests/mock_sdk/ps2/`.
 
 ### Évolutions de contrats (`src/core/*.h`)
 - `types.h` : `DCG_MAX_PLAYERS` étendu de `4` à **`8`**, palette `DCG_PLAYER_COLORS[8]`, `DCG_FIXED_DT=1/60`, `DCG_VIRTUAL_W=640`, `DCG_VIRTUAL_H=480`.
@@ -59,16 +58,15 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | PC (CMake) | `cmake -B build-cmake && cmake --build build-cmake` | **L0** | Vert |
 | Tests unitaires & simulation | `make test` | **L0** | Vert (7 mini-jeux 8p + mode 4p + Party Tour 8p -> Podium) |
 | Smoke-test 3D OpenGL live | `make smoke` (`--smoke-test 360`) | **L0** | Vert (`GL_NO_ERROR`, 9 étapes : Title + 7 mini-jeux + Podium) |
-| Dreamcast & PS2 (mocks `-Werror`) | `make check-consoles` | **L0** | Vert (KOS `60229d9` + ps2sdk mocks) |
-| Dreamcast & PS2 (toolchains réelles) | CI GitHub (`dreamcast`, `ps2`) | **L1** | Vert sur `main` et PR #9/#10 ; à confirmer sur la PR 8J |
+| Dreamcast & PS2 (mocks `-Werror`) | `make check-consoles` | **L0** | Vert (KOS `60229d9` + ps2sdk `f59ffda` mocks) |
+| Dreamcast & PS2 (toolchains réelles) | CI GitHub (`dreamcast`, `ps2`) | **L1** | Vert sur `main` (#3/#9/#10/#11) ; attendu sur PR #12 |
 
 ---
 
 ## 5. Points d'attention pour la collaboration
-1. **Interaction PR #10 (`libmtap`) et 8 joueurs sur PS2** : PR #10 introduit le scanner `ps2_scan_controllers()` sur `2×4` ports/slots ; lors du merge combiné, conserver intégralement le scanner `libmtap` de PR #10 qui expose naturellement les 8 emplacements avec `DCG_MAX_PLAYERS == 8` (y compris la remarque de revue sur les slots vides d'un multitap port 0).
+1. **Multitap PS2 `2×4` (#10) et 8 joueurs** : `ps2_scan_controllers()` dans `src/platform/ps2/platform_ps2.c` dimensionne `g_player_port`/`g_player_slot` via `DCG_MAX_PLAYERS`, donc expose automatiquement les `2 ports × 4 slots = 8` emplacements sans patch PS2 supplémentaire.
 2. **Budget rendu PS2 8 joueurs** : Dans une PR `platform:ps2` ultérieure, vérifier si `PS2_MAX_DRAWS` / `PS2_MAX_QUADS` (`512`) dans `src/platform/ps2/render3d_ps2.c` gagnerait à passer à `1024` (comme `render3d_dc.c`) pour les scènes 8 joueurs + HUD.
-3. **Suite audio PS2 (`#6`)** : Chargement `libsd` + `audsrv.irx` en attente côté `agent:claude`.
-4. **Validation L2 / L3** : À faire sur Flycast / PCSX2 (L2) puis consoles réelles (L3).
+3. **Validation L2 / L3** : À faire sur Flycast / PCSX2 (L2) puis consoles réelles (L3).
 
 ---
 
@@ -82,4 +80,6 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #3 : build PS2 avec la vraie toolchain (conflit `ftoi4` corrigé), jobs CI `ps2` et `dreamcast` rendus bloquants (niveau L1)
 - [2026-12-13] Claude #2 : PS2 `FlushCache(WRITEBACK_DCACHE)` avant l'envoi DMA du paquet GIF dans `r3d_end_frame` (niveau L1 via CI `ps2`)
 - [2026-12-13] Claude #9 : PS2 framebuffer `GS_PSM_16S` au lieu de `GS_PSM_16`, compatible avec le Z-buffer 24 bits (GS manual §2.5.4) (niveau L1 via CI `ps2`)
-- [2026-12-13] Antigravity (`feat/ag-8players-new-minigames`, closes #7 #8) : revue PR #10, extension 2–8 joueurs, 3 nouveaux mini-jeux 3D (`bomb_tag`, `color_floor`, `king_hill`), alignement `tests/mock_sdk/dc` sur KallistiOS `60229d9`, niveaux de preuve `L0`–`L3` adoptés (niveau L0 local / L1 CI attendu)
+- [2026-12-13] Claude #10 : PS2 multitap réel (XSIO2MAN/XMTAPMAN/XPADMAN + libmtap), joueurs 3 et 4, repli à 2 joueurs (niveau L1 via CI `ps2`)
+- [2026-12-13] Claude #11 : PS2 son réel (rom0:LIBSD + audsrv.irx embarqué via bin2c, patch LMB), échantillons par frame selon PAL/NTSC (niveau L1 via CI `ps2`)
+- [2026-12-13] Antigravity #12 : extension 2–8 joueurs, 3 nouveaux mini-jeux 3D (`bomb_tag`, `color_floor`, `king_hill`), alignement `tests/mock_sdk/dc` sur KallistiOS `60229d9` (#7), niveaux de preuve `L0`–`L3` (#8) (niveau L0 local / L1 CI attendu)

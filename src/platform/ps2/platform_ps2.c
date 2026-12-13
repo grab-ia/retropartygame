@@ -2,43 +2,105 @@
 #include "core/platform.h"
 
 #include <kernel.h>
+#include <libmtap.h>
 #include <libpad.h>
 #include <loadfile.h>
 #include <sifrpc.h>
 #include <tamtypes.h>
 #include <timer.h>
 
-static char g_pad_buf[DCG_MAX_PLAYERS][256] __attribute__((aligned(64)));
-static int  g_pad_port[DCG_MAX_PLAYERS] = { 0, 1, 0, 1, 0, 1, 0, 1 };
-static int  g_pad_slot[DCG_MAX_PLAYERS] = { 0, 0, 1, 1, 2, 2, 3, 3 };
-static bool g_pad_opened[DCG_MAX_PLAYERS] = { false };
+/* Manettes : jusqu'à 2 ports x 4 slots (multitap). Voir ps2sdk ee/rpc/multitap/README.
+ * Ordre des joueurs : port 0 slot 0, puis slots 1..3 du port 0 si multitap,
+ * puis port 1 slot 0, puis slots 1..3 du port 1 si multitap. Les 4 premiers
+ * emplacements de cette liste sont les joueurs 1 à 4 ; sans multitap on retombe à 2 joueurs. */
+#define PS2_PORTS 2
+#define PS2_SLOTS 4
+#define PS2_MTAP_RESCAN_FRAMES 30
+
+static char g_pad_buf[PS2_PORTS][PS2_SLOTS][256] __attribute__((aligned(64)));
+static bool g_pad_opened[PS2_PORTS][PS2_SLOTS];
+static bool g_mtap_ok = false;
+static bool g_mtap_connected[PS2_PORTS];
+static int  g_player_port[DCG_MAX_PLAYERS];
+static int  g_player_slot[DCG_MAX_PLAYERS];
+static int  g_player_count = 0;
+static int  g_rescan_timer = 0;
+
+static void ps2_open_pad(int port, int slot) {
+    if (!g_pad_opened[port][slot]) {
+        g_pad_opened[port][slot] = padPortOpen(port, slot, g_pad_buf[port][slot]) != 0;
+    }
+}
+
+static void ps2_close_pad(int port, int slot) {
+    if (g_pad_opened[port][slot]) {
+        padPortClose(port, slot);
+        g_pad_opened[port][slot] = false;
+    }
+}
+
+static void ps2_scan_controllers(void) {
+    int port, slot;
+
+    g_player_count = 0;
+    for (port = 0; port < PS2_PORTS; ++port) {
+        int max_slot = 1;
+        g_mtap_connected[port] = g_mtap_ok && mtapGetConnection(port) == 1;
+        if (g_mtap_connected[port]) max_slot = PS2_SLOTS;
+
+        for (slot = 0; slot < PS2_SLOTS; ++slot) {
+            if (slot < max_slot) {
+                ps2_open_pad(port, slot);
+                if (g_pad_opened[port][slot] && g_player_count < DCG_MAX_PLAYERS) {
+                    g_player_port[g_player_count] = port;
+                    g_player_slot[g_player_count] = slot;
+                    ++g_player_count;
+                }
+            } else {
+                /* Multitap absent ou débranché : on ferme les slots 1..3. */
+                ps2_close_pad(port, slot);
+            }
+        }
+    }
+}
 
 bool platform_init(const char *title, int width, int height) {
-    int i;
+    int port;
     (void)title;
     (void)width;
     (void)height;
 
-    SifLoadModule("rom0:SIO2MAN", 0, NULL);
-    SifLoadModule("rom0:MTAPMAN", 0, NULL);
-    SifLoadModule("rom0:PADMAN", 0, NULL);
+    /* Le multitap exige les modules « X » de la ROM (XSIO2MAN/XMTAPMAN/XPADMAN) :
+     * MTAPMAN avec SIO2MAN/PADMAN ne suffit pas. Repli sur les modules classiques
+     * (2 joueurs, sans multitap) si la ROM ne les fournit pas. */
+    if (SifLoadModule("rom0:XSIO2MAN", 0, NULL) >= 0) {
+        bool mtap_loaded = SifLoadModule("rom0:XMTAPMAN", 0, NULL) >= 0;
+        SifLoadModule("rom0:XPADMAN", 0, NULL);
+        g_mtap_ok = mtap_loaded && mtapInit() == 1;
+    } else {
+        SifLoadModule("rom0:SIO2MAN", 0, NULL);
+        SifLoadModule("rom0:PADMAN", 0, NULL);
+        g_mtap_ok = false;
+    }
 
     padInit(0);
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        if (padPortOpen(g_pad_port[i], g_pad_slot[i], g_pad_buf[i]) != 0) {
-            g_pad_opened[i] = true;
+    if (g_mtap_ok) {
+        for (port = 0; port < PS2_PORTS; ++port) {
+            mtapPortOpen(port);
         }
     }
+    ps2_scan_controllers();
+    g_rescan_timer = PS2_MTAP_RESCAN_FRAMES;
     return true;
 }
 
 void platform_shutdown(void) {
-    int i;
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        if (g_pad_opened[i]) {
-            padPortClose(g_pad_port[i], g_pad_slot[i]);
-            g_pad_opened[i] = false;
+    int port, slot;
+    for (port = 0; port < PS2_PORTS; ++port) {
+        for (slot = 0; slot < PS2_SLOTS; ++slot) {
+            ps2_close_pad(port, slot);
         }
+        if (g_mtap_ok) mtapPortClose(port);
     }
     padEnd();
 }
@@ -47,16 +109,24 @@ void platform_poll_input(dcg_input_t *input) {
     int i;
     input_begin_frame(input);
 
+    /* Branchement/débranchement à chaud du multitap : re-scan périodique. */
+    if (--g_rescan_timer <= 0) {
+        ps2_scan_controllers();
+        g_rescan_timer = PS2_MTAP_RESCAN_FRAMES;
+    }
+
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        int port = g_player_port[i];
+        int slot = g_player_slot[i];
         struct padButtonStatus buttons;
         float ax = 0.0f, ay = 0.0f;
         uint32_t btns = 0u;
         bool connected = false;
 
-        if (g_pad_opened[i]) {
-            int state = padGetState(g_pad_port[i], g_pad_slot[i]);
+        if (i < g_player_count && g_pad_opened[port][slot]) {
+            int state = padGetState(port, slot);
             if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) {
-                if (padRead(g_pad_port[i], g_pad_slot[i], &buttons) != 0) {
+                if (padRead(port, slot, &buttons) != 0) {
                     uint16_t raw = (uint16_t)(0xFFFFu ^ buttons.btns);
                     connected = true;
 

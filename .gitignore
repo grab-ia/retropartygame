@@ -22,3 +22,4 @@ build-cmake/
 .agent-logs/
 .claude/settings.local.json
 .claude/usage-guard/
+src/platform/ps2/audsrv_irx.c
