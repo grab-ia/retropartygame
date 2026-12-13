@@ -436,6 +436,7 @@ void r3d_begin_2d(void) {
     glDisable(GL_LIGHTING);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     g_2d_batch_open = false;
     g_2d_batch_tex = (r3d_tex_t)-2;

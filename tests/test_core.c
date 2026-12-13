@@ -421,9 +421,10 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_PODIUM);
     printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
 
-    /* Verify 8th minigame registration and deterministic Party Tour shuffle */
-    assert(cnt >= 8);
+    /* Verify 9th minigame registration and deterministic Party Tour shuffle */
+    assert(cnt >= 9);
     assert(mg_registry_find("laser_sweep") != NULL);
+    assert(mg_registry_find("ice_drift") != NULL);
     {
         int order_a[16], order_b[16], order_c[16];
         int seen[16];
@@ -450,7 +451,7 @@ static void test_minigame_and_party_tour_sim(void) {
         game_start_party_tour(&game);
         for (k = 0; k < total; ++k) order_c[k] = game.party_order[k];
         assert(memcmp(order_a, order_c, (size_t)total * sizeof(int)) == 0);
-        printf("[PASS] deterministic Party Tour shuffle (8+ minigames)\n");
+        printf("[PASS] deterministic Party Tour shuffle (9+ minigames)\n");
     }
 
     /* Verify analog stick navigation in SCREEN_MENU (down -> up -> player count) */
