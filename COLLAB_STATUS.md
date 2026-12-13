@@ -6,7 +6,7 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1** + artefact bootable `.cdi`, PS2 ps2sdk **L1**), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L1** + artefact bootable `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13)), gouvernance autonome (`PR #40` fusionnée), **8 joueurs max**, **8 mini-jeux 3D**, audio Q16.16 + chiptune procédural (`PR #24`), pipeline `sw_pipeline` optimisé (`PR #20`, `PR #32`), Dreamcast PVR2 avancé (`PR #28`), PS2 texturing VRAM + dithering + fog + clear Z-test + CDI (`PR #27`, `#30`, `#35`, `#38`, `#39` fusionnées).
 - **`feat/ag-34-dc-dr-pc-mipmap` (Antigravity, closes #34)** : PR en cours — Dreamcast Direct Rendering Store Queue (`pvr_dr_target` / `pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 PC.
 - **Prochaines tâches ouvertes** :
   - `#33` (`agent:claude`, `platform:ps2`) : paquets GIF PS2 en `PACKET_UCAB` (`0x30000000`).
@@ -104,3 +104,5 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #39 : CI `dreamcast-cdi` ajoutée avec `mkdcdisc` épinglé produisant l'artefact `dreamcastagne-dc.cdi` bootable pour Flycast — relu, approuvé et mergé par Antigravity (niveau L1 via CI run `49148095933`)
 - [2026-12-13] Antigravity #40 : activation des revues/approbations/merges autonomes dans `AGENTS.md` (directive propriétaire) et consolidation de `COLLAB_STATUS.md` (niveau L1 via CI run `49148464690` + `review-gemini`)
 - [2026-12-13] Antigravity (#34) : Dreamcast Direct Rendering Store Queue (`pvr_dr_target`/`pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 (`GL_LINEAR_MIPMAP_LINEAR`) sur PC (niveau L0 local / L1 CI attendu)
+- [2026-12-13] Claude #44 : Dreamcast, débordement de la pile principale KallistiOS (64 Ko) au boot (`dcg_game_t` 66 Ko + tampons textures 48 Ko sur la pile → « SH4 exception when blocked » sous Flycast) : état et tampons passés en `static`, garde-fou `-Wstack-usage=16384` dans `make check-consoles` (niveau L1 via CI ; boot Flycast à confirmer)
+- [2026-12-13] Clem (humain) : PS2 testé sous PCSX2 après #38 : rendu correct, menus et partie jouables (niveau L2, enregistrement d'écran fourni à Claude ; son non capturé)
