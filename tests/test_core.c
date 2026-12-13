@@ -193,6 +193,42 @@ static void test_sw_pipeline(void) {
         assert(sp_culled > 20 && sp_culled <= 192);
         assert(sp_ds >= sp_culled && sp_ds <= 192);
 
+        /* Verify AABB far-plane cull, near-straddling clip, uniform/ortho/sheared lighting paths */
+        {
+            mat4_t m_far = mat4_translate(0.0f, 0.0f, -80.0f);
+            mat4_t m_near = mat4_translate(0.0f, 2.0f, 4.7f);
+            mat4_t m_uni = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
+                                    vec3_make(0.2f, 0.7f, 0.0f),
+                                    vec3_make(2.0f, 2.0f, 2.0f));
+            mat4_t m_nonuni = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
+                                       vec3_make(0.0f, 0.4f, 0.0f),
+                                       vec3_make(3.0f, 0.5f, 1.5f));
+            mat4_t m_shear = mat4_identity();
+            int off_far = 0, near_cnt = 0, uni_cnt = 0, nonuni_cnt = 0, shear_cnt = 0;
+
+            m_shear.m[4] = 0.35f; /* non-orthogonal upper 3x3 exercises SW_LIGHT_GENERAL */
+            sw_pipeline_transform_mesh(&cube, &m_far, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                       640.0f, 480.0f, count_tri_cb, &off_far);
+            assert(off_far == 0);
+
+            sw_pipeline_transform_mesh(&cube, &m_near, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                       640.0f, 480.0f, count_tri_cb, &near_cnt);
+            assert(near_cnt > 0);
+
+            sw_pipeline_transform_mesh(&sphere, &m_uni, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &uni_cnt);
+            sw_pipeline_transform_mesh(&sphere, &m_nonuni, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &nonuni_cnt);
+            sw_pipeline_transform_mesh(&cube, &m_shear, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &shear_cnt);
+            assert(uni_cnt > 20 && nonuni_cnt > 20 && shear_cnt >= 3);
+        }
+
         mesh_destroy(&sphere);
         mesh_destroy(&cube);
     }
