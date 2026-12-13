@@ -12,6 +12,7 @@
 #include <kernel.h>
 #include <packet.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <tamtypes.h>
 
@@ -19,7 +20,8 @@
 #define PS2_FB_H         448
 #define PS2_MAX_TEXTURES 32
 #define PS2_MAX_DRAWS    512
-#define PS2_MAX_QUADS    512
+/* Pire cas mesuré à 8 joueurs par make test : ~100 meshes et ~750 quads 2D par frame (#13). */
+#define PS2_MAX_QUADS    1024
 #define PS2_PACKET_QWS   65536
 /* GS User's Manual §2.5.4 : framebuffer et Z-buffer doivent être du même groupe.
  * Groupe 1 = PSMCT32/24/16S + PSMZ32/24/16S, groupe 2 = PSMCT16 + PSMZ16.
@@ -53,6 +55,18 @@ static ps2_draw_cmd_t g_draws[PS2_MAX_DRAWS];
 static int            g_draw_count = 0;
 static ps2_quad_cmd_t g_quads[PS2_MAX_QUADS];
 static int            g_quad_count = 0;
+
+/* Dépassements de capacité : signalés une fois sur la sortie standard (ps2client / PCSX2). */
+#define PS2_OVF_DRAWS  1u
+#define PS2_OVF_QUADS  2u
+#define PS2_OVF_PACKET 4u
+static unsigned       g_overflow_reported = 0u;
+
+static void ps2_report_overflow(unsigned kind, const char *what) {
+    if (g_overflow_reported & kind) return;
+    g_overflow_reported |= kind;
+    printf("[render3d_ps2] capacite depassee (%s) : elements ignores\n", what);
+}
 
 static framebuffer_t  g_fb[2];
 static zbuffer_t      g_zb;
@@ -106,7 +120,10 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     qword_t *q = ctx->q;
     int k;
 
-    if (q + 6 >= ctx->q_limit) return;
+    if (q + 6 >= ctx->q_limit) {
+        ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
+        return;
+    }
 
     q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
     q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
@@ -216,7 +233,11 @@ void r3d_set_light(const r3d_light_t *light) {
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
     ps2_draw_cmd_t *cmd;
-    if (!mesh || g_draw_count >= PS2_MAX_DRAWS) return;
+    if (!mesh) return;
+    if (g_draw_count >= PS2_MAX_DRAWS) {
+        ps2_report_overflow(PS2_OVF_DRAWS, "PS2_MAX_DRAWS");
+        return;
+    }
     cmd = &g_draws[g_draw_count++];
     cmd->mesh  = mesh;
     cmd->model = model ? *model : mat4_identity();
@@ -232,7 +253,10 @@ void r3d_draw_quad_2d(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1,
                       r3d_color_t color, r3d_tex_t tex) {
     ps2_quad_cmd_t *q;
-    if (g_quad_count >= PS2_MAX_QUADS) return;
+    if (g_quad_count >= PS2_MAX_QUADS) {
+        ps2_report_overflow(PS2_OVF_QUADS, "PS2_MAX_QUADS");
+        return;
+    }
     q = &g_quads[g_quad_count++];
     q->x = x; q->y = y; q->w = w; q->h = h;
     q->u0 = u0; q->v0 = v0; q->u1 = u1; q->v1 = v1;
@@ -250,7 +274,10 @@ static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit,
     float sy0 = y * ((float)PS2_FB_H / DCG_VIRTUAL_H);
     float sx1 = (x + w) * ((float)PS2_FB_W / DCG_VIRTUAL_W);
     float sy1 = (y + h) * ((float)PS2_FB_H / DCG_VIRTUAL_H);
-    if (q + 4 >= q_limit) return q;
+    if (q + 4 >= q_limit) {
+        ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
+        return q;
+    }
 
     q->dw[0] = GIF_SET_TAG(2, 0, 0, 0, GIF_FLG_REGLIST, 2);
     q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);

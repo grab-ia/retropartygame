@@ -18,6 +18,12 @@
 /* Headless stubs for r3d/audio/platform so core + minigames run purely in C99 */
 static int g_stub_tex_id = 1;
 static int g_stub_draw_calls = 0;
+/* Budget de rendu par frame : plus petites capacités consoles
+ * (PS2_MAX_DRAWS = 512 dans render3d_ps2.c, PS2_MAX_QUADS = DC_MAX_QUADS = 1024). */
+#define TEST_MAX_DRAWS_PER_FRAME 512
+#define TEST_MAX_QUADS_PER_FRAME 1024
+static int g_stub_meshes = 0, g_stub_quads = 0;
+static int g_stub_max_meshes = 0, g_stub_max_quads = 0;
 
 bool r3d_init(void) { g_stub_tex_id = 1; return true; }
 void r3d_shutdown(void) {}
@@ -26,7 +32,12 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
     return (r3d_tex_t)(g_stub_tex_id++);
 }
 void r3d_destroy_texture(r3d_tex_t tex) { (void)tex; }
-void r3d_begin_frame(r3d_color_t clear_color) { (void)clear_color; g_stub_draw_calls = 0; }
+void r3d_begin_frame(r3d_color_t clear_color) {
+    (void)clear_color;
+    g_stub_draw_calls = 0;
+    g_stub_meshes = 0;
+    g_stub_quads = 0;
+}
 void r3d_set_camera(const r3d_camera_t *cam) { (void)cam; }
 void r3d_set_light(const r3d_light_t *light) { (void)light; }
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
@@ -34,6 +45,7 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
     (void)model; (void)tint; (void)tex; (void)flags;
     assert(mesh != NULL && mesh->vertices != NULL && mesh->indices != NULL);
     ++g_stub_draw_calls;
+    if (++g_stub_meshes > g_stub_max_meshes) g_stub_max_meshes = g_stub_meshes;
 }
 void r3d_begin_2d(void) {}
 void r3d_draw_quad_2d(float x, float y, float w, float h,
@@ -42,6 +54,7 @@ void r3d_draw_quad_2d(float x, float y, float w, float h,
     (void)x; (void)y; (void)w; (void)h;
     (void)u0; (void)v0; (void)u1; (void)v1; (void)color; (void)tex;
     ++g_stub_draw_calls;
+    if (++g_stub_quads > g_stub_max_quads) g_stub_max_quads = g_stub_quads;
 }
 void r3d_end_2d(void) {}
 void r3d_end_frame(void) {}
@@ -260,9 +273,7 @@ static void test_minigame_and_party_tour_sim(void) {
 
         for (tick = 0; tick < 3600; ++tick) {
             game_update(&game, &in, DCG_FIXED_DT);
-            if ((tick % 30) == 0) {
-                game_render(&game);
-            }
+            game_render(&game); /* chaque frame : mesure du pire cas de rendu */
             if (game.screen == SCREEN_MINIGAME_RESULTS) {
                 break;
             }
@@ -334,6 +345,12 @@ int main(void) {
     test_meshes_textures_audio();
     test_input_and_rankings();
     test_minigame_and_party_tour_sim();
+    printf("[INFO] pire cas par frame : %d meshes, %d quads 2D (budget %d / %d)\n",
+           g_stub_max_meshes, g_stub_max_quads,
+           TEST_MAX_DRAWS_PER_FRAME, TEST_MAX_QUADS_PER_FRAME);
+    assert(g_stub_max_meshes <= TEST_MAX_DRAWS_PER_FRAME);
+    assert(g_stub_max_quads <= TEST_MAX_QUADS_PER_FRAME);
+    printf("[PASS] render budget per frame fits console capacities\n");
     printf("ALL UNIT & SIMULATION TESTS PASSED!\n");
     return 0;
 }
