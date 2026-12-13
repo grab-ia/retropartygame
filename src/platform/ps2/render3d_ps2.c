@@ -21,6 +21,11 @@
 #define PS2_MAX_DRAWS    512
 #define PS2_MAX_QUADS    512
 #define PS2_PACKET_QWS   65536
+/* GS User's Manual §2.5.4 : framebuffer et Z-buffer doivent être du même groupe.
+ * Groupe 1 = PSMCT32/24/16S + PSMZ32/24/16S, groupe 2 = PSMCT16 + PSMZ16.
+ * On garde un Z 24 bits (précision) avec un framebuffer 16 bits « S » (groupe 1). */
+#define PS2_FB_PSM       GS_PSM_16S
+#define PS2_ZB_PSM       GS_ZBUF_24
 
 typedef struct ps2_draw_cmd_t {
     const r3d_mesh_t *mesh;
@@ -128,9 +133,9 @@ bool r3d_init(void) {
     for (i = 0; i < 2; ++i) {
         g_fb[i].width   = PS2_FB_W;
         g_fb[i].height  = PS2_FB_H;
-        g_fb[i].psm     = GS_PSM_16;
+        g_fb[i].psm     = PS2_FB_PSM;
         g_fb[i].mask    = 0;
-        g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, GS_PSM_16, GRAPH_ALIGN_PAGE);
+        g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, PS2_FB_PSM, GRAPH_ALIGN_PAGE);
         g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_NORMAL);
         if (!g_packets[i]) return false;
     }
@@ -138,10 +143,10 @@ bool r3d_init(void) {
     g_zb.enable  = DRAW_ENABLE;
     g_zb.method  = ZTEST_METHOD_GREATER_EQUAL;
     g_zb.mask    = 0;
-    g_zb.zsm     = GS_ZBUF_24;
-    g_zb.address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, GS_ZBUF_24, GRAPH_ALIGN_PAGE);
+    g_zb.zsm     = PS2_ZB_PSM;
+    g_zb.address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, PS2_ZB_PSM, GRAPH_ALIGN_PAGE);
 
-    graph_initialize(g_fb[0].address, PS2_FB_W, PS2_FB_H, GS_PSM_16, 0, 0);
+    graph_initialize(g_fb[0].address, PS2_FB_W, PS2_FB_H, PS2_FB_PSM, 0, 0);
 
     g_view = mat4_identity();
     g_proj = mat4_perspective(DCG_DEG2RAD(50.0f), (float)PS2_FB_W / (float)PS2_FB_H, 0.3f, 100.0f);
