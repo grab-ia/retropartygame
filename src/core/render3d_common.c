@@ -9,7 +9,11 @@ const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
     { 242,  68,  68, 255 }, /* J1: Coral Red */
     {  56, 148, 255, 255 }, /* J2: Electric Blue */
     {  64, 218, 108, 255 }, /* J3: Emerald Green */
-    { 255, 198,  42, 255 }  /* J4: Sunny Gold */
+    { 255, 198,  42, 255 }, /* J4: Sunny Gold */
+    { 238,  76, 210, 255 }, /* J5: Neon Magenta */
+    {  42, 232, 232, 255 }, /* J6: Hyper Cyan */
+    { 255, 128,  36, 255 }, /* J7: Tangerine Orange */
+    { 164, 104, 255, 255 }  /* J8: Royal Violet */
 };
 
 static r3d_assets_t g_assets;
@@ -164,6 +168,27 @@ void r3d_draw_progress_bar_2d(float x, float y, float w, float h, float ratio,
         r3d_draw_rect_2d(x + 2.0f, y + 2.0f, (w - 4.0f) * r, h - 4.0f, fill);
     }
     r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, border);
+}
+
+void r3d_get_hud_slot(int idx, int player_count, float *x, float *y, float *w, float *h) {
+    int n = (player_count < 1) ? 1 : (player_count > DCG_MAX_PLAYERS ? DCG_MAX_PLAYERS : player_count);
+    if (n <= 4) {
+        float box_w = 146.0f;
+        float gap = 10.0f;
+        float total_w = (float)n * box_w + (float)(n - 1) * gap;
+        float start_x = (DCG_VIRTUAL_W - total_w) * 0.5f;
+        if (x) *x = start_x + (float)idx * (box_w + gap);
+        if (y) *y = 424.0f;
+        if (w) *w = box_w;
+        if (h) *h = 46.0f;
+    } else {
+        int row = idx / 4;
+        int col = idx % 4;
+        if (x) *x = 15.0f + (float)col * 154.0f;
+        if (y) *y = 408.0f + (float)row * 34.0f;
+        if (w) *w = 148.0f;
+        if (h) *h = 30.0f;
+    }
 }
 
 void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,

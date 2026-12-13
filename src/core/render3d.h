@@ -80,6 +80,7 @@ void r3d_draw_text_2d(float x, float y, float scale, r3d_color_t color, const ch
 void r3d_draw_text_centered_2d(float cx, float y, float scale, r3d_color_t color, const char *text);
 void r3d_draw_progress_bar_2d(float x, float y, float w, float h, float ratio,
                               r3d_color_t bg, r3d_color_t fill, r3d_color_t border);
+void r3d_get_hud_slot(int idx, int player_count, float *x, float *y, float *w, float *h);
 
 /* Shared low-poly 3D animated character helper */
 void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,

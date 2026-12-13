@@ -9,8 +9,9 @@
 static SDL_Window        *g_window = NULL;
 static SDL_GLContext      g_gl_ctx = NULL;
 static SDL_GameController *g_controllers[DCG_MAX_PLAYERS] = { NULL };
-static SDL_JoystickID     g_controller_ids[DCG_MAX_PLAYERS] = { -1, -1, -1, -1 };
+static SDL_JoystickID     g_controller_ids[DCG_MAX_PLAYERS];
 static bool               g_p2_kbd_active = false;
+static bool               g_p3_kbd_active = false;
 
 static void close_controller_slot(int slot) {
     if (slot < 0 || slot >= DCG_MAX_PLAYERS) return;
@@ -51,6 +52,11 @@ static void open_controller_device(int dev_index) {
 
 bool platform_init(const char *title, int width, int height) {
     int i, num_joy;
+
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        g_controllers[i] = NULL;
+        g_controller_ids[i] = -1;
+    }
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
@@ -129,6 +135,10 @@ void platform_poll_input(dcg_input_t *input) {
                 case SDLK_F2: input->toggle_bot_mask |= (1u << 1); break;
                 case SDLK_F3: input->toggle_bot_mask |= (1u << 2); break;
                 case SDLK_F4: input->toggle_bot_mask |= (1u << 3); break;
+                case SDLK_F5: input->toggle_bot_mask |= (1u << 4); break;
+                case SDLK_F6: input->toggle_bot_mask |= (1u << 5); break;
+                case SDLK_F7: input->toggle_bot_mask |= (1u << 6); break;
+                case SDLK_F8: input->toggle_bot_mask |= (1u << 7); break;
                 case SDLK_F9: input->toggle_debug = true; break;
                 case SDLK_F10: input->quit_requested = true; break;
                 default: break;
@@ -154,6 +164,10 @@ void platform_poll_input(dcg_input_t *input) {
     if (keys[SDL_SCANCODE_I] || keys[SDL_SCANCODE_K] ||
         keys[SDL_SCANCODE_U] || keys[SDL_SCANCODE_O]) {
         g_p2_kbd_active = true;
+    }
+    if (keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_KP_0] ||
+        keys[SDL_SCANCODE_RSHIFT] || keys[SDL_SCANCODE_KP_PERIOD]) {
+        g_p3_kbd_active = true;
     }
 
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
@@ -182,10 +196,10 @@ void platform_poll_input(dcg_input_t *input) {
 
         if (i == 0) {
             connected = true;
-            if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP])    { btns |= DCG_BTN_UP; ay -= 1.0f; }
-            if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN])  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
-            if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT])  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
-            if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
+            if (keys[SDL_SCANCODE_W] || (!g_p3_kbd_active && keys[SDL_SCANCODE_UP]))    { btns |= DCG_BTN_UP; ay -= 1.0f; }
+            if (keys[SDL_SCANCODE_S] || (!g_p3_kbd_active && keys[SDL_SCANCODE_DOWN]))  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
+            if (keys[SDL_SCANCODE_A] || (!g_p3_kbd_active && keys[SDL_SCANCODE_LEFT]))  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
+            if (keys[SDL_SCANCODE_D] || (!g_p3_kbd_active && keys[SDL_SCANCODE_RIGHT])) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
             if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_Z] ||
                 (!g_p2_kbd_active && keys[SDL_SCANCODE_J])) btns |= DCG_BTN_A;
             if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_X]) btns |= DCG_BTN_B;
@@ -203,6 +217,14 @@ void platform_poll_input(dcg_input_t *input) {
             if (keys[SDL_SCANCODE_U]) btns |= DCG_BTN_A;
             if (keys[SDL_SCANCODE_O]) btns |= DCG_BTN_B;
             if (g_p2_kbd_active && keys[SDL_SCANCODE_J]) { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
+        } else if (i == 2 && !g_controllers[2] && g_p3_kbd_active) {
+            connected = true;
+            if (keys[SDL_SCANCODE_UP])    { btns |= DCG_BTN_UP; ay -= 1.0f; }
+            if (keys[SDL_SCANCODE_DOWN])  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
+            if (keys[SDL_SCANCODE_LEFT])  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
+            if (keys[SDL_SCANCODE_RIGHT]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
+            if (keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_KP_0]) btns |= DCG_BTN_A;
+            if (keys[SDL_SCANCODE_RSHIFT] || keys[SDL_SCANCODE_KP_PERIOD]) btns |= DCG_BTN_B;
         }
 
         ax = dcg_clampf(ax, -1.0f, 1.0f);

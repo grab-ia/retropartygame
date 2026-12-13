@@ -49,7 +49,7 @@ typedef struct sd_state_t {
     int         hit_count;
 } sd_state_t;
 
-static void setup_round(sd_state_t *st, dcg_rng_t *rng) {
+static void setup_round(sd_state_t *st, int n, dcg_rng_t *rng) {
     int i;
     st->phase = SD_PHASE_WAIT;
     st->phase_timer = 0.0f;
@@ -62,7 +62,7 @@ static void setup_round(sd_state_t *st, dcg_rng_t *rng) {
         st->target_btn = DCG_BTN_A;
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         st->p[i].shot = SD_SHOT_NONE;
         st->p[i].react_ms = 0;
         st->p[i].beam_timer = 0.0f;
@@ -77,31 +77,33 @@ static void setup_round(sd_state_t *st, dcg_rng_t *rng) {
 
 static void sd_init(dcg_minigame_ctx_t *ctx) {
     sd_state_t *st = (sd_state_t *)ctx->state;
-    static const float angs[4] = { -2.25f, -0.89f, 0.89f, 2.25f };
+    int n = ctx->player_count;
     int i;
 
     memset(st, 0, sizeof(*st));
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float r = 6.2f;
-        st->p[i].pos = vec3_make(sinf(angs[i]) * r, 0.9f, cosf(angs[i]) * r + 1.4f);
+    for (i = 0; i < n; ++i) {
+        float ang = (float)i * (DCG_TAU / (float)n) + 0.35f;
+        float r = (n > 4) ? 6.8f : 6.2f;
+        st->p[i].pos = vec3_make(sinf(ang) * r, 0.9f, cosf(ang) * r);
         st->p[i].yaw = atan2f(-st->p[i].pos.x, -st->p[i].pos.z);
     }
     st->round = 0;
-    setup_round(st, &ctx->rng);
+    setup_round(st, n, &ctx->rng);
 }
 
 static void sd_finish_minigame(dcg_minigame_ctx_t *ctx, sd_state_t *st) {
     dcg_minigame_result_t tie_res;
+    int n = ctx->player_count;
     int i;
     memset(&tie_res, 0, sizeof(tie_res));
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         int avg_ms = (st->p[i].hits > 0) ? (st->p[i].total_ms / st->p[i].hits) : 5000;
         int tb = 9999 - (avg_ms < 9999 ? avg_ms : 9999);
         tie_res.scores[i] = st->p[i].points * 10000 + tb;
         ctx->result.scores[i] = st->p[i].points;
     }
-    dcg_compute_rankings_from_scores(&tie_res, true);
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    dcg_compute_rankings_count(&tie_res, n, true);
+    for (i = 0; i < n; ++i) {
         ctx->result.rank[i] = tie_res.rank[i];
         ctx->result.award_points[i] = tie_res.award_points[i];
     }
@@ -110,17 +112,18 @@ static void sd_finish_minigame(dcg_minigame_ctx_t *ctx, sd_state_t *st) {
 
 static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
     sd_state_t *st = (sd_state_t *)ctx->state;
+    int n = ctx->player_count;
     int i;
 
     st->phase_timer += dt;
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         if (st->p[i].beam_timer > 0.0f) st->p[i].beam_timer -= dt;
         if (st->p[i].spin_timer > 0.0f) st->p[i].spin_timer -= dt;
     }
 
     if (st->phase == SD_PHASE_WAIT) {
-        for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        for (i = 0; i < n; ++i) {
             bool fire_a = false, fire_b = false;
             if (st->p[i].shot != SD_SHOT_NONE) continue;
 
@@ -148,7 +151,7 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     } else if (st->phase == SD_PHASE_SIGNAL) {
         int acted = 0;
 
-        for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        for (i = 0; i < n; ++i) {
             bool press_a = false, press_b = false;
             if (st->p[i].shot != SD_SHOT_NONE) {
                 ++acted;
@@ -180,10 +183,10 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     st->p[i].total_ms += st->p[i].react_ms;
                     st->p[i].hits += 1;
                     st->p[i].beam_timer = 0.55f;
-                    if (st->hit_count < DCG_MAX_PLAYERS) {
+                    if (st->hit_count < n) {
                         st->hit_order[st->hit_count++] = i;
                     }
-                    audio_play_sfx(SFX_LASER_DUEL, 0.8f, 1.0f + (float)st->hit_count * 0.08f);
+                    audio_play_sfx(SFX_LASER_DUEL, 0.8f, 1.0f + (float)st->hit_count * 0.06f);
                 } else {
                     st->p[i].shot = SD_SHOT_WRONG;
                     st->p[i].spin_timer = 0.8f;
@@ -193,9 +196,9 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             }
         }
 
-        if (acted >= DCG_MAX_PLAYERS || st->phase_timer >= 2.2f) {
-            static const int round_pts[4] = { 3, 2, 1, 0 };
-            for (i = 0; i < st->hit_count && i < 4; ++i) {
+        if (acted >= n || st->phase_timer >= 2.2f) {
+            static const int round_pts[DCG_MAX_PLAYERS] = { 5, 4, 3, 2, 1, 1, 1, 0 };
+            for (i = 0; i < st->hit_count && i < DCG_MAX_PLAYERS; ++i) {
                 st->p[st->hit_order[i]].points += round_pts[i];
             }
             st->phase = SD_PHASE_ROUND_END;
@@ -208,7 +211,7 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 sd_finish_minigame(ctx, st);
                 return;
             }
-            setup_round(st, &ctx->rng);
+            setup_round(st, n, &ctx->rng);
         }
     }
 
@@ -220,6 +223,7 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 static void sd_render(const dcg_minigame_ctx_t *ctx) {
     const sd_state_t *st = (const sd_state_t *)ctx->state;
     const r3d_assets_t *a = r3d_assets_get();
+    int n = ctx->player_count;
     r3d_camera_t cam;
     r3d_light_t light;
     mat4_t m;
@@ -231,7 +235,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_begin_frame(r3d_rgb(8, 10, 28));
 
-    cam.pos = vec3_make(0.0f, 8.2f, 14.5f);
+    cam.pos = vec3_make(0.0f, 9.2f, 15.8f);
     cam.target = vec3_make(0.0f, 0.9f, 0.0f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
     cam.fov_deg = 48.0f;
@@ -244,7 +248,6 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(75, 80, 115);
     r3d_set_light(&light);
 
-    /* Distant twinkling star cubes & orbiting low-poly asteroids */
     for (i = 0; i < 16; ++i) {
         float ang = (float)i * (DCG_TAU / 16.0f) + t * 0.08f;
         float dist = 16.0f + (float)(i % 3) * 4.5f;
@@ -257,14 +260,13 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
 
     for (i = 0; i < 8; ++i) {
         float ang = t * 0.35f + (float)i * (DCG_TAU / 8.0f);
-        float rad = 11.0f + (float)(i & 1) * 2.4f;
+        float rad = 11.5f + (float)(i & 1) * 2.4f;
         m = mat4_trs(vec3_make(cosf(ang) * rad, 1.8f + sinf(t * 1.3f + (float)i) * 1.4f, sinf(ang) * rad - 2.0f),
                      vec3_make(t * 1.1f + (float)i, t * 0.8f, 0.0f),
                      vec3_make(0.65f, 0.55f, 0.75f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(125, 115, 145), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* Central holographic target core */
     if (st->phase == SD_PHASE_SIGNAL) {
         core_c = (st->target_btn == DCG_BTN_A) ? r3d_rgb(72, 255, 128) : R3D_COLOR_MAGENTA;
         core_scale = 1.35f + sinf(t * 18.0f) * 0.14f;
@@ -286,8 +288,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(core_scale * 1.75f, 1.0f, core_scale * 1.75f));
     r3d_draw_mesh(&a->mesh_ring, &m, core_c, R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* 4 Starfighters & laser beams */
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+    for (i = 0; i < n; ++i) {
         const sd_player_t *p = &st->p[i];
         float hover = sinf(t * 3.8f + (float)i * 1.4f) * 0.18f;
         float roll = (p->spin_timer > 0.0f) ? (p->spin_timer * 18.0f) : sinf(t * 2.0f + (float)i) * 0.12f;
@@ -296,7 +297,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
 
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + hover, p->pos.z),
                      vec3_make(0.0f, p->yaw, roll),
-                     vec3_make(0.75f, 0.75f, 0.75f));
+                     vec3_make(0.70f, 0.70f, 0.70f));
         r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_NONE);
 
         if (p->beam_timer > 0.0f) {
@@ -305,13 +306,12 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
             vec3_t mid = vec3_lerp(ship_p, target, 0.5f);
             float dist = vec3_dist(ship_p, target);
             float beam_yaw = atan2f(target.x - ship_p.x, target.z - ship_p.z);
-            float thick = 0.22f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
+            float thick = 0.20f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
             m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick, thick, dist));
             r3d_draw_mesh(&a->mesh_cube, &m, ctx->players[i].color, R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }
 
-    /* HUD */
     r3d_begin_2d();
     r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
     r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 34.0f, 2.0f, R3D_COLOR_MAGENTA);
@@ -320,42 +320,49 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_text_centered_2d(320.0f, 19.0f, 1.5f, R3D_COLOR_WHITE, buf);
 
     if (st->phase == SD_PHASE_WAIT) {
-        r3d_draw_rect_2d(170.0f, 64.0f, 300.0f, 36.0f, r3d_rgba(12, 18, 42, 215));
-        r3d_draw_text_centered_2d(320.0f, 74.0f, 1.75f, R3D_COLOR_CYAN, "ATTENDEZ LE SIGNAL...");
+        r3d_draw_rect_2d(170.0f, 54.0f, 300.0f, 34.0f, r3d_rgba(12, 18, 42, 215));
+        r3d_draw_text_centered_2d(320.0f, 64.0f, 1.75f, R3D_COLOR_CYAN, "ATTENDEZ LE SIGNAL...");
     } else if (st->phase == SD_PHASE_SIGNAL) {
         const char *msg = (st->target_btn == DCG_BTN_A) ? "FEU ! APPUYEZ A !" : "FEU ! APPUYEZ B !";
         r3d_color_t mc = (st->target_btn == DCG_BTN_A) ? r3d_rgb(80, 255, 130) : R3D_COLOR_MAGENTA;
-        r3d_draw_rect_2d(150.0f, 60.0f, 340.0f, 44.0f, r3d_rgba(12, 18, 42, 230));
-        r3d_draw_rect_outline_2d(150.0f, 60.0f, 340.0f, 44.0f, 3.0f, mc);
-        r3d_draw_text_centered_2d(320.0f, 71.0f, 2.5f, mc, msg);
+        r3d_draw_rect_2d(150.0f, 52.0f, 340.0f, 42.0f, r3d_rgba(12, 18, 42, 230));
+        r3d_draw_rect_outline_2d(150.0f, 52.0f, 340.0f, 42.0f, 3.0f, mc);
+        r3d_draw_text_centered_2d(320.0f, 62.0f, 2.5f, mc, msg);
     } else {
-        r3d_draw_rect_2d(180.0f, 64.0f, 280.0f, 36.0f, r3d_rgba(12, 18, 42, 215));
-        r3d_draw_text_centered_2d(320.0f, 74.0f, 1.75f, R3D_COLOR_GOLD, "BILAN DE LA MANCHE");
+        r3d_draw_rect_2d(180.0f, 54.0f, 280.0f, 34.0f, r3d_rgba(12, 18, 42, 215));
+        r3d_draw_text_centered_2d(320.0f, 64.0f, 1.75f, R3D_COLOR_GOLD, "BILAN DE LA MANCHE");
     }
 
-    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
-        float x = 14.0f + (float)i * 155.0f;
+    for (i = 0; i < n; ++i) {
+        float x, y, w, h;
         const char *stat = "PRET";
         r3d_color_t sc = R3D_COLOR_WHITE;
         char stat_buf[24];
 
         if (st->p[i].shot == SD_SHOT_HIT) {
-            snprintf(stat_buf, sizeof(stat_buf), "%3d MS", st->p[i].react_ms);
+            snprintf(stat_buf, sizeof(stat_buf), "%3dMS", st->p[i].react_ms);
             stat = stat_buf;
             sc = r3d_rgb(100, 255, 140);
         } else if (st->p[i].shot == SD_SHOT_FALSE) {
-            stat = "FAUX DEP.";
+            stat = "FAUX";
             sc = r3d_rgb(255, 90, 90);
         } else if (st->p[i].shot == SD_SHOT_WRONG) {
-            stat = "MAUVAIS!";
+            stat = "RATE";
             sc = r3d_rgb(255, 140, 64);
         }
 
-        r3d_draw_rect_2d(x, 420.0f, 146.0f, 50.0f, r3d_rgba(10, 14, 34, 215));
-        r3d_draw_rect_outline_2d(x, 420.0f, 146.0f, 50.0f, 2.0f, ctx->players[i].color);
-        snprintf(buf, sizeof(buf), "%s  PTS:%2d", ctx->players[i].name, st->p[i].points);
-        r3d_draw_text_2d(x + 8.0f, 427.0f, 1.25f, ctx->players[i].color, buf);
-        r3d_draw_text_2d(x + 8.0f, 448.0f, 1.25f, sc, stat);
+        r3d_get_hud_slot(i, n, &x, &y, &w, &h);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 215));
+        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        if (h > 36.0f) {
+            snprintf(buf, sizeof(buf), "%s  PTS:%2d", ctx->players[i].name, st->p[i].points);
+            r3d_draw_text_2d(x + 8.0f, y + 7.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, sc, stat);
+        } else {
+            snprintf(buf, sizeof(buf), "%s P:%2d %s", ctx->players[i].name, st->p[i].points, stat);
+            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
+                             (st->p[i].shot == SD_SHOT_NONE) ? ctx->players[i].color : sc, buf);
+        }
     }
     r3d_end_2d();
 }

@@ -219,11 +219,19 @@ static void test_input_and_rankings(void) {
 
     memset(&res, 0, sizeof(res));
     res.scores[0] = 100; res.scores[1] = 300; res.scores[2] = 300; res.scores[3] = 50;
-    dcg_compute_rankings_from_scores(&res, true);
+    dcg_compute_rankings_count(&res, 4, true);
     assert(res.rank[1] == 1 && res.rank[2] == 1 && res.rank[0] == 3 && res.rank[3] == 4);
-    assert(res.award_points[1] == 10 && res.award_points[2] == 10 &&
-           res.award_points[0] == 3 && res.award_points[3] == 1);
-    printf("[PASS] input & rankings\n");
+    assert(res.award_points[1] == 15 && res.award_points[2] == 15 &&
+           res.award_points[0] == 9 && res.award_points[3] == 7);
+    assert(res.rank[4] == 0 && res.award_points[4] == 0);
+
+    memset(&res, 0, sizeof(res));
+    res.scores[0] = 50; res.scores[1] = 80; res.scores[2] = 70; res.scores[3] = 60;
+    res.scores[4] = 40; res.scores[5] = 30; res.scores[6] = 20; res.scores[7] = 10;
+    dcg_compute_rankings_count(&res, 8, true);
+    assert(res.rank[1] == 1 && res.rank[2] == 2 && res.rank[7] == 8);
+    assert(res.award_points[1] == 15 && res.award_points[7] == 1);
+    printf("[PASS] input & rankings (4p and 8p)\n");
 }
 
 static void test_minigame_and_party_tour_sim(void) {
@@ -238,12 +246,12 @@ static void test_minigame_and_party_tour_sim(void) {
     game_init(&game, 0xCAFEBABEu);
     input_init(&in);
 
-    /* Ensure all 4 players run AI bots for headless simulation */
+    /* Ensure all 8 players run AI bots for headless simulation */
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
         game.players[i].is_bot = true;
     }
 
-    /* Simulate each registered minigame to completion */
+    /* Simulate each registered minigame at 8 players */
     for (i = 0; i < cnt; ++i) {
         const dcg_minigame_t *mg = mg_registry_get(i);
         assert(mg != NULL);
@@ -264,16 +272,28 @@ static void test_minigame_and_party_tour_sim(void) {
         {
             int p;
             int has_first = 0;
-            for (p = 0; p < DCG_MAX_PLAYERS; ++p) {
-                assert(game.mg_ctx.result.rank[p] >= 1 && game.mg_ctx.result.rank[p] <= 4);
+            for (p = 0; p < game.active_player_count; ++p) {
+                assert(game.mg_ctx.result.rank[p] >= 1 &&
+                       game.mg_ctx.result.rank[p] <= game.active_player_count);
                 if (game.mg_ctx.result.rank[p] == 1) ++has_first;
             }
             assert(has_first >= 1);
         }
-        printf("[PASS] simulated minigame '%s' completed cleanly in %d ticks\n", mg->id, tick);
+        printf("[PASS] simulated minigame '%s' (8p) completed in %d ticks\n", mg->id, tick);
     }
 
-    /* Simulate Title -> Menu -> Party Tour -> Podium transition */
+    /* Also verify 4-player mode on first minigame */
+    game_set_player_count(&game, 4);
+    assert(game_launch_minigame_by_id(&game, mg_registry_get(0)->id, true));
+    for (tick = 0; tick < 3600; ++tick) {
+        game_update(&game, &in, DCG_FIXED_DT);
+        if (game.screen == SCREEN_MINIGAME_RESULTS) break;
+    }
+    assert(game.screen == SCREEN_MINIGAME_RESULTS);
+    assert(game.mg_ctx.result.rank[4] == 0);
+    printf("[PASS] 4-player mode verified cleanly\n");
+
+    /* Simulate Title -> Menu -> 8-player Party Tour -> Podium transition */
     game_init(&game, 0x1234u);
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
     input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
@@ -287,7 +307,7 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_MINIGAME_INTRO && game.party_mode);
 
     input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
-    for (tick = 0; tick < 20000; ++tick) {
+    for (tick = 0; tick < 30000; ++tick) {
         if ((game.screen == SCREEN_MINIGAME_RESULTS || game.screen == SCREEN_MINIGAME_INTRO) &&
             (tick % 60) == 0) {
             input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
@@ -301,7 +321,7 @@ static void test_minigame_and_party_tour_sim(void) {
         }
     }
     assert(game.screen == SCREEN_PODIUM);
-    printf("[PASS] full Party Tour state machine reached SCREEN_PODIUM\n");
+    printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
 
     game_shutdown(&game);
     audio_shutdown();

@@ -9,8 +9,8 @@
 #include <timer.h>
 
 static char g_pad_buf[DCG_MAX_PLAYERS][256] __attribute__((aligned(64)));
-static int  g_pad_port[DCG_MAX_PLAYERS] = { 0, 1, 0, 1 };
-static int  g_pad_slot[DCG_MAX_PLAYERS] = { 0, 0, 1, 1 };
+static int  g_pad_port[DCG_MAX_PLAYERS] = { 0, 1, 0, 1, 0, 1, 0, 1 };
+static int  g_pad_slot[DCG_MAX_PLAYERS] = { 0, 0, 1, 1, 2, 2, 3, 3 };
 static bool g_pad_opened[DCG_MAX_PLAYERS] = { false };
 
 bool platform_init(const char *title, int width, int height) {

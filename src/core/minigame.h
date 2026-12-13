@@ -39,7 +39,8 @@ typedef struct dcg_minigame_t {
     size_t       state_size;
 } dcg_minigame_t;
 
-/* Computes 1..4 ranks and party points (10/6/3/1) from res->scores, handling ties cleanly */
+/* Computes 1..N ranks and party points from res->scores, handling ties cleanly */
 void dcg_compute_rankings_from_scores(dcg_minigame_result_t *res, bool higher_is_better);
+void dcg_compute_rankings_count(dcg_minigame_result_t *res, int player_count, bool higher_is_better);
 
 #endif /* DCG_MINIGAME_H */
