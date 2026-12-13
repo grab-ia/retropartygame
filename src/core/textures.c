@@ -56,8 +56,16 @@ void tex_gen_hazard_64(uint8_t *rgba_out, r3d_color_t c0, r3d_color_t c1) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
-            int band = ((x + y) / 16) & 1;
-            put_px(rgba_out, 64, x, y, band ? c1 : c0);
+            int sum = x + y;
+            int band = (sum / 16) & 1;
+            int edge = sum & 15;
+            r3d_color_t c = band ? c1 : c0;
+            if (edge == 0 || edge == 1) {
+                c = r3d_color_lerp(c, R3D_COLOR_WHITE, 0.16f);
+            } else if (edge == 14 || edge == 15) {
+                c = r3d_color_lerp(c, R3D_COLOR_BLACK, 0.18f);
+            }
+            put_px(rgba_out, 64, x, y, c);
         }
     }
 }

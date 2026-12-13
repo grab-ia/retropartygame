@@ -24,6 +24,7 @@ static int g_stub_draw_calls = 0;
 #define TEST_MAX_QUADS_PER_FRAME 1024
 static int g_stub_meshes = 0, g_stub_quads = 0;
 static int g_stub_max_meshes = 0, g_stub_max_quads = 0;
+static int g_stub_end_frames = 0;
 
 bool r3d_init(void) { g_stub_tex_id = 1; return true; }
 void r3d_shutdown(void) {}
@@ -57,7 +58,7 @@ void r3d_draw_quad_2d(float x, float y, float w, float h,
     if (++g_stub_quads > g_stub_max_quads) g_stub_max_quads = g_stub_quads;
 }
 void r3d_end_2d(void) {}
-void r3d_end_frame(void) {}
+void r3d_end_frame(void) { ++g_stub_end_frames; }
 int r3d_get_draw_calls(void) { return g_stub_draw_calls; }
 
 bool audio_init(void) { return audio_synth_init(); }
@@ -452,6 +453,43 @@ static void test_minigame_and_party_tour_sim(void) {
         printf("[PASS] deterministic Party Tour shuffle (8+ minigames)\n");
     }
 
+    /* Verify analog stick navigation in SCREEN_MENU (down -> up -> player count) */
+    {
+        int total_items = cnt + 3;
+        game_init(&game, 0x778899AAu);
+        input_init(&in);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MENU && game.menu_cursor == 0);
+
+        /* Release A, then push analog stick down (no D-pad button held) */
+        input_update_pad(&in.pads[0], 0.0f, 0.9f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == 1);
+
+        /* Push analog stick up twice -> wraps to total_items - 1, then up again to player count */
+        input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == 0);
+
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == total_items - 2);
+
+        /* Stick left decreases active player count from 8 -> 7 */
+        input_update_pad(&in.pads[0], -0.9f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.active_player_count == 7);
+        game_render(&game);
+        printf("[PASS] analog stick menu navigation verified\n");
+    }
+
     game_shutdown(&game);
     audio_shutdown();
     r3d_assets_shutdown();
@@ -466,9 +504,10 @@ int main(void) {
     printf("[INFO] pire cas par frame : %d meshes, %d quads 2D (budget %d / %d)\n",
            g_stub_max_meshes, g_stub_max_quads,
            TEST_MAX_DRAWS_PER_FRAME, TEST_MAX_QUADS_PER_FRAME);
+    assert(g_stub_end_frames == 0);
     assert(g_stub_max_meshes <= TEST_MAX_DRAWS_PER_FRAME);
     assert(g_stub_max_quads <= TEST_MAX_QUADS_PER_FRAME);
-    printf("[PASS] render budget per frame fits console capacities\n");
+    printf("[PASS] render budget & single-swap contract per frame verified\n");
     printf("ALL UNIT & SIMULATION TESTS PASSED!\n");
     return 0;
 }

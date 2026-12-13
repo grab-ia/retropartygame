@@ -739,7 +739,6 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
     r3d_end_2d();
-    r3d_end_frame();
 }
 
 static void ls_cleanup(dcg_minigame_ctx_t *ctx) {
