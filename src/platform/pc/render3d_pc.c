@@ -341,8 +341,13 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
         glEnable(GL_LIGHTING);
     }
 
-    if (flags & R3D_FLAG_TRANSLUCENT) {
+    if (R3D_FLAGS_IS_TRANSLUCENT(flags)) {
         glEnable(GL_BLEND);
+        if (flags & R3D_FLAG_ADDITIVE) {
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        } else {
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
     } else {
         glDisable(GL_BLEND);
     }

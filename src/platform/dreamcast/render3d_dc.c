@@ -312,6 +312,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
     int i, count = 0;
     r3d_tex_t active_tex = (r3d_tex_t)-2;
     bool active_no_dw = false;
+    bool active_add = false;
 
     if (!translucent_pass) {
         enum { BUCKET_CNT = (DC_MAX_TEXTURES + 1) * 2 };
@@ -323,7 +324,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             const dc_draw_cmd_t *cmd = &g_draws[i];
             r3d_tex_t eff_tex;
             int key;
-            if ((cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u) continue;
+            if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) continue;
             eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
                           ? cmd->tex : R3D_TEX_NONE;
             key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
@@ -339,7 +340,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             const dc_draw_cmd_t *cmd = &g_draws[i];
             r3d_tex_t eff_tex;
             int key;
-            if ((cmd->flags & R3D_FLAG_TRANSLUCENT) != 0u) continue;
+            if (R3D_FLAGS_IS_TRANSLUCENT(cmd->flags)) continue;
             eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
                           ? cmd->tex : R3D_TEX_NONE;
             key = ((int)eff_tex + 1) * 2 + ((cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) ? 1 : 0);
@@ -347,7 +348,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
         }
     } else {
         for (i = 0; i < g_draw_count; ++i) {
-            if ((g_draws[i].flags & R3D_FLAG_TRANSLUCENT) != 0u) {
+            if (R3D_FLAGS_IS_TRANSLUCENT(g_draws[i].flags)) {
                 s_op_order[count++] = (uint16_t)i;
             }
         }
@@ -358,10 +359,11 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
         r3d_tex_t eff_tex = (cmd->tex >= 0 && cmd->tex < DC_MAX_TEXTURES && g_textures[cmd->tex].used)
                                 ? cmd->tex : R3D_TEX_NONE;
         bool no_dw = (cmd->flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
+        bool additive = translucent_pass && (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
         dc_emit_ctx_t ctx;
 
         memset(&ctx, 0, sizeof(ctx));
-        if (eff_tex == active_tex && no_dw == active_no_dw) {
+        if (eff_tex == active_tex && no_dw == active_no_dw && additive == active_add) {
             ctx.hdr_sent = true;
         } else {
             pvr_poly_cxt_t cxt;
@@ -380,6 +382,10 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
             if (no_dw) {
                 cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
             }
+            if (additive) {
+                cxt.blend.src = PVR_BLEND_SRCALPHA;
+                cxt.blend.dst = PVR_BLEND_ONE;
+            }
             pvr_poly_compile(&ctx.hdr, &cxt);
             ctx.hdr_sent = false;
         }
@@ -391,6 +397,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
         if (ctx.hdr_sent) {
             active_tex = eff_tex;
             active_no_dw = no_dw;
+            active_add = additive;
         }
     }
 }

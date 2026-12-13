@@ -565,7 +565,7 @@ static void ls_render_beam(const r3d_assets_t *assets, const ls_beam_t *bm,
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, center_z),
                                    mat4_scale(0.32f, 0.32f, len)));
         r3d_draw_mesh(&assets->mesh_cube, &m, glow_col, R3D_TEX_NONE,
-                      R3D_FLAG_TRANSLUCENT | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, LS_ARENA_R + 0.05f),
                                    mat4_scale(0.34f, 0.34f, 0.34f)));

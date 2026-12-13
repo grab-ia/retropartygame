@@ -496,6 +496,11 @@ static void test_minigame_and_party_tour_sim(void) {
 }
 
 int main(void) {
+    /* R3D_FLAG_ADDITIVE : bit propre, impliqué translucide (render3d.h) */
+    assert(R3D_FLAG_ADDITIVE == (1u << 4));
+    assert(R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_ADDITIVE));
+    assert(R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_TRANSLUCENT));
+    assert(!R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE));
     test_math_and_collisions();
     test_sw_pipeline();
     test_meshes_textures_audio();
