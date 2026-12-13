@@ -52,11 +52,13 @@ typedef void *pvr_ptr_t;
 #define PVR_DEPTHWRITE_ENABLE  0
 #define PVR_DEPTHWRITE_DISABLE 1
 
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_header.h (enum pvr_fog_type_t, 0..3) */
 #define PVR_FOG_TABLE          0
 #define PVR_FOG_VERTEX         1
 #define PVR_FOG_DISABLE        2
 #define PVR_FOG_TABLE2         3
 
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr.h (enum pvr_uv_clamp_t, 0..3) */
 #define PVR_UVCLAMP_NONE       0
 #define PVR_UVCLAMP_V          1
 #define PVR_UVCLAMP_U          2
@@ -138,6 +140,7 @@ pvr_ptr_t pvr_mem_malloc(size_t size);
 void      pvr_mem_free(pvr_ptr_t chunk);
 void      pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count);
 void      pvr_set_bg_color(float r, float g, float b);
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_fog.h */
 void      pvr_fog_table_color(float a, float r, float g, float b);
 void      pvr_fog_table_exp2(float density);
 void      pvr_fog_table_linear(float start, float end);
