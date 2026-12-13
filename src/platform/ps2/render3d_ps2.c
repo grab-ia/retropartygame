@@ -29,6 +29,25 @@
 #define PS2_FB_PSM       GS_PSM_16S
 #define PS2_ZB_PSM       GS_ZBUF_24
 
+/* Registres GS utilisés pour le dithering et le brouillard matériels (#23).
+ * Valeurs issues du GS User's Manual (§5 « Privileged/General registers ») ; définies
+ * localement pour ne pas dépendre des noms exacts exposés par la version de ps2sdk. */
+#define PS2_GIF_REG_XYZF2   0x04u /* descripteur GIF REGLIST de XYZF2 */
+#define PS2_GS_REG_FOGCOL   0x3Du
+#define PS2_GS_REG_DIMX     0x44u
+#define PS2_GS_REG_DTHE     0x45u
+/* F : 255 = aucun brouillard, 0 = brouillard maximal (inverse d'OpenGL). */
+#define PS2_FOG_START_RATIO 0.45f /* début du brouillard, en fraction de zfar */
+
+/* Matrice de Bayer 4x4 du GS (valeurs signées -4..3, 3 bits chacune, ligne par ligne),
+ * celle recommandée par le manuel GS : filtre le banding du framebuffer 16 bits. */
+static const signed char PS2_DIMX_BAYER[16] = {
+    -4,  2, -3,  3,
+     0, -2,  1, -1,
+    -3,  3, -4,  2,
+     1, -1,  0, -2
+};
+
 typedef struct ps2_draw_cmd_t {
     const r3d_mesh_t *mesh;
     mat4_t            model;
@@ -48,6 +67,8 @@ typedef struct ps2_emit_ctx_t {
     qword_t *q;
     qword_t *q_limit;
     bool     translucent;
+    float    fog_start;
+    float    fog_end;
 } ps2_emit_ctx_t;
 
 static bool           g_tex_used[PS2_MAX_TEXTURES];
@@ -104,6 +125,44 @@ static qword_t *ps2_set_ztest(qword_t *q, int method) {
     return q;
 }
 
+static qword_t *ps2_set_ad(qword_t *q, u64 data, u64 reg) {
+    q->dw[0] = GIF_SET_TAG(1, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    q->dw[0] = data;
+    q->dw[1] = reg;
+    ++q;
+    return q;
+}
+
+/* DIMX : DIMij = bits [4*(4*i+j) .. +2], complément à 2 sur 3 bits. */
+static u64 ps2_dimx_value(void) {
+    u64 v = 0;
+    int i;
+    for (i = 0; i < 16; ++i) {
+        v |= ((u64)((unsigned)PS2_DIMX_BAYER[i] & 7u)) << (4 * i);
+    }
+    return v;
+}
+
+/* Active le dithering matériel 4x4 (3D) ; appelé après draw_setup_environment(),
+ * qui force DTHE=0 à chaque frame. */
+static qword_t *ps2_set_dither(qword_t *q, int enable) {
+    if (enable) q = ps2_set_ad(q, ps2_dimx_value(), PS2_GS_REG_DIMX);
+    return ps2_set_ad(q, enable ? 1u : 0u, PS2_GS_REG_DTHE);
+}
+
+/* Facteur de brouillard GS depuis inv_w = 1/w : linéaire entre start et zfar. */
+static u8 ps2_fog_factor(float inv_w, float fog_start, float fog_end) {
+    float w, f;
+    if (inv_w <= 0.0f) return 0u;
+    w = 1.0f / inv_w;
+    if (w <= fog_start) return 255u;
+    if (w >= fog_end) return 0u;
+    f = (fog_end - w) / (fog_end - fog_start);
+    return (u8)(f * 255.0f);
+}
+
 static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
                                     float sx, float sy, u32 z24) {
     int ix = ps2_ftoi4(2048.0f - (float)(PS2_FB_W / 2) + sx);
@@ -126,16 +185,24 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     }
 
     q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
-    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+    q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)PS2_GIF_REG_XYZF2 << 4);
     ++q;
 
     for (k = 0; k < 3; ++k) {
         u32 z24 = (u32)(tri->v[k].inv_w * 1677721.0f);
         if (z24 < 1u) z24 = 1u;
         if (z24 > 0x00FFFFFFu) z24 = 0x00FFFFFFu;
-        q = ps2_emit_rgbaq_xyz2(q,
-                                tri->v[k].r, tri->v[k].g, tri->v[k].b, tri->v[k].a,
-                                tri->v[k].sx, tri->v[k].sy, z24);
+        {
+            int ix = ps2_ftoi4(2048.0f - (float)(PS2_FB_W / 2) + tri->v[k].sx);
+            int iy = ps2_ftoi4(2048.0f - (float)(PS2_FB_H / 2) + tri->v[k].sy);
+            u64 f  = ps2_fog_factor(tri->v[k].inv_w, ctx->fog_start, ctx->fog_end);
+            q->dw[0] = GS_SET_RGBAQ(tri->v[k].r, tri->v[k].g, tri->v[k].b,
+                                    (u8)(tri->v[k].a >> 1), 0x3F800000u);
+            /* XYZF2 : X[15:0] Y[31:16] Z[55:32] F[63:56] */
+            q->dw[1] = ((u64)((u32)ix & 0xFFFFu)) | (((u64)((u32)iy & 0xFFFFu)) << 16) |
+                       (((u64)z24) << 32) | (f << 56);
+            ++q;
+        }
     }
     ctx->q = q;
 }
@@ -360,14 +427,22 @@ void r3d_end_frame(void) {
                    (float)PS2_FB_W, (float)PS2_FB_H,
                    g_clear_color.r, g_clear_color.g, g_clear_color.b);
 
+    /* 3D : dithering 4x4 + brouillard (FOGCOL = couleur de fond). draw_setup_environment()
+     * a posé DTHE=0 ; on le réactive ici et on le repasse à 0 avant le HUD. */
+    q = ps2_set_dither(q, 1);
+    q = ps2_set_ad(q, (u64)g_clear_color.r | ((u64)g_clear_color.g << 8) |
+                      ((u64)g_clear_color.b << 16), PS2_GS_REG_FOGCOL);
+
     emit.q = q;
     emit.q_limit = q_limit;
+    emit.fog_end = (g_cam.zfar > g_cam.znear) ? g_cam.zfar : 100.0f;
+    emit.fog_start = emit.fog_end * PS2_FOG_START_RATIO;
 
     /* Pass 0: opaque 3D, Pass 1: translucent 3D */
     for (pass = 0; pass < 2; ++pass) {
         bool want_tr = (pass == 1);
         emit.q = ps2_set_prim(emit.q, GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD,
-                                                  0, 0, want_tr ? 1 : 0, 0, 0, 0, 0));
+                                                  0, 1, want_tr ? 1 : 0, 0, 0, 0, 0));
         emit.translucent = want_tr;
         for (i = 0; i < g_draw_count; ++i) {
             const ps2_draw_cmd_t *cmd = &g_draws[i];
@@ -382,8 +457,9 @@ void r3d_end_frame(void) {
 
     /* 2D HUD pass */
     q = emit.q;
+    q = ps2_set_dither(q, 0); /* texte et bordures nets */
     q = ps2_set_ztest(q, ZTEST_METHOD_ALLPASS);
-    q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, 0, 0, 1, 0, 0, 0, 0));
+    q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, 0, 0 /* FGE=0 */, 1, 0, 0, 0, 0));
 
     hud_batch.tag = NULL;
     hud_batch.nloop = 0;
