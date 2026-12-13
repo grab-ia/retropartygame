@@ -389,8 +389,8 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(o->x, o->y + sinf(ctx->elapsed_time * 4.0f + o->phase) * 0.15f, o->z),
                          vec3_make(DCG_PI * 0.5f, ctx->elapsed_time * 2.5f, 0.0f),
                          vec3_make(0.9f, 1.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_ring, &m, R3D_COLOR_CYAN, R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(64, 224, 255, 220), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
 
@@ -410,7 +410,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(r->pos,
                      vec3_make(0.0f, steer_yaw, bank),
                      vec3_make(0.65f, 0.65f, 0.65f));
-        r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
     }
 
     r3d_begin_2d();
