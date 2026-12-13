@@ -239,15 +239,33 @@ static void test_meshes_textures_audio(void) {
         assert(audio_synth_get_sfx_length((dcg_sfx_id_t)i) >= 64);
         assert(audio_synth_get_sfx_pcm((dcg_sfx_id_t)i) != NULL);
     }
-    audio_mixer_play(SFX_WIN_FANFARE, 1.0f, 1.0f);
+
+    /* Verify procedural chiptune sequencer renders non-silent audio without SFX */
     audio_mixer_render(pcm, 1024);
     nonzero = 0;
     for (i = 0; i < 1024; ++i) {
         if (pcm[i] != 0) ++nonzero;
     }
-    assert(nonzero > 100);
+    assert(nonzero > 200);
+
+    /* Verify Q16.16/Q8 8-voice polyphony, pitch clamping, and track cues without clipping wrap */
+    for (i = 0; i < DCG_AUDIO_MAX_VOICES; ++i) {
+        audio_mixer_play((dcg_sfx_id_t)(i % SFX_COUNT), 1.5f, (i & 1) ? 0.35f : 2.5f);
+    }
+    audio_mixer_play(SFX_COUNTDOWN_GO, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    audio_mixer_play(SFX_WIN_FANFARE, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    audio_mixer_play(SFX_MENU_CONFIRM, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    nonzero = 0;
+    for (i = 0; i < 1024; ++i) {
+        if (pcm[i] != 0) ++nonzero;
+        assert(pcm[i] >= -32767 && pcm[i] <= 32767);
+    }
+    assert(nonzero > 200);
     audio_synth_shutdown();
-    printf("[PASS] procedural meshes, textures & audio synth\n");
+    printf("[PASS] procedural meshes, textures & fixed-point audio/chiptune\n");
 }
 
 static void test_input_and_rankings(void) {
