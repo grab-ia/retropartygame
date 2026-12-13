@@ -59,6 +59,8 @@ typedef struct ps2_emit_ctx_t {
     bool     tme;      /* PRIM courant texturé (STQ) ? */
     int      cur_tex;  /* texture actuellement liée en TEX0_1/TEX1_1, -1 = aucune */
     bool     no_dw;    /* ZBUF_1.ZMSK courant (R3D_FLAG_NO_DEPTH_WRITE) */
+    bool     split_spec; /* spéculaire retiré de la couleur sommet (rendu en passe 0b) */
+    bool     spec_only;  /* passe 0b : couleur = spéculaire seul, alpha 255 (>>1 dans ps2_emit_rgbaq_xyz2 -> GS 0x7F), TME=0 */
 } ps2_emit_ctx_t;
 
 /* Texture résidente en VRAM GS (#22). vram_ok = false : repli Gouraud / glyphes non texturés. */
@@ -382,16 +384,28 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         poly_a[k].t = v->v * v->inv_w;
         /* Spéculaire (R3D_FLAG_SPECULAR) : ajouté à la couleur sommet, saturé à 255 par le clamp
          * ultérieur ; v->spec vaut 0 sans le flag. */
-        poly_a[k].r = (float)(v->r + ((v->spec >> 16) & 0xFFu));
-        poly_a[k].g = (float)(v->g + ((v->spec >> 8) & 0xFFu));
-        poly_a[k].b = (float)(v->b + (v->spec & 0xFFu));
+        if (ctx->spec_only) {
+            /* Passe 0b : reflet pur, As = 0x80 (1.0) pour l'additif (Cs*As + Cd). */
+            poly_a[k].r = (float)((v->spec >> 16) & 0xFFu);
+            poly_a[k].g = (float)((v->spec >> 8) & 0xFFu);
+            poly_a[k].b = (float)(v->spec & 0xFFu);
+        } else if (ctx->split_spec) {
+            poly_a[k].r = (float)v->r;
+            poly_a[k].g = (float)v->g;
+            poly_a[k].b = (float)v->b;
+        } else {
+            poly_a[k].r = (float)(v->r + ((v->spec >> 16) & 0xFFu));
+            poly_a[k].g = (float)(v->g + ((v->spec >> 8) & 0xFFu));
+            poly_a[k].b = (float)(v->b + (v->spec & 0xFFu));
+        }
         if (poly_a[k].r > 255.0f) poly_a[k].r = 255.0f;
         if (poly_a[k].g > 255.0f) poly_a[k].g = 255.0f;
         if (poly_a[k].b > 255.0f) poly_a[k].b = 255.0f;
-        poly_a[k].a = (float)v->a;
+        poly_a[k].a = ctx->spec_only ? 255.0f : (float)v->a;
         if (v->sx < min_x || v->sx > max_x || v->sy < min_y || v->sy > max_y) inside = false;
     }
     n = 3;
+    if (ctx->spec_only && (tri->v[0].spec | tri->v[1].spec | tri->v[2].spec) == 0u) return;
 
     /* Les triangles proches de la caméra (clippés au near-plane) peuvent avoir des sommets
      * à des milliers de pixels : hors de [0, 4096) en coordonnées GS ils « bouclent » et
@@ -845,6 +859,8 @@ void r3d_end_frame(void) {
 
     emit.q = q;
     emit.q_limit = q_limit;
+    emit.split_spec = false;
+    emit.spec_only = false;
 
     /* Pass 0: opaque 3D, Pass 1: translucent 3D (alpha), Pass 2: additif (ALPHA_1 = 0x48) */
     for (pass = 0; pass < 3; ++pass) {
@@ -872,6 +888,8 @@ void r3d_end_frame(void) {
             if (is_tr != want_tr || (want_tr && is_add != want_add)) continue;
             ps2_sync_zmask(&emit, cmd->flags);
             ps2_bind_3d(&emit, cmd->tex);
+            /* Texturé + SPECULAR : reflet rendu à part (passe 0b), pas modulé par la texture. */
+            emit.split_spec = !want_tr && (cmd->flags & R3D_FLAG_SPECULAR) != 0u && ps2_tex_ready(cmd->tex);
             sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
                                        g_cam.znear, &g_light, cmd->tint, cmd->flags,
                                        (float)PS2_FB_W, (float)PS2_FB_H,
@@ -881,6 +899,37 @@ void r3d_end_frame(void) {
         if (emit.no_dw) {
             emit.q = ps2_set_zmask(emit.q, false);
             emit.no_dw = false;
+        }
+        emit.split_spec = false;
+
+        if (pass == 0) {
+            /* Passe 0b : spéculaire séparé des maillages texturés (additif, sans texture, ZMSK=1,
+             * ZTEST GEQUAL : mêmes sommets que la passe 0, donc Z égal qui passe). */
+            u64 regs[2], vals[2];
+            bool any = false;
+            for (j = 0; j < n_iter && !any; ++j) {
+                const ps2_draw_cmd_t *c0 = &g_draws[g_opaque_order[j]];
+                any = (c0->flags & R3D_FLAG_SPECULAR) != 0u && ps2_tex_ready(c0->tex);
+            }
+            if (any && emit.q + 16 < emit.q_limit) {
+                regs[0] = PS2_GSREG_ALPHA_1;  vals[0] = PS2_ALPHA_ADD;
+                regs[1] = PS2_GSREG_COLCLAMP; vals[1] = 1u;
+                emit.q = ps2_set_regs(emit.q, 2, regs, vals);
+                emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, true));
+                emit.q = ps2_set_zmask(emit.q, true);
+                emit.tme = false;
+                emit.spec_only = true;
+                for (j = 0; j < n_iter; ++j) {
+                    const ps2_draw_cmd_t *cmd = &g_draws[g_opaque_order[j]];
+                    if ((cmd->flags & R3D_FLAG_SPECULAR) == 0u || !ps2_tex_ready(cmd->tex)) continue;
+                    sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
+                                               g_cam.znear, &g_light, cmd->tint, cmd->flags,
+                                               (float)PS2_FB_W, (float)PS2_FB_H,
+                                               ps2_emit_tri, &emit);
+                }
+                emit.spec_only = false;
+                emit.q = ps2_set_zmask(emit.q, false);
+            }
         }
     }
 
