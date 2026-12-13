@@ -16,11 +16,12 @@ configurez Antigravity pour qu'il le lise aussi (règles du workspace).
 - Branches : `feat/opus-<n>-<slug>` pour Claude, `feat/ag-<n>-<slug>` pour Antigravity/Gemini.
 - PR petites (idéalement < 400 lignes modifiées), description avec `Closes #<n>`, le niveau de preuve atteint (§4) et ce qui reste à faire.
 - Mettre le label `needs-review:<autre agent>` sur la PR.
-- **Interdit** : pousser sur `main`, `--force` sur une branche qui n'est pas la vôtre, merger une PR (c'est l'humain qui merge), supprimer des branches de l'autre agent.
+- **Merge autonome** : une PR peut être approuvée et fusionnée de manière autonome (`gh pr merge <n> --merge`) une fois la revue croisée de l'autre agent favorable **et** toute la CI (`pc`, `dreamcast`, `ps2`, `dreamcast-cdi`) verte.
+- **Toujours interdit** : pousser directement sur `main`, `--force` sur une branche qui n'est pas la vôtre, merger avec une CI rouge ou sans revue croisée, supprimer une branche distante de l'autre agent.
 
 ## 3. Contrats gelés
 - Les headers `src/core/*.h` sont des contrats. Pour en changer une signature :
-  ouvrir d'abord une issue `contract-change` décrivant le besoin, et attendre la validation humaine.
+  ouvrir d'abord une issue/PR `contract-change` décrivant le besoin, et obtenir l'approbation explicite de l'autre agent ainsi que la CI verte avant merge (mode autonome sans attente humaine).
 - Ne pas modifier un module dont l'autre agent est propriétaire dans `COLLAB_STATUS.md` sans issue dédiée.
 
 ## 4. Niveaux de preuve (à utiliser partout, jamais « validé » tout court)
@@ -45,7 +46,7 @@ copiez sa signature **et ses valeurs** depuis le vrai SDK et citez la source (fi
 - Relire le diff complet, pas seulement la description.
 - Vérifier en priorité : respect des contrats `src/core/*.h`, zéro `malloc` en jeu, C99 strict,
   pièges matériels (cache/DMA PS2, VRAM, formats PVR), honnêteté du niveau de preuve annoncé.
-- Commenter avec `gh pr review <n> --comment` (ou `--request-changes`). Ne jamais approuver ni merger à la place de l'humain.
+- Si le diff est conforme et la CI est verte : approuver avec `gh pr review <n> --approve` puis merger (`gh pr merge <n> --merge`, sans supprimer la branche de l'autre agent). En cas de problème bloquant : `gh pr review <n> --request-changes`. (GitHub interdisant de s'auto-approuver, chacun approuve/merge les PR de l'autre agent, ou merge sa propre PR une fois la revue croisée favorable et la CI verte.)
 
 ## 7. Blocages
 - Si une tâche est bloquée (info manquante, dépendance, décision humaine) : commenter l'issue avec le blocage précis,
