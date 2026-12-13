@@ -10,6 +10,7 @@
 #include <gs_gp.h>
 #include <gs_psm.h>
 #include <kernel.h>
+#include <math.h>
 #include <packet.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -76,6 +77,10 @@ typedef struct ps2_tex_t {
 #define PS2_GSREG_TEX1_1    0x14u
 #define PS2_GSREG_CLAMP_1   0x08u
 #define PS2_GSREG_TEXFLUSH  0x3Fu
+#define PS2_GSREG_XYZF2     0x04u /* GS manual §4.2 : XYZF2 = XYZ (24 bits) + F (bits 56..63) */
+#define PS2_GSREG_FOGCOL    0x3Du
+#define PS2_GSREG_DIMX      0x44u
+#define PS2_GSREG_DTHE      0x45u
 #define PS2_GSREG_BITBLTBUF 0x50u
 #define PS2_GSREG_TRXPOS    0x51u
 #define PS2_GSREG_TRXREG    0x52u
@@ -100,6 +105,64 @@ static void ps2_report_overflow(unsigned kind, const char *what) {
     if (g_overflow_reported & kind) return;
     g_overflow_reported |= kind;
     printf("[render3d_ps2] capacite depassee (%s) : elements ignores\n", what);
+}
+
+/* Brouillard exponentiel carré, aligné sur PC (GL_FOG_EXP2) et Dreamcast : f = exp(-(d*k)^2).
+ * Sur le GS, F = 255 -> pas de brouillard, F = 0 -> brouillard total (inverse d'OpenGL).
+ * LUT (distance vue 0..PS2_FOG_DIST_MAX, interpolée) : évite un expf par sommet. */
+#define PS2_FOG_DENSITY  0.018f
+#define PS2_FOG_LUT_N    128
+#define PS2_FOG_DIST_MAX 256.0f
+static float g_fog_lut[PS2_FOG_LUT_N + 1];
+
+static void ps2_fog_init(void) {
+    int i;
+    for (i = 0; i <= PS2_FOG_LUT_N; ++i) {
+        float d = PS2_FOG_DIST_MAX * (float)i / (float)PS2_FOG_LUT_N;
+        float x = PS2_FOG_DENSITY * d;
+        g_fog_lut[i] = expf(-x * x);
+    }
+}
+
+static u64 ps2_fog_f(float inv_w) {
+    float d, t, f;
+    int i;
+    if (inv_w <= 0.0f) return 0u;
+    d = 1.0f / inv_w;
+    if (d >= PS2_FOG_DIST_MAX) return (u64)(g_fog_lut[PS2_FOG_LUT_N] * 255.0f) & 0xFFu;
+    t = d * ((float)PS2_FOG_LUT_N / PS2_FOG_DIST_MAX);
+    i = (int)t;
+    f = g_fog_lut[i] + (g_fog_lut[i + 1] - g_fog_lut[i]) * (t - (float)i);
+    if (f < 0.0f) f = 0.0f;
+    if (f > 1.0f) f = 1.0f;
+    return (u64)(f * 255.0f + 0.5f) & 0xFFu;
+}
+
+/* Matrice de dithering Bayer 4x4 (cellules signées -4..+3, 3 bits chacune). On ne passe pas
+ * par GS_SET_DIMX : son masque 0x03 tronquerait les cellules à 2 bits. DIMXij : bits 4*(4*i+j). */
+static u64 ps2_dimx_value(void) {
+    static const int m[4][4] = { { -4,  2, -3,  3 }, {  0, -2,  1, -1 },
+                                 { -3,  3, -4,  2 }, {  1, -1,  0, -2 } };
+    u64 v = 0u;
+    int i, j;
+    for (i = 0; i < 4; ++i)
+        for (j = 0; j < 4; ++j)
+            v |= (u64)((unsigned)m[i][j] & 7u) << (4 * (4 * i + j));
+    return v;
+}
+
+/* Écrit n registres A+D (adresse, valeur). */
+static qword_t *ps2_set_regs(qword_t *q, int n, const u64 *reg, const u64 *val) {
+    int k;
+    q->dw[0] = GIF_SET_TAG(n, 0, 0, 0, GIF_FLG_PACKED, 1);
+    q->dw[1] = GIF_REG_AD;
+    ++q;
+    for (k = 0; k < n; ++k) {
+        q->dw[0] = val[k];
+        q->dw[1] = reg[k];
+        ++q;
+    }
+    return q;
 }
 
 static framebuffer_t  g_fb[2];
@@ -156,7 +219,8 @@ static u32 ps2_f2u(float f) {
 }
 
 static u64 ps2_prim_tri(bool tme, bool abe) {
-    return GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD, tme ? 1 : 0, 0, abe ? 1 : 0, 0, 0, 0, 0);
+    /* FGE=1 : brouillard matériel actif sur toute la passe 3D (F porté par XYZF2). */
+    return GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD, tme ? 1 : 0, 1, abe ? 1 : 0, 0, 0, 0, 0);
 }
 
 /* Poser TEX0_1 + TEX1_1 (bilinéaire ou plus proche voisin). */
@@ -297,7 +361,7 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
              * S = u/w, T = v/w, Q = 1/w. 3 dwords par sommet, 9 dwords + padding = 5 qwords après le tag. */
             u64 *d;
             q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 3);
-            q->dw[1] = (u64)PS2_GSREG_ST | ((u64)GIF_REG_RGBAQ << 4) | ((u64)GIF_REG_XYZ2 << 8);
+            q->dw[1] = (u64)PS2_GSREG_ST | ((u64)GIF_REG_RGBAQ << 4) | ((u64)PS2_GSREG_XYZF2 << 8);
             ++q;
             d = (u64 *)q;
             for (j = 0; j < 3; ++j) {
@@ -311,14 +375,14 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
                 u32 a = ((u32)(c->a + 0.5f) + 1u) >> 1;
                 *d++ = (u64)ps2_f2u(c->s) | ((u64)ps2_f2u(c->t) << 32);
                 *d++ = GS_SET_RGBAQ(r, g, b, a, ps2_f2u(c->inv_w));
-                *d++ = GS_SET_XYZ(ix, iy, ps2_z24(c->inv_w));
+                *d++ = GS_SET_XYZ(ix, iy, ps2_z24(c->inv_w)) | (ps2_fog_f(c->inv_w) << 56);
             }
             *d = 0u; /* padding du dernier qword */
             q += 5;
             continue;
         }
         q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
-        q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
+        q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)PS2_GSREG_XYZF2 << 4);
         ++q;
         for (j = 0; j < 3; ++j) {
             const ps2_clip_vert_t *c = fan[j];
@@ -326,6 +390,7 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
                                     (uint8_t)(c->r + 0.5f), (uint8_t)(c->g + 0.5f),
                                     (uint8_t)(c->b + 0.5f), (uint8_t)(c->a + 0.5f),
                                     c->sx, c->sy, ps2_z24(c->inv_w));
+            (q - 1)->dw[1] |= ps2_fog_f(c->inv_w) << 56; /* F de XYZF2, calculé après découpage */
         }
     }
     ctx->q = q;
@@ -334,6 +399,7 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
 bool r3d_init(void) {
     int i;
     memset(g_tex, 0, sizeof(g_tex));
+    ps2_fog_init();
 
     dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0);
     dma_channel_fast_waits(DMA_CHANNEL_GIF);
@@ -700,14 +766,24 @@ void r3d_end_frame(void) {
                    (float)PS2_FB_W, (float)PS2_FB_H,
                    g_clear_color.r, g_clear_color.g, g_clear_color.b);
 
+    {
+        /* Après le clear (couleur unie) : dithering 4x4 + brouillard FOGCOL = couleur de fond.
+         * draw_setup_environment() remet DTHE/FOGCOL à 0 à chaque frame, d'où la réécriture ici. */
+        u64 regs[3], vals[3];
+        regs[0] = PS2_GSREG_DIMX;   vals[0] = ps2_dimx_value();
+        regs[1] = PS2_GSREG_FOGCOL; vals[1] = (u64)g_clear_color.r | ((u64)g_clear_color.g << 8) |
+                                              ((u64)g_clear_color.b << 16);
+        regs[2] = PS2_GSREG_DTHE;   vals[2] = 1u; /* PSMCT16S : dithering actif en 3D */
+        q = ps2_set_regs(q, 3, regs, vals);
+    }
+
     emit.q = q;
     emit.q_limit = q_limit;
 
     /* Pass 0: opaque 3D, Pass 1: translucent 3D */
     for (pass = 0; pass < 2; ++pass) {
         bool want_tr = (pass == 1);
-        emit.q = ps2_set_prim(emit.q, GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD,
-                                                  0, 0, want_tr ? 1 : 0, 0, 0, 0, 0));
+        emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, want_tr));
         emit.translucent = want_tr;
         emit.tme = false;
         emit.cur_tex = -1;
@@ -725,6 +801,11 @@ void r3d_end_frame(void) {
 
     /* 2D HUD pass */
     q = emit.q;
+    {
+        /* HUD : texte et bordures nets -> DTHE=0 ; FGE=0 dans le PRIM sprite ci-dessous. */
+        u64 reg = PS2_GSREG_DTHE, val = 0u;
+        q = ps2_set_regs(q, 1, &reg, &val);
+    }
     q = ps2_set_ztest(q, ZTEST_METHOD_ALLPASS);
     q = ps2_set_prim(q, GS_SET_PRIM(PRIM_SPRITE, PRIM_SHADE_FLAT, 0, 0, 1, 0, 0, 0, 0));
 
