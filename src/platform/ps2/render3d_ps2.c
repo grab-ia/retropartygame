@@ -692,8 +692,7 @@ void r3d_end_frame(void) {
     /* Pass 0: opaque 3D, Pass 1: translucent 3D */
     for (pass = 0; pass < 2; ++pass) {
         bool want_tr = (pass == 1);
-        emit.q = ps2_set_prim(emit.q, GS_SET_PRIM(PRIM_TRIANGLE, PRIM_SHADE_GOURAUD,
-                                                  0, 0, want_tr ? 1 : 0, 0, 0, 0, 0));
+        emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, want_tr));
         emit.translucent = want_tr;
         emit.tme = false;
         emit.cur_tex = -1;
