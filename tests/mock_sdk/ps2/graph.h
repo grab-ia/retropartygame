@@ -4,6 +4,8 @@
 #include "tamtypes.h"
 
 #define GRAPH_ALIGN_PAGE 2048
+/* ps2sdk ee/graph/include/graph.h (master f59ffda) : alignement bloc GS = 64 mots (non revérifié localement, issue #22). */
+#define GRAPH_ALIGN_BLOCK 64
 
 /* Copiés de ps2sdk ee/graph/include/graph.h (master f59ffda, déc. 2026). */
 #define GRAPH_MODE_NTSC 1
