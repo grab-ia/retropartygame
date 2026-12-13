@@ -58,6 +58,7 @@ typedef struct ps2_emit_ctx_t {
     bool     translucent;
     bool     tme;      /* PRIM courant texturé (STQ) ? */
     int      cur_tex;  /* texture actuellement liée en TEX0_1/TEX1_1, -1 = aucune */
+    bool     no_dw;    /* ZBUF_1.ZMSK courant (R3D_FLAG_NO_DEPTH_WRITE) */
 } ps2_emit_ctx_t;
 
 /* Texture résidente en VRAM GS (#22). vram_ok = false : repli Gouraud / glyphes non texturés. */
@@ -76,6 +77,7 @@ typedef struct ps2_tex_t {
 #define PS2_GSREG_TEX0_1    0x06u
 #define PS2_GSREG_TEX1_1    0x14u
 #define PS2_GSREG_CLAMP_1   0x08u
+#define PS2_GSREG_ZBUF_1    0x4Eu /* GS manual §4.2 : ZBUF_1 = ZBP | ZSM<<24 | ZMSK<<32 */
 #define PS2_GSREG_TEXFLUSH  0x3Fu
 #define PS2_GSREG_XYZF2     0x04u /* GS manual §4.2 : XYZF2 = XYZ (24 bits) + F (bits 56..63) */
 #define PS2_GSREG_FOGCOL    0x3Du
@@ -251,6 +253,24 @@ static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest) {
 
 static bool ps2_tex_ready(r3d_tex_t tex) {
     return tex >= 0 && tex < PS2_MAX_TEXTURES && g_tex[tex].used && g_tex[tex].vram_ok;
+}
+
+/* ZBUF_1 complet (ZBP + ZSM + ZMSK) : le registre s'écrit en entier, on ne peut pas ne changer
+ * que le bit ZMSK. ZBP = address >> 11 comme ps2sdk draw_zbuffer() (adresse en mots, page de
+ * 2048 mots) ; à confirmer par la CI ps2 / PCSX2 (le mock ne modélise pas ce registre). */
+static qword_t *ps2_set_zmask(qword_t *q, bool mask) {
+    u64 reg = PS2_GSREG_ZBUF_1;
+    u64 val = (u64)((unsigned)g_zb.address >> 11) | ((u64)(unsigned)g_zb.zsm << 24) |
+              ((u64)(mask ? 1u : 0u) << 32);
+    return ps2_set_regs(q, 1, &reg, &val);
+}
+
+/* Aligne ZMSK sur R3D_FLAG_NO_DEPTH_WRITE du draw courant (1 qword A+D seulement au changement). */
+static void ps2_sync_zmask(ps2_emit_ctx_t *ctx, uint32_t flags) {
+    bool want = (flags & R3D_FLAG_NO_DEPTH_WRITE) != 0u;
+    if (want == ctx->no_dw || ctx->q + 8 >= ctx->q_limit) return;
+    ctx->q = ps2_set_zmask(ctx->q, want);
+    ctx->no_dw = want;
 }
 
 /* Prépare l'état 3D (PRIM texturé ou non + texture liée) avant un mesh. */
@@ -811,16 +831,23 @@ void r3d_end_frame(void) {
         emit.translucent = want_tr;
         emit.tme = false;
         emit.cur_tex = -1;
+        emit.no_dw = false; /* ZMSK=0 en début de passe (restauré en fin de passe) */
         for (i = 0; i < g_draw_count; ++i) {
             const ps2_draw_cmd_t *cmd = &g_draws[i];
             bool is_tr = R3D_FLAGS_IS_TRANSLUCENT(cmd->flags);
             bool is_add = (cmd->flags & R3D_FLAG_ADDITIVE) != 0u;
             if (is_tr != want_tr || (want_tr && is_add != want_add)) continue;
+            ps2_sync_zmask(&emit, cmd->flags);
             ps2_bind_3d(&emit, cmd->tex);
             sw_pipeline_transform_mesh(cmd->mesh, &cmd->model, &g_view, &g_proj,
                                        g_cam.znear, &g_light, cmd->tint, cmd->flags,
                                        (float)PS2_FB_W, (float)PS2_FB_H,
                                        ps2_emit_tri, &emit);
+        }
+        /* Restaure ZMSK=0 avant la passe suivante / le HUD (Z toujours écrit par défaut). */
+        if (emit.no_dw) {
+            emit.q = ps2_set_zmask(emit.q, false);
+            emit.no_dw = false;
         }
     }
 
