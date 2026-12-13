@@ -20,10 +20,13 @@ extern unsigned int  size_audsrv_irx;
 #define PS2_AUDIO_MAX_OUT_FRAMES  960   /* 48000 / 50 Hz (PAL) */
 #define PS2_AUDIO_SRC_MAX         520   /* ~442 échantillons source + report + marge */
 #define PS2_AUDIO_STEP            ((int32_t)(((int64_t)DCG_AUDIO_SAMPLE_RATE << 16) / PS2_AUDIO_OUT_RATE))
-#define PS2_AUDIO_QUEUE_LOW       2048  /* octets : en dessous, on produit une 2e trame */
-#define PS2_AUDIO_QUEUE_HIGH      8192  /* octets : au dessus, on saute la trame */
+/* Ring buffer audsrv 48 kHz stéréo = 20480 octets. On garde la file entre ~4096 et
+ * ~12288 octets, soit un espace libre entre 8192 et 16384 octets. */
+#define PS2_AUDIO_AVAIL_MIN       8192  /* octets libres : en dessous, on saute la trame */
+#define PS2_AUDIO_AVAIL_CATCHUP   16384 /* octets libres : au dessus, on produit 2 trames */
 
 static bool    g_ps2_audio_ready = false;
+static bool    g_ps2_audio_started = false;
 static int16_t g_ps2_src[PS2_AUDIO_SRC_MAX];
 static int16_t g_ps2_out[PS2_AUDIO_MAX_OUT_FRAMES * 2];
 static int     g_ps2_src_have = 1;   /* g_ps2_src[0] = dernier échantillon reporté */
@@ -54,6 +57,7 @@ bool audio_init(void) {
 
     g_ps2_refresh_hz = (graph_get_region() == GRAPH_MODE_PAL) ? 50 : 60;
     g_ps2_sample_accum = 0;
+    g_ps2_audio_started = false;
     g_ps2_src[0] = 0;
     g_ps2_src_have = 1;
     g_ps2_pos = 0;
@@ -124,7 +128,7 @@ static void ps2_audio_push(int n) {
 }
 
 void audio_update(void) {
-    int n, queued;
+    int n, avail;
     if (!g_ps2_audio_ready) return;
 
     /* 48000/60 = 800, 48000/50 = 960 trames : toujours entier. */
@@ -133,12 +137,18 @@ void audio_update(void) {
     g_ps2_sample_accum -= n * g_ps2_refresh_hz;
     if (n > PS2_AUDIO_MAX_OUT_FRAMES) n = PS2_AUDIO_MAX_OUT_FRAMES;
 
-    /* Régulation : évite le blocage/le débordement si trop rempli, et comble
-     * les sous-alimentations. */
-    queued = audsrv_queued();
-    if (queued > PS2_AUDIO_QUEUE_HIGH || audsrv_available() < n * 4) return;
+    /* Régulation sur l'espace libre (un seul appel RPC). Au boot, audsrv_queued()
+     * vaut 10240 tant que playing == 0 (readpos n'avance qu'après le premier
+     * audsrv_play_audio) : le premier push est donc inconditionnel. */
+    avail = audsrv_available();
+    if (g_ps2_audio_started &&
+        (avail < PS2_AUDIO_AVAIL_MIN || avail < n * 4)) {
+        return;
+    }
     ps2_audio_push(n);
-    if (queued < PS2_AUDIO_QUEUE_LOW && audsrv_available() >= n * 4) {
+    g_ps2_audio_started = true;
+    /* Rattrapage si la file est tombée sous ~4096 octets. */
+    if (avail >= PS2_AUDIO_AVAIL_CATCHUP && (avail - n * 4) >= n * 4) {
         ps2_audio_push(n);
     }
 }
