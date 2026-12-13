@@ -42,11 +42,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ELF PS2 (vraie toolchain, niveau L1)
         run: ./scripts/build_ps2.sh
+      # Nom distinct par plateforme + contrôle de l'architecture (e_machine 8 = MIPS / EE).
+      - name: Vérifier et nommer l'ELF PS2
+        run: |
+          m=$(od -An -t u2 -j 18 -N 2 src/platform/ps2/dreamcastagne.elf | tr -d ' ')
+          echo "e_machine=$m"
+          [ "$m" = "8" ] || { echo "ELF PS2 inattendu (e_machine=$m, attendu 8 = MIPS)"; exit 1; }
+          mkdir -p dist && cp src/platform/ps2/dreamcastagne.elf dist/dreamcastagne-ps2.elf
       - uses: actions/upload-artifact@v4
         with:
           name: dreamcastagne-ps2
-          path: src/platform/ps2/dreamcastagne.elf
-          if-no-files-found: warn
+          path: dist/dreamcastagne-ps2.elf
+          if-no-files-found: error
 
   dreamcast:
     name: dreamcast
@@ -64,8 +71,17 @@ jobs:
             [ -f "$f" ] && source "$f" && break
           done
           ./scripts/build_dc.sh
+      # Nom distinct par plateforme + contrôle de l'architecture (e_machine 42 = SuperH / SH-4).
+      # Cet ELF se lance dans un émulateur Dreamcast (Flycast...), pas dans PCSX2.
+      - name: Vérifier et nommer l'ELF Dreamcast
+        shell: bash
+        run: |
+          m=$(od -An -t u2 -j 18 -N 2 src/platform/dreamcast/dreamcastagne.elf | tr -d ' ')
+          echo "e_machine=$m"
+          [ "$m" = "42" ] || { echo "ELF Dreamcast inattendu (e_machine=$m, attendu 42 = SuperH)"; exit 1; }
+          mkdir -p dist && cp src/platform/dreamcast/dreamcastagne.elf dist/dreamcastagne-dc.elf
       - uses: actions/upload-artifact@v4
         with:
           name: dreamcastagne-dc
-          path: src/platform/dreamcast/dreamcastagne.elf
-          if-no-files-found: warn
+          path: dist/dreamcastagne-dc.elf
+          if-no-files-found: error
