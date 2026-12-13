@@ -83,3 +83,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #10 : PS2 multitap réel (XSIO2MAN/XMTAPMAN/XPADMAN + libmtap), joueurs 3 et 4, repli à 2 joueurs (niveau L1 via CI `ps2`)
 - [2026-12-13] Claude #11 : PS2 son réel (rom0:LIBSD + audsrv.irx embarqué via bin2c, patch LMB), échantillons par frame selon PAL/NTSC (niveau L1 via CI `ps2`)
 - [2026-12-13] Antigravity #12 : extension 2–8 joueurs, 3 nouveaux mini-jeux 3D (`bomb_tag`, `color_floor`, `king_hill`), alignement `tests/mock_sdk/dc` sur KallistiOS `60229d9` (#7), niveaux de preuve `L0`–`L3` (#8) (niveau L0 local / L1 CI attendu)
+- [2026-12-13] Claude #14 : PS2 `PS2_MAX_QUADS` 512 → 1024 (HUD 8 joueurs tronqué), dépassements signalés, budget de rendu vérifié par `make test` (niveau L1 via CI `ps2`)
