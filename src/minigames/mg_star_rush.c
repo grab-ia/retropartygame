@@ -410,9 +410,15 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_NONE);
 
     for (i = 0; i < 4; ++i) {
+        r3d_color_t bc = DCG_PLAYER_COLORS[i];
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.45f, BUMPER_POS[i][1]),
                      vec3_make(0, 0, 0), vec3_make(0.75f, 0.45f, 0.75f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, DCG_PLAYER_COLORS[i], R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_cylinder, &m, bc, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+
+        m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.05f, BUMPER_POS[i][1]),
+                     vec3_make(0, ctx->elapsed_time * 3.0f, 0), vec3_make(1.12f, 1.0f, 1.12f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(bc.r, bc.g, bc.b, 175), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
@@ -427,6 +433,12 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 52, 48, 220),
                           R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+
+            m = mat4_trs(vec3_make(mt->target.x, mt->y * 0.5f, mt->target.z),
+                         vec3_make(0, 0, 0), vec3_make(0.11f, mt->y * 0.5f, 0.11f));
+            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgba(255, 84, 52, 95),
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+
             m = mat4_trs(vec3_make(mt->target.x, mt->y, mt->target.z),
                          vec3_make(ctx->elapsed_time * 5.0f, 0, 0),
                          vec3_make(0.75f, 0.75f, 0.75f));
@@ -457,13 +469,26 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(s->pos.x, s->pos.y + sinf(s->spin) * 0.08f, s->pos.z),
                      vec3_make(0.0f, s->spin, 0.0f),
                      vec3_make(sc, sc, sc));
-        r3d_draw_mesh(&a->mesh_star, &m, col, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_star, &m, col, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+
+        if (s->value > 1) {
+            m = mat4_trs(vec3_make(s->pos.x, s->pos.y + sinf(s->spin) * 0.08f, s->pos.z),
+                         vec3_make(DCG_PI * 0.35f, s->spin * 1.3f, 0.0f),
+                         vec3_make(sc * 1.15f, 1.0f, sc * 1.15f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(col.r, col.g, col.b, 190), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
     }
 
     for (i = 0; i < n; ++i) {
         const sr_player_t *p = &st->p[i];
         float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         float bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
+        m = mat4_trs(vec3_make(p->pos.x, 0.03f, p->pos.z), vec3_make(0, 0, 0),
+                     vec3_make(0.56f, 1.0f, 0.56f));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, dcg_clampf(spd * 0.022f, 0.0f, 0.22f),
                               ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
     }

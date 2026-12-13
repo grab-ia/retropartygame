@@ -376,16 +376,32 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_SPECULAR);
     }
 
-    /* Giant floating Target Color Beacon above far side */
+    /* 4 Corner neon stage pylons + Target Color Beacon with additive halo ring */
     {
         r3d_color_t bc = (st->phase == CF_PHASE_IDLE) ? R3D_COLOR_WHITE : CF_HUES[st->target_color];
-        m = mat4_trs(vec3_make(0.0f, 4.4f + sinf(ctx->elapsed_time * 3.0f) * 0.2f, -8.5f),
+        float by = 4.4f + sinf(ctx->elapsed_time * 3.0f) * 0.2f;
+        for (i = 0; i < 4; ++i) {
+            float px = (i & 1) ? 8.6f : -8.6f;
+            float pz = (i & 2) ? 8.6f : -8.6f;
+            m = mat4_trs(vec3_make(px, 0.8f, pz), vec3_make(0, 0, 0), vec3_make(0.45f, 1.0f, 0.45f));
+            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(60, 72, 114), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+            m = mat4_trs(vec3_make(px, 2.05f, pz), vec3_make(0, 0, 0), vec3_make(0.38f, 0.38f, 0.38f));
+            r3d_draw_mesh(&a->mesh_sphere, &m, bc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        }
+
+        m = mat4_trs(vec3_make(0.0f, by, -8.5f),
                      vec3_make(ctx->elapsed_time * 1.4f, ctx->elapsed_time * 2.2f, 0.0f),
                      vec3_make(1.5f, 1.5f, 1.5f));
-        r3d_draw_mesh(&a->mesh_cube, &m, bc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_cube, &m, bc, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+
+        m = mat4_trs(vec3_make(0.0f, by, -8.5f),
+                     vec3_make(0.55f, ctx->elapsed_time * 3.2f, 0.35f),
+                     vec3_make(2.15f, 1.0f, 2.15f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(bc.r, bc.g, bc.b, 200), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Players */
+    /* Players & grounded contact shadows on active tiles */
     for (i = 0; i < n; ++i) {
         const cf_player_t *p = &st->p[i];
         float spd, bob, tilt;
@@ -393,6 +409,12 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
         tilt = p->falling ? 0.85f : dcg_clampf(spd * 0.022f, 0.0f, 0.22f);
+        if (!p->falling && pos_on_safe_tile(st, p->pos.x, p->pos.z)) {
+            m = mat4_trs(vec3_make(p->pos.x, 0.025f, p->pos.z), vec3_make(0, 0, 0),
+                         vec3_make(0.56f, 1.0f, 0.56f));
+            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+        }
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
                               ctx->players[i].color, p->dash_timer > 0.0f, false);
     }

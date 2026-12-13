@@ -347,15 +347,23 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(0.4f, 0.7f, 20.0f));
             r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+
+            m = mat4_trs(vec3_make(-SLALOM_HALF_W - 0.55f, 1.5f, seg_z),
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.42f, 2.8f, 0.42f));
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(72, 78, 125), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+
+            m = mat4_trs(vec3_make(SLALOM_HALF_W + 0.55f, 1.5f, seg_z),
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.42f, 2.8f, 0.42f));
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(72, 78, 125), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         }
     }
 
     if (st->cam_z - -(SLALOM_TRACK_LEN) < 95.0f) {
         float fz = -SLALOM_TRACK_LEN;
         m = mat4_trs(vec3_make(-SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.8f, 4.4f, 0.8f));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_SPECULAR);
         m = mat4_trs(vec3_make(SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.8f, 4.4f, 0.8f));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_SPECULAR);
         m = mat4_trs(vec3_make(0.0f, 4.2f, fz), vec3_make(0,0,0), vec3_make(SLALOM_HALF_W * 2.0f + 1.0f, 1.0f, 0.8f));
         r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_checker, R3D_FLAG_UNLIT);
     }
@@ -369,7 +377,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, ctx->elapsed_time * 1.2f, 0.0f),
                          vec3_make(o->half_w * 2.0f, o->half_h * 2.0f, 1.2f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(245, 72, 92), a->tex_hazard, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(245, 72, 92), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_OBS_BEAM) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
@@ -379,7 +387,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(o->half_w * 2.0f, o->half_h * 2.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 160, 32), a->tex_hazard, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 160, 32), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_BOOST_PAD) {
             m = mat4_trs(vec3_make(o->x, 0.04f, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
@@ -411,6 +419,22 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
                      vec3_make(0.0f, steer_yaw, bank),
                      vec3_make(0.65f, 0.65f, 0.65f));
         r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+
+        if (r->turbo_active > 0.0f) {
+            float fl = 0.45f + 0.14f * sinf(ctx->elapsed_time * 36.0f + (float)i);
+            m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 0.85f),
+                         vec3_make(0.0f, steer_yaw, bank),
+                         vec3_make(0.20f, 0.16f, fl));
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(64, 230, 255, 210), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+        }
+        if (r->hit_stun > 0.0f) {
+            m = mat4_trs(vec3_make(r->pos.x, r->pos.y + 0.1f, r->pos.z),
+                         vec3_make(0.0f, ctx->elapsed_time * 12.0f, 0.0f),
+                         vec3_make(0.95f, 1.0f, 0.95f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 110, 64, 185), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
     }
 
     r3d_begin_2d();
