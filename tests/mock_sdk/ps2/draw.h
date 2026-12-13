@@ -3,6 +3,9 @@
 
 #include "tamtypes.h"
 
+/* Copié de ps2sdk ee/draw/include/draw_types.h (master, déc. 2026), inclus par draw.h. */
+#define ftoi4(F) ((int)(((float)F)*16.0f))
+
 #define DRAW_ENABLE               1
 #define DRAW_DISABLE              0
 #define ZTEST_METHOD_ALLPASS      1

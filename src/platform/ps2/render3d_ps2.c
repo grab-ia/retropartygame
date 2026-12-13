@@ -61,7 +61,7 @@ static mat4_t         g_proj;
 static r3d_color_t    g_clear_color;
 static int            g_draw_calls = 0;
 
-static int ftoi4(float v) {
+static int ps2_ftoi4(float v) {
     return (int)(v * 16.0f);
 }
 
@@ -87,8 +87,8 @@ static qword_t *ps2_set_ztest(qword_t *q, int method) {
 
 static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
                                     float sx, float sy, u32 z24) {
-    int ix = ftoi4(2048.0f - (float)(PS2_FB_W / 2) + sx);
-    int iy = ftoi4(2048.0f - (float)(PS2_FB_H / 2) + sy);
+    int ix = ps2_ftoi4(2048.0f - (float)(PS2_FB_W / 2) + sx);
+    int iy = ps2_ftoi4(2048.0f - (float)(PS2_FB_H / 2) + sy);
     u8 gs_a = (u8)(a >> 1);
     q->dw[0] = GS_SET_RGBAQ(r, g, b, gs_a, 0x3F800000u);
     q->dw[1] = GS_SET_XYZ(ix, iy, z24);
