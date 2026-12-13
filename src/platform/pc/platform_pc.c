@@ -186,7 +186,8 @@ void platform_poll_input(dcg_input_t *input) {
             if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN])  { btns |= DCG_BTN_DOWN; ay += 1.0f; }
             if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT])  { btns |= DCG_BTN_LEFT; ax -= 1.0f; }
             if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
-            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_Z] || keys[SDL_SCANCODE_J]) btns |= DCG_BTN_A;
+            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_Z] ||
+                (!g_p2_kbd_active && keys[SDL_SCANCODE_J])) btns |= DCG_BTN_A;
             if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_X]) btns |= DCG_BTN_B;
             if (keys[SDL_SCANCODE_C]) btns |= DCG_BTN_X;
             if (keys[SDL_SCANCODE_V]) btns |= DCG_BTN_Y;
@@ -198,7 +199,6 @@ void platform_poll_input(dcg_input_t *input) {
             if (g_p2_kbd_active) connected = true;
             if (keys[SDL_SCANCODE_I]) { btns |= DCG_BTN_UP; ay -= 1.0f; }
             if (keys[SDL_SCANCODE_K]) { btns |= DCG_BTN_DOWN; ay += 1.0f; }
-            if (keys[SDL_SCANCODE_J] && !keys[SDL_SCANCODE_SPACE]) { /* allow J for P1 A unless P2 active */ }
             if (keys[SDL_SCANCODE_L]) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
             if (keys[SDL_SCANCODE_U]) btns |= DCG_BTN_A;
             if (keys[SDL_SCANCODE_O]) btns |= DCG_BTN_B;

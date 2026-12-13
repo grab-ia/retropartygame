@@ -3,7 +3,8 @@
 
 #include "tamtypes.h"
 
-#define GIF_FLG_PACKED 0
+#define GIF_FLG_PACKED  0
+#define GIF_FLG_REGLIST 1
 #define GIF_REG_RGBAQ  0x01u
 #define GIF_REG_XYZ2   0x05u
 #define GIF_REG_AD     0x0eu

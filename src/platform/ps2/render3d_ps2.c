@@ -91,10 +91,7 @@ static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b,
     int iy = ftoi4(2048.0f - (float)(PS2_FB_H / 2) + sy);
     u8 gs_a = (u8)(a >> 1);
     q->dw[0] = GS_SET_RGBAQ(r, g, b, gs_a, 0x3F800000u);
-    q->dw[1] = 0u;
-    ++q;
-    q->dw[0] = GS_SET_XYZ(ix, iy, z24);
-    q->dw[1] = 0u;
+    q->dw[1] = GS_SET_XYZ(ix, iy, z24);
     ++q;
     return q;
 }
@@ -104,9 +101,9 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     qword_t *q = ctx->q;
     int k;
 
-    if (q + 10 >= ctx->q_limit) return;
+    if (q + 6 >= ctx->q_limit) return;
 
-    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_PACKED, 2);
+    q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
     q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
     ++q;
 
@@ -248,9 +245,9 @@ static qword_t *emit_sprite_2d(qword_t *q, qword_t *q_limit,
     float sy0 = y * ((float)PS2_FB_H / DCG_VIRTUAL_H);
     float sx1 = (x + w) * ((float)PS2_FB_W / DCG_VIRTUAL_W);
     float sy1 = (y + h) * ((float)PS2_FB_H / DCG_VIRTUAL_H);
-    if (q + 6 >= q_limit) return q;
+    if (q + 4 >= q_limit) return q;
 
-    q->dw[0] = GIF_SET_TAG(2, 0, 0, 0, GIF_FLG_PACKED, 2);
+    q->dw[0] = GIF_SET_TAG(2, 0, 0, 0, GIF_FLG_REGLIST, 2);
     q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)GIF_REG_XYZ2 << 4);
     ++q;
     q = ps2_emit_rgbaq_xyz2(q, c.r, c.g, c.b, c.a, sx0, sy0, 1u);

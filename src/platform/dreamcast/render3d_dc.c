@@ -52,7 +52,8 @@ static int           g_draw_calls = 0;
 bool r3d_init(void) {
     pvr_init_params_t params;
     memset(&params, 0, sizeof(params));
-    params.opb_sizes[PVR_BINSIZE_16] = PVR_BINSIZE_16;
+    params.opb_sizes[PVR_LIST_OP_POLY] = PVR_BINSIZE_16;
+    params.opb_sizes[PVR_LIST_TR_POLY] = PVR_BINSIZE_16;
     params.vertex_buf_size = 512 * 1024;
     if (pvr_init(&params) < 0) {
         return false;
