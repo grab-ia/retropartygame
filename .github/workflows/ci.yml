@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pc:
+    name: pc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libgl-dev libgl1-mesa-dri xvfb
+      - name: Build PC (-Werror)
+        run: make pc
+      - name: Tests unitaires + simulation
+        run: make test
+      - name: Vérification consoles (mocks, niveau L0)
+        run: make check-consoles
+      - name: Smoke-test OpenGL
+        run: make smoke
+      - name: Build CMake
+        run: cmake -B build-cmake && cmake --build build-cmake
+
+  ps2:
+    name: ps2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Retirer continue-on-error dès que ce job est vert, et l'ajouter aux checks requis.
+    continue-on-error: true
+    container: ps2dev/ps2dev:latest
+    steps:
+      - name: Outils
+        run: apk add --no-cache bash make git
+      - uses: actions/checkout@v4
+      - name: Build ELF PS2 (vraie toolchain, niveau L1)
+        run: ./scripts/build_ps2.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-ps2
+          path: src/platform/ps2/dreamcastagne.elf
+          if-no-files-found: warn
+
+  dreamcast:
+    name: dreamcast
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    # Image KallistiOS communautaire : vérifiez qu'elle est à jour, ou remplacez-la par votre
+    # propre image construite avec dc-chain (voir la doc KallistiOS).
+    container: kazade/dreamcast-sdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ELF Dreamcast (vraie toolchain, niveau L1)
+        shell: bash
+        run: |
+          for f in /opt/toolchains/dc/kos/environ.sh "${KOS_BASE:-/nonexistent}/environ.sh"; do
+            [ -f "$f" ] && source "$f" && break
+          done
+          ./scripts/build_dc.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-dc
+          path: src/platform/dreamcast/dreamcastagne.elf
+          if-no-files-found: warn
