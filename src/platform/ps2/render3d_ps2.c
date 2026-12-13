@@ -420,7 +420,7 @@ bool r3d_init(void) {
         g_fb[i].psm     = PS2_FB_PSM;
         g_fb[i].mask    = 0;
         g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, PS2_FB_PSM, GRAPH_ALIGN_PAGE);
-        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_UCAB);
+        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_NORMAL);
         if (!g_packets[i]) return false;
     }
 
@@ -865,12 +865,10 @@ void r3d_end_frame(void) {
     sprite_batch_flush(&hud_batch);
 
     q = draw_finish(q);
-    /* Paquet en UCAB (0x30000000, ps2sdk f59ffda packet.h) : écritures via le write-combining
-     * buffer, sans passer par le D-cache, donc pas de FlushCache(WRITEBACK_DCACHE).
-     * sync.l vide le write-combining buffer avant que le DMAC ne lise la RAM. */
-#if defined(__mips__)
-    __asm__ volatile("sync.l" ::: "memory");
-#endif
+    /* Paquet en RAM cachée : FlushCache obligatoire avant DMA (PCSX2 masque ce bug, pas la console).
+     * PACKET_UCAB (#33) a été retiré : l'adresse 0x30000000|phys atteignait le DMAC avec le bit 28
+     * conservé (MADR 0x101a7980 observé sous PCSX2 : "DMA error", "NULL GIFchain", aucune image). */
+    FlushCache(WRITEBACK_DCACHE);
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 
