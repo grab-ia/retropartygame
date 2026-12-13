@@ -9,6 +9,7 @@ extern const dcg_minigame_t MG_COLOR_FLOOR;
 extern const dcg_minigame_t MG_KING_HILL;
 extern const dcg_minigame_t MG_LASER_SWEEP;
 extern const dcg_minigame_t MG_ICE_DRIFT;
+extern const dcg_minigame_t MG_CYBER_DODGE;
 
 static const dcg_minigame_t *const g_minigames[] = {
     &MG_ARENA_BRAWL,
@@ -19,7 +20,8 @@ static const dcg_minigame_t *const g_minigames[] = {
     &MG_COLOR_FLOOR,
     &MG_KING_HILL,
     &MG_LASER_SWEEP,
-    &MG_ICE_DRIFT
+    &MG_ICE_DRIFT,
+    &MG_CYBER_DODGE
 };
 
 int mg_registry_count(void) {
