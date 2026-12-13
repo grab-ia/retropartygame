@@ -185,6 +185,17 @@ void game_start_party_tour(dcg_game_t *game) {
     for (i = 0; i < game->party_total_rounds; ++i) {
         game->party_order[i] = i;
     }
+    {
+        dcg_rng_t shuffle_rng;
+        uint32_t seed = 0x9E3779B9u ^ ((++game->seed_counter) * 7919u);
+        dcg_rng_seed(&shuffle_rng, seed ? seed : 1u);
+        for (i = game->party_total_rounds - 1; i > 0; --i) {
+            int j = dcg_rng_int(&shuffle_rng, 0, i);
+            int tmp = game->party_order[i];
+            game->party_order[i] = game->party_order[j];
+            game->party_order[j] = tmp;
+        }
+    }
     start_minigame_index(game, game->party_order[0], false);
 }
 

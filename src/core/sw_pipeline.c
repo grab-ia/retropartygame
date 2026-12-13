@@ -2,7 +2,8 @@
 
 #include <math.h>
 
-#define SW_VCACHE_MAX 512u
+#define SW_VCACHE_MAX     512u
+#define SW_META_CACHE_MAX 16u
 
 #define SW_OUT_NEAR   (1u << 0)
 #define SW_OUT_FAR    (1u << 1)
@@ -11,9 +12,41 @@
 #define SW_OUT_BOTTOM (1u << 4)
 #define SW_OUT_TOP    (1u << 5)
 
+typedef struct sw_mesh_meta_t {
+    const r3d_mesh_t   *mesh;
+    const r3d_vertex_t *verts;
+    uint16_t            vcount;
+    uint16_t            icount;
+    float               v0x, v0y, v0z;
+    float               vnx, vny, vnz;
+    vec3_t              bmin;
+    vec3_t              bmax;
+    bool                unit_normals;
+} sw_mesh_meta_t;
+
+typedef enum sw_light_kind_t {
+    SW_LIGHT_UNLIT = 0,
+    SW_LIGHT_OBJ_UNIFORM_UNIT,
+    SW_LIGHT_ORTHO,
+    SW_LIGHT_GENERAL
+} sw_light_kind_t;
+
+typedef struct sw_light_ctx_t {
+    sw_light_kind_t kind;
+    vec3_t          light_dir;
+    vec3_t          l_obj;
+    vec3_t          s2;
+    float           amb_r, amb_g, amb_b;
+    float           dif_r, dif_g, dif_b;
+    float           tint_r, tint_g, tint_b, tint_a;
+} sw_light_ctx_t;
+
 /* Buffers statiques .bss (zero malloc en jeu, evite la pression sur la pile) */
-static sw_clip_vert_t g_vcache[SW_VCACHE_MAX];
-static uint8_t        g_vout[SW_VCACHE_MAX];
+static sw_clip_vert_t   g_vcache[SW_VCACHE_MAX];
+static sw_screen_vert_t g_vscreen[SW_VCACHE_MAX];
+static uint8_t          g_vout[SW_VCACHE_MAX];
+static sw_mesh_meta_t   g_meta_cache[SW_META_CACHE_MAX];
+static uint32_t         g_meta_cursor = 0u;
 
 static uint8_t compute_outcode(const sw_clip_vert_t *v, float eps_near) {
     uint8_t oc = 0u;
@@ -23,6 +56,17 @@ static uint8_t compute_outcode(const sw_clip_vert_t *v, float eps_near) {
     if (v->x > v->w)     oc |= SW_OUT_RIGHT;
     if (v->y < -v->w)    oc |= SW_OUT_BOTTOM;
     if (v->y > v->w)     oc |= SW_OUT_TOP;
+    return oc;
+}
+
+static uint8_t compute_outcode_xyzw(float x, float y, float z, float w, float eps_near) {
+    uint8_t oc = 0u;
+    if (w < eps_near) oc |= SW_OUT_NEAR;
+    if (z > w)        oc |= SW_OUT_FAR;
+    if (x < -w)       oc |= SW_OUT_LEFT;
+    if (x > w)        oc |= SW_OUT_RIGHT;
+    if (y < -w)       oc |= SW_OUT_BOTTOM;
+    if (y > w)        oc |= SW_OUT_TOP;
     return oc;
 }
 
@@ -53,7 +97,7 @@ int sw_pipeline_clip_triangle(const sw_clip_vert_t in_tri[3], float znear,
     uint8_t oc1 = compute_outcode(&in_tri[1], eps_near);
     uint8_t oc2 = compute_outcode(&in_tri[2], eps_near);
 
-    /* Rejet trivial contre les 6 plans du frustum homogène */
+    /* Rejet trivial contre les 6 plans du frustum homogene */
     if ((oc0 & oc1 & oc2) != 0u) {
         return 0;
     }
@@ -109,15 +153,180 @@ static uint8_t clamp_u8(float v) {
     return (uint8_t)v;
 }
 
+static const sw_mesh_meta_t *get_mesh_meta(const r3d_mesh_t *mesh) {
+    uint32_t i;
+    uint16_t vc = mesh->vertex_count;
+    const r3d_vertex_t *vs = mesh->vertices;
+    const r3d_vertex_t *v0 = &vs[0];
+    const r3d_vertex_t *vn = &vs[vc - 1u];
+    sw_mesh_meta_t *slot;
+    vec3_t bmin, bmax;
+    bool unit_n = true;
+
+    for (i = 0; i < SW_META_CACHE_MAX; ++i) {
+        const sw_mesh_meta_t *e = &g_meta_cache[i];
+        if (e->mesh == mesh && e->verts == vs && e->vcount == vc &&
+            e->icount == mesh->index_count &&
+            e->v0x == v0->x && e->v0y == v0->y && e->v0z == v0->z &&
+            e->vnx == vn->x && e->vny == vn->y && e->vnz == vn->z) {
+            return e;
+        }
+    }
+
+    bmin = vec3_make(v0->x, v0->y, v0->z);
+    bmax = bmin;
+    for (i = 0; i < (uint32_t)vc; ++i) {
+        const r3d_vertex_t *v = &vs[i];
+        float n2 = v->nx * v->nx + v->ny * v->ny + v->nz * v->nz;
+        if (v->x < bmin.x) bmin.x = v->x;
+        if (v->y < bmin.y) bmin.y = v->y;
+        if (v->z < bmin.z) bmin.z = v->z;
+        if (v->x > bmax.x) bmax.x = v->x;
+        if (v->y > bmax.y) bmax.y = v->y;
+        if (v->z > bmax.z) bmax.z = v->z;
+        if (n2 < 0.996f || n2 > 1.004f) {
+            unit_n = false;
+        }
+    }
+
+    /* Petite marge de securite contre l'arrondi flottant aux bords */
+    bmin.x -= 1e-3f; bmin.y -= 1e-3f; bmin.z -= 1e-3f;
+    bmax.x += 1e-3f; bmax.y += 1e-3f; bmax.z += 1e-3f;
+
+    slot = &g_meta_cache[g_meta_cursor % SW_META_CACHE_MAX];
+    ++g_meta_cursor;
+    slot->mesh = mesh;
+    slot->verts = vs;
+    slot->vcount = vc;
+    slot->icount = mesh->index_count;
+    slot->v0x = v0->x; slot->v0y = v0->y; slot->v0z = v0->z;
+    slot->vnx = vn->x; slot->vny = vn->y; slot->vnz = vn->z;
+    slot->bmin = bmin;
+    slot->bmax = bmax;
+    slot->unit_normals = unit_n;
+    return slot;
+}
+
+static void pre_cull_aabb(const mat4_t *mvp, vec3_t bmin, vec3_t bmax,
+                          float eps_near, uint8_t *out_and, uint8_t *out_or) {
+    vec4_t base;
+    float dx_x, dx_y, dx_z, dx_w;
+    float dy_x, dy_y, dy_z, dy_w;
+    float dz_x, dz_y, dz_z, dz_w;
+    float sx, sy, sz;
+    uint8_t oc_and = 0x3Fu;
+    uint8_t oc_or = 0u;
+    int ix, iy, iz;
+
+    vec4_t b4 = { bmin.x, bmin.y, bmin.z, 1.0f };
+    base = mat4_mul_vec4(mvp, b4);
+    sx = bmax.x - bmin.x;
+    sy = bmax.y - bmin.y;
+    sz = bmax.z - bmin.z;
+
+    dx_x = mvp->m[0] * sx; dx_y = mvp->m[1] * sx; dx_z = mvp->m[2]  * sx; dx_w = mvp->m[3]  * sx;
+    dy_x = mvp->m[4] * sy; dy_y = mvp->m[5] * sy; dy_z = mvp->m[6]  * sy; dy_w = mvp->m[7]  * sy;
+    dz_x = mvp->m[8] * sz; dz_y = mvp->m[9] * sz; dz_z = mvp->m[10] * sz; dz_w = mvp->m[11] * sz;
+
+    for (iz = 0; iz < 2; ++iz) {
+        float zx = base.x + (iz ? dz_x : 0.0f);
+        float zy = base.y + (iz ? dz_y : 0.0f);
+        float zz = base.z + (iz ? dz_z : 0.0f);
+        float zw = base.w + (iz ? dz_w : 0.0f);
+        for (iy = 0; iy < 2; ++iy) {
+            float yx = zx + (iy ? dy_x : 0.0f);
+            float yy = zy + (iy ? dy_y : 0.0f);
+            float yz = zz + (iy ? dy_z : 0.0f);
+            float yw = zw + (iy ? dy_w : 0.0f);
+            for (ix = 0; ix < 2; ++ix) {
+                float cx = yx + (ix ? dx_x : 0.0f);
+                float cy = yy + (ix ? dx_y : 0.0f);
+                float cz = yz + (ix ? dx_z : 0.0f);
+                float cw = yw + (ix ? dx_w : 0.0f);
+                uint8_t oc = compute_outcode_xyzw(cx, cy, cz, cw, eps_near);
+                oc_and &= oc;
+                oc_or |= oc;
+            }
+        }
+    }
+    *out_and = oc_and;
+    *out_or = oc_or;
+}
+
+static void prepare_light_ctx(const mat4_t *model,
+                              const r3d_light_t *light,
+                              r3d_color_t tint,
+                              bool unlit,
+                              bool unit_normals,
+                              sw_light_ctx_t *lc) {
+    lc->tint_r = (float)tint.r * (1.0f / 255.0f);
+    lc->tint_g = (float)tint.g * (1.0f / 255.0f);
+    lc->tint_b = (float)tint.b * (1.0f / 255.0f);
+    lc->tint_a = (float)tint.a * (1.0f / 255.0f);
+
+    if (unlit) {
+        lc->kind = SW_LIGHT_UNLIT;
+        return;
+    }
+
+    if (light) {
+        lc->light_dir = vec3_norm(light->dir);
+        lc->amb_r = (float)light->ambient.r * (1.0f / 255.0f);
+        lc->amb_g = (float)light->ambient.g * (1.0f / 255.0f);
+        lc->amb_b = (float)light->ambient.b * (1.0f / 255.0f);
+        lc->dif_r = (float)light->diffuse.r * (1.0f / 255.0f);
+        lc->dif_g = (float)light->diffuse.g * (1.0f / 255.0f);
+        lc->dif_b = (float)light->diffuse.b * (1.0f / 255.0f);
+    } else {
+        lc->light_dir = vec3_make(0.3f, 0.9f, 0.3f);
+        lc->amb_r = lc->amb_g = lc->amb_b = 0.45f;
+        lc->dif_r = lc->dif_g = lc->dif_b = 0.65f;
+    }
+
+    {
+        vec3_t c0 = vec3_make(model->m[0], model->m[1], model->m[2]);
+        vec3_t c1 = vec3_make(model->m[4], model->m[5], model->m[6]);
+        vec3_t c2 = vec3_make(model->m[8], model->m[9], model->m[10]);
+        float sx2 = vec3_dot(c0, c0);
+        float sy2 = vec3_dot(c1, c1);
+        float sz2 = vec3_dot(c2, c2);
+        float d01 = vec3_dot(c0, c1);
+        float d02 = vec3_dot(c0, c2);
+        float d12 = vec3_dot(c1, c2);
+        float smax = dcg_maxf(sx2, dcg_maxf(sy2, sz2));
+        float smin = dcg_minf(sx2, dcg_minf(sy2, sz2));
+        float tol = 1e-4f * smax;
+
+        if (smax > 1e-8f &&
+            dcg_absf(d01) <= tol && dcg_absf(d02) <= tol && dcg_absf(d12) <= tol) {
+            if (unit_normals && (smax - smin) <= tol) {
+                float inv_s = 1.0f / sqrtf(sx2);
+                lc->kind = SW_LIGHT_OBJ_UNIFORM_UNIT;
+                lc->l_obj.x = vec3_dot(c0, lc->light_dir) * inv_s;
+                lc->l_obj.y = vec3_dot(c1, lc->light_dir) * inv_s;
+                lc->l_obj.z = vec3_dot(c2, lc->light_dir) * inv_s;
+                return;
+            }
+            lc->kind = SW_LIGHT_ORTHO;
+            lc->l_obj.x = vec3_dot(c0, lc->light_dir);
+            lc->l_obj.y = vec3_dot(c1, lc->light_dir);
+            lc->l_obj.z = vec3_dot(c2, lc->light_dir);
+            lc->s2.x = sx2;
+            lc->s2.y = sy2;
+            lc->s2.z = sz2;
+            return;
+        }
+    }
+
+    lc->kind = SW_LIGHT_GENERAL;
+}
+
 static void transform_one_vertex(const r3d_vertex_t *v,
                                  const mat4_t *mvp,
                                  const mat4_t *model,
-                                 bool unlit,
-                                 vec3_t light_dir,
-                                 float amb_r, float amb_g, float amb_b,
-                                 float dif_r, float dif_g, float dif_b,
-                                 float tint_r, float tint_g, float tint_b, float tint_a,
+                                 const sw_light_ctx_t *lc,
                                  float eps_near,
+                                 bool check_outcode,
                                  sw_clip_vert_t *out_cv,
                                  uint8_t *out_oc) {
     vec4_t pos4;
@@ -130,24 +339,42 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     pos4.w = 1.0f;
     clip = mat4_mul_vec4(mvp, pos4);
 
-    base_r = (float)v->color.r * tint_r;
-    base_g = (float)v->color.g * tint_g;
-    base_b = (float)v->color.b * tint_b;
-    base_a = (float)v->color.a * tint_a;
+    base_r = (float)v->color.r * lc->tint_r;
+    base_g = (float)v->color.g * lc->tint_g;
+    base_b = (float)v->color.b * lc->tint_b;
+    base_a = (float)v->color.a * lc->tint_a;
 
-    if (!unlit) {
-        vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
-        float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
+    if (lc->kind != SW_LIGHT_UNLIT) {
         float ndotl = 0.0f;
         float lr, lg, lb;
-        if (len2 > 1e-12f) {
-            float inv_len = 1.0f / sqrtf(len2);
-            ndotl = (wn.x * light_dir.x + wn.y * light_dir.y + wn.z * light_dir.z) * inv_len;
+
+        if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+            ndotl = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
             if (ndotl < 0.0f) ndotl = 0.0f;
+        } else if (lc->kind == SW_LIGHT_ORTHO) {
+            float dot_l = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
+            if (dot_l > 0.0f) {
+                float len2 = v->nx * v->nx * lc->s2.x +
+                             v->ny * v->ny * lc->s2.y +
+                             v->nz * v->nz * lc->s2.z;
+                if (len2 > 1e-12f) {
+                    ndotl = dot_l / sqrtf(len2);
+                }
+            }
+        } else {
+            vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
+            float dot_l = wn.x * lc->light_dir.x + wn.y * lc->light_dir.y + wn.z * lc->light_dir.z;
+            if (dot_l > 0.0f) {
+                float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
+                if (len2 > 1e-12f) {
+                    ndotl = dot_l / sqrtf(len2);
+                }
+            }
         }
-        lr = amb_r + dif_r * ndotl; if (lr > 1.0f) lr = 1.0f;
-        lg = amb_g + dif_g * ndotl; if (lg > 1.0f) lg = 1.0f;
-        lb = amb_b + dif_b * ndotl; if (lb > 1.0f) lb = 1.0f;
+
+        lr = lc->amb_r + lc->dif_r * ndotl; if (lr > 1.0f) lr = 1.0f;
+        lg = lc->amb_g + lc->dif_g * ndotl; if (lg > 1.0f) lg = 1.0f;
+        lb = lc->amb_b + lc->dif_b * ndotl; if (lb > 1.0f) lb = 1.0f;
         base_r *= lr;
         base_g *= lg;
         base_b *= lb;
@@ -163,7 +390,7 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     out_cv->g = base_g;
     out_cv->b = base_b;
     out_cv->a = base_a;
-    *out_oc = compute_outcode(out_cv, eps_near);
+    *out_oc = check_outcode ? compute_outcode(out_cv, eps_near) : 0u;
 }
 
 static bool project_and_emit_tri(const sw_clip_vert_t *v0,
@@ -210,6 +437,29 @@ static bool project_and_emit_tri(const sw_clip_vert_t *v0,
     return true;
 }
 
+static bool emit_cached_screen_tri(const sw_screen_vert_t *s0,
+                                   const sw_screen_vert_t *s1,
+                                   const sw_screen_vert_t *s2,
+                                   bool double_sided,
+                                   sw_tri_emit_fn emit,
+                                   void *user) {
+    float area2 = (s1->sx - s0->sx) * (s2->sy - s0->sy) -
+                  (s1->sy - s0->sy) * (s2->sx - s0->sx);
+    sw_tri_t st;
+
+    if (dcg_absf(area2) < 0.05f) {
+        return false;
+    }
+    if (!double_sided && area2 > 0.0f) {
+        return false;
+    }
+    st.v[0] = *s0;
+    st.v[1] = *s1;
+    st.v[2] = *s2;
+    emit(&st, user);
+    return true;
+}
+
 int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                                const mat4_t *model,
                                const mat4_t *view,
@@ -222,53 +472,73 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                                float vp_h,
                                sw_tri_emit_fn emit,
                                void *user) {
+    const sw_mesh_meta_t *meta;
     mat4_t mv, mvp;
-    vec3_t light_dir;
-    float amb_r, amb_g, amb_b;
-    float dif_r, dif_g, dif_b;
-    float tint_r, tint_g, tint_b, tint_a;
+    sw_light_ctx_t lc;
     float half_w = vp_w * 0.5f;
     float half_h = vp_h * 0.5f;
     float eps_near = (znear > 0.01f) ? znear : 0.01f;
     bool unlit = (flags & R3D_FLAG_UNLIT) != 0u;
     bool double_sided = (flags & R3D_FLAG_DOUBLE_SIDED) != 0u;
+    uint8_t aabb_and = 0u, aabb_or = 0x3Fu;
+    bool all_inside;
     int emitted = 0;
     uint32_t idx;
 
-    if (!mesh || !mesh->vertices || !mesh->indices || !emit) {
+    if (!mesh || !mesh->vertices || !mesh->indices ||
+        mesh->vertex_count == 0u || mesh->index_count < 3u || !emit) {
         return 0;
     }
 
     mv  = mat4_mul(*view, *model);
     mvp = mat4_mul(*proj, mv);
 
-    tint_r = (float)tint.r * (1.0f / 255.0f);
-    tint_g = (float)tint.g * (1.0f / 255.0f);
-    tint_b = (float)tint.b * (1.0f / 255.0f);
-    tint_a = (float)tint.a * (1.0f / 255.0f);
-
-    if (light) {
-        light_dir = vec3_norm(light->dir);
-        amb_r = (float)light->ambient.r * (1.0f / 255.0f);
-        amb_g = (float)light->ambient.g * (1.0f / 255.0f);
-        amb_b = (float)light->ambient.b * (1.0f / 255.0f);
-        dif_r = (float)light->diffuse.r * (1.0f / 255.0f);
-        dif_g = (float)light->diffuse.g * (1.0f / 255.0f);
-        dif_b = (float)light->diffuse.b * (1.0f / 255.0f);
-    } else {
-        light_dir = vec3_make(0.3f, 0.9f, 0.3f);
-        amb_r = amb_g = amb_b = 0.45f;
-        dif_r = dif_g = dif_b = 0.65f;
+    meta = get_mesh_meta(mesh);
+    pre_cull_aabb(&mvp, meta->bmin, meta->bmax, eps_near, &aabb_and, &aabb_or);
+    if (aabb_and != 0u) {
+        return 0;
     }
+    all_inside = (aabb_or == 0u);
+
+    prepare_light_ctx(model, light, tint, unlit, meta->unit_normals, &lc);
 
     if (mesh->vertex_count <= SW_VCACHE_MAX) {
         uint16_t vi;
         for (vi = 0; vi < mesh->vertex_count; ++vi) {
-            transform_one_vertex(&mesh->vertices[vi], &mvp, model, unlit,
-                                 light_dir, amb_r, amb_g, amb_b,
-                                 dif_r, dif_g, dif_b,
-                                 tint_r, tint_g, tint_b, tint_a,
-                                 eps_near, &g_vcache[vi], &g_vout[vi]);
+            sw_clip_vert_t *cv = &g_vcache[vi];
+            uint8_t oc = 0u;
+            transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                 eps_near, !all_inside, cv, &oc);
+            g_vout[vi] = oc;
+            if ((oc & SW_OUT_NEAR) == 0u) {
+                float inv_w = 1.0f / ((cv->w > 1e-5f) ? cv->w : 1e-5f);
+                sw_screen_vert_t *sv = &g_vscreen[vi];
+                sv->sx = (cv->x * inv_w + 1.0f) * half_w;
+                sv->sy = (1.0f - cv->y * inv_w) * half_h;
+                sv->inv_w = inv_w;
+                sv->u = cv->u;
+                sv->v = cv->v;
+                sv->r = clamp_u8(cv->r);
+                sv->g = clamp_u8(cv->g);
+                sv->b = clamp_u8(cv->b);
+                sv->a = clamp_u8(cv->a);
+            }
+        }
+
+        if (all_inside) {
+            for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
+                uint16_t i0 = mesh->indices[idx + 0u];
+                uint16_t i1 = mesh->indices[idx + 1u];
+                uint16_t i2 = mesh->indices[idx + 2u];
+                if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
+                    continue;
+                }
+                if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
+                                           double_sided, emit, user)) {
+                    ++emitted;
+                }
+            }
+            return emitted;
         }
 
         for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
@@ -289,8 +559,8 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
             }
 
             if (((oc0 | oc1 | oc2) & SW_OUT_NEAR) == 0u) {
-                if (project_and_emit_tri(&g_vcache[i0], &g_vcache[i1], &g_vcache[i2],
-                                         half_w, half_h, double_sided, emit, user)) {
+                if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
+                                           double_sided, emit, user)) {
                     ++emitted;
                 }
             } else {
@@ -322,11 +592,8 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
 
         for (k = 0; k < 3; ++k) {
             uint16_t vi = mesh->indices[idx + (uint32_t)k];
-            transform_one_vertex(&mesh->vertices[vi], &mvp, model, unlit,
-                                 light_dir, amb_r, amb_g, amb_b,
-                                 dif_r, dif_g, dif_b,
-                                 tint_r, tint_g, tint_b, tint_a,
-                                 eps_near, &tri_in[k], &ocs[k]);
+            transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                 eps_near, !all_inside, &tri_in[k], &ocs[k]);
         }
 
         if ((ocs[0] & ocs[1] & ocs[2]) != 0u) {

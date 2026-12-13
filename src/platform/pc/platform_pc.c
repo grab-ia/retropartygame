@@ -68,6 +68,8 @@ bool platform_init(const char *title, int width, int height) {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
 
     g_window = SDL_CreateWindow(
         title ? title : "DreamCastagne",
@@ -77,6 +79,18 @@ bool platform_init(const char *title, int width, int height) {
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
     );
     if (!g_window) {
+        /* Fallback cleanly without MSAA (e.g. headless xvfb/software GL) */
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        g_window = SDL_CreateWindow(
+            title ? title : "DreamCastagne",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            (width > 0) ? width : 960,
+            (height > 0) ? height : 720,
+            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
+        );
+    }
+    if (!g_window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return false;
@@ -84,9 +98,26 @@ bool platform_init(const char *title, int width, int height) {
 
     g_gl_ctx = SDL_GL_CreateContext(g_window);
     if (!g_gl_ctx) {
-        fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(g_window);
-        g_window = NULL;
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        g_window = SDL_CreateWindow(
+            title ? title : "DreamCastagne",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            (width > 0) ? width : 960,
+            (height > 0) ? height : 720,
+            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
+        );
+        if (g_window) {
+            g_gl_ctx = SDL_GL_CreateContext(g_window);
+        }
+    }
+    if (!g_gl_ctx) {
+        fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+        if (g_window) {
+            SDL_DestroyWindow(g_window);
+            g_window = NULL;
+        }
         SDL_Quit();
         return false;
     }

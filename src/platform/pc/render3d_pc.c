@@ -28,6 +28,7 @@ static void apply_gl_light(void) {
     GLfloat pos[4];
     GLfloat amb[4];
     GLfloat dif[4];
+    GLfloat spec[4] = { 0.35f, 0.35f, 0.42f, 1.0f };
 
     if (vec3_len_sq(ld) < 1e-6f) {
         ld = vec3_make(0.3f, 0.9f, 0.3f);
@@ -52,10 +53,12 @@ static void apply_gl_light(void) {
     glLightfv(GL_LIGHT0, GL_POSITION, pos);
     glLightfv(GL_LIGHT0, GL_AMBIENT, amb);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, dif);
+    glLightfv(GL_LIGHT0, GL_SPECULAR, spec);
 }
 
 bool r3d_init(void) {
     GLfloat zero_amb[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    GLfloat mat_spec[4] = { 0.32f, 0.34f, 0.40f, 1.0f };
     memset(g_textures, 0, sizeof(g_textures));
     g_view = mat4_identity();
     g_light.dir = vec3_norm(vec3_make(0.4f, 0.9f, 0.5f));
@@ -74,6 +77,12 @@ bool r3d_init(void) {
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, zero_amb);
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, mat_spec);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 28.0f);
+
+    glFogi(GL_FOG_MODE, GL_EXP2);
+    glFogf(GL_FOG_DENSITY, 0.018f);
+    glHint(GL_FOG_HINT, GL_NICEST);
 
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     return true;
@@ -95,13 +104,38 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
     if (!rgba8888 || width <= 0 || height <= 0) return R3D_TEX_NONE;
     for (i = 0; i < PC_MAX_TEXTURES; ++i) {
         if (!g_textures[i].used) {
+            int p, px_count = width * height;
+            bool all_opaque = true;
+            bool binary_alpha = true;
+            GLint gl_filter, gl_wrap;
             GLuint id = 0;
+
+            for (p = 0; p < px_count; ++p) {
+                uint8_t a = rgba8888[p * 4 + 3];
+                if (a != 255u) {
+                    all_opaque = false;
+                    if (a != 0u) {
+                        binary_alpha = false;
+                        break;
+                    }
+                }
+            }
+
+            /* 3D/glow textures get bilinear filtering; 1-bit pixel font keeps crisp nearest + clamp */
+            if (!all_opaque && binary_alpha) {
+                gl_filter = GL_NEAREST;
+                gl_wrap = GL_CLAMP;
+            } else {
+                gl_filter = GL_LINEAR;
+                gl_wrap = all_opaque ? GL_REPEAT : GL_CLAMP;
+            }
+
             glGenTextures(1, &id);
             glBindTexture(GL_TEXTURE_2D, id);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
                          GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
             glBindTexture(GL_TEXTURE_2D, 0);
@@ -124,17 +158,22 @@ void r3d_destroy_texture(r3d_tex_t tex) {
 
 void r3d_begin_frame(r3d_color_t clear_color) {
     int w, h;
+    GLfloat fog_col[4];
     platform_pc_get_drawable_size(&w, &h);
     g_draw_calls = 0;
 
+    fog_col[0] = (float)clear_color.r / 255.0f;
+    fog_col[1] = (float)clear_color.g / 255.0f;
+    fog_col[2] = (float)clear_color.b / 255.0f;
+    fog_col[3] = 1.0f;
+
     glViewport(0, 0, w, h);
     glDepthMask(GL_TRUE);
-    glClearColor((float)clear_color.r / 255.0f,
-                 (float)clear_color.g / 255.0f,
-                 (float)clear_color.b / 255.0f,
-                 (float)clear_color.a / 255.0f);
+    glClearColor(fog_col[0], fog_col[1], fog_col[2], (float)clear_color.a / 255.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
+    glFogfv(GL_FOG_COLOR, fog_col);
+    glEnable(GL_FOG);
 }
 
 void r3d_set_camera(const r3d_camera_t *cam) {
@@ -158,6 +197,9 @@ void r3d_set_light(const r3d_light_t *light) {
     g_light = *light;
     apply_gl_light();
 }
+
+#define PC_VA_MAX_VERTS 512u
+static r3d_color_t g_va_tinted[PC_VA_MAX_VERTS];
 
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
@@ -200,18 +242,53 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
         glDisable(GL_TEXTURE_2D);
     }
 
-    glBegin(GL_TRIANGLES);
-    for (i = 0; i < mesh->index_count; ++i) {
-        const r3d_vertex_t *v = &mesh->vertices[mesh->indices[i]];
-        r3d_color_t c = r3d_color_mul(v->color, tint);
-        glColor4ub(c.r, c.g, c.b, c.a);
-        glNormal3f(v->nx, v->ny, v->nz);
-        if (has_tex) {
-            glTexCoord2f(v->u, v->v);
+    if (mesh->vertex_count <= PC_VA_MAX_VERTS) {
+        const void *color_ptr;
+        GLsizei color_stride;
+        if (tint.r == 255u && tint.g == 255u && tint.b == 255u && tint.a == 255u) {
+            color_ptr = &mesh->vertices[0].color;
+            color_stride = (GLsizei)sizeof(r3d_vertex_t);
+        } else {
+            for (i = 0; i < mesh->vertex_count; ++i) {
+                g_va_tinted[i] = r3d_color_mul(mesh->vertices[i].color, tint);
+            }
+            color_ptr = g_va_tinted;
+            color_stride = (GLsizei)sizeof(r3d_color_t);
         }
-        glVertex3f(v->x, v->y, v->z);
+
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_NORMAL_ARRAY);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glVertexPointer(3, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].x);
+        glNormalPointer(GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].nx);
+        glColorPointer(4, GL_UNSIGNED_BYTE, color_stride, color_ptr);
+        if (has_tex) {
+            glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+            glTexCoordPointer(2, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].u);
+        }
+
+        glDrawElements(GL_TRIANGLES, (GLsizei)mesh->index_count, GL_UNSIGNED_SHORT, mesh->indices);
+
+        if (has_tex) {
+            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        }
+        glDisableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_NORMAL_ARRAY);
+        glDisableClientState(GL_VERTEX_ARRAY);
+    } else {
+        glBegin(GL_TRIANGLES);
+        for (i = 0; i < mesh->index_count; ++i) {
+            const r3d_vertex_t *v = &mesh->vertices[mesh->indices[i]];
+            r3d_color_t c = r3d_color_mul(v->color, tint);
+            glColor4ub(c.r, c.g, c.b, c.a);
+            glNormal3f(v->nx, v->ny, v->nz);
+            if (has_tex) {
+                glTexCoord2f(v->u, v->v);
+            }
+            glVertex3f(v->x, v->y, v->z);
+        }
+        glEnd();
     }
-    glEnd();
 
     glDepthMask(GL_TRUE);
     glPopMatrix();
@@ -229,6 +306,7 @@ void r3d_begin_2d(void) {
     glLoadIdentity();
 
     glDisable(GL_DEPTH_TEST);
+    glDisable(GL_FOG);
     glDisable(GL_LIGHTING);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
@@ -265,6 +343,7 @@ void r3d_end_2d(void) {
     glDisable(GL_TEXTURE_2D);
     glDepthMask(GL_TRUE);
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_FOG);
     glEnable(GL_CULL_FACE);
 
     glMatrixMode(GL_MODELVIEW);
