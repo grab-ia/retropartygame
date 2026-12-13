@@ -1,6 +1,17 @@
 #include "core/sw_pipeline.h"
 
 #include <math.h>
+#ifdef DCG_PLATFORM_DC
+#include <dc/fmath.h>
+#endif
+
+static float sw_rsqrtf(float x) {
+#ifdef DCG_PLATFORM_DC
+    return frsqrt(x);
+#else
+    return 1.0f / sqrtf(x);
+#endif
+}
 
 #define SW_VCACHE_MAX     512u
 #define SW_META_CACHE_MAX 16u
@@ -312,7 +323,7 @@ static void prepare_light_ctx(const mat4_t *model,
         if (smax > 1e-8f &&
             dcg_absf(d01) <= tol && dcg_absf(d02) <= tol && dcg_absf(d12) <= tol) {
             if (unit_normals && (smax - smin) <= tol) {
-                float inv_s = 1.0f / sqrtf(sx2);
+                float inv_s = sw_rsqrtf(sx2);
                 lc->kind = SW_LIGHT_OBJ_UNIFORM_UNIT;
                 lc->l_obj.x = vec3_dot(c0, lc->light_dir) * inv_s;
                 lc->l_obj.y = vec3_dot(c1, lc->light_dir) * inv_s;
@@ -370,7 +381,7 @@ static void transform_one_vertex(const r3d_vertex_t *v,
                              v->ny * v->ny * lc->s2.y +
                              v->nz * v->nz * lc->s2.z;
                 if (len2 > 1e-12f) {
-                    ndotl = dot_l / sqrtf(len2);
+                    ndotl = dot_l * sw_rsqrtf(len2);
                 }
             }
         } else {
@@ -379,7 +390,7 @@ static void transform_one_vertex(const r3d_vertex_t *v,
             if (dot_l > 0.0f) {
                 float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
                 if (len2 > 1e-12f) {
-                    ndotl = dot_l / sqrtf(len2);
+                    ndotl = dot_l * sw_rsqrtf(len2);
                 }
             }
         }
@@ -414,14 +425,14 @@ static void transform_one_vertex(const r3d_vertex_t *v,
                              v->ny * v->ny * lc->inv_s2.y +
                              v->nz * v->nz * lc->inv_s2.z;
                 if (len2 > 1e-12f) {
-                    nh = dot_h / sqrtf(len2);
+                    nh = dot_h * sw_rsqrtf(len2);
                 }
             }
         } else {
             vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
             float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
             if (len2 > 1e-12f) {
-                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) / sqrtf(len2);
+                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) * sw_rsqrtf(len2);
             }
         }
         if (nh > 0.0f) {
@@ -553,7 +564,7 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
             vec3_t c1 = vec3_make(model->m[4], model->m[5], model->m[6]);
             vec3_t c2 = vec3_make(model->m[8], model->m[9], model->m[10]);
             if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-                float inv_s = 1.0f / sqrtf(vec3_dot(c0, c0));
+                float inv_s = sw_rsqrtf(vec3_dot(c0, c0));
                 lc.spec_h_obj.x = vec3_dot(c0, hw) * inv_s;
                 lc.spec_h_obj.y = vec3_dot(c1, hw) * inv_s;
                 lc.spec_h_obj.z = vec3_dot(c2, hw) * inv_s;

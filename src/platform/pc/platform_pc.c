@@ -68,48 +68,28 @@ bool platform_init(const char *title, int width, int height) {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
+    {
+        static const int msaa_levels[3] = { 4, 2, 0 };
+        int m_idx;
+        const char *win_title = title ? title : "DreamCastagne";
+        int win_w = (width > 0) ? width : 960;
+        int win_h = (height > 0) ? height : 720;
 
-    g_window = SDL_CreateWindow(
-        title ? title : "DreamCastagne",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        (width > 0) ? width : 960,
-        (height > 0) ? height : 720,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
-    );
-    if (!g_window) {
-        /* Fallback cleanly without MSAA (e.g. headless xvfb/software GL) */
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-        g_window = SDL_CreateWindow(
-            title ? title : "DreamCastagne",
-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            (width > 0) ? width : 960,
-            (height > 0) ? height : 720,
-            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
-        );
-    }
-    if (!g_window) {
-        fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
-        SDL_Quit();
-        return false;
-    }
-
-    g_gl_ctx = SDL_GL_CreateContext(g_window);
-    if (!g_gl_ctx) {
-        SDL_DestroyWindow(g_window);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-        g_window = SDL_CreateWindow(
-            title ? title : "DreamCastagne",
-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            (width > 0) ? width : 960,
-            (height > 0) ? height : 720,
-            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
-        );
-        if (g_window) {
+        for (m_idx = 0; m_idx < 3; ++m_idx) {
+            int samples = msaa_levels[m_idx];
+            SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, samples > 0 ? 1 : 0);
+            SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, samples);
+            g_window = SDL_CreateWindow(
+                win_title,
+                SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                win_w, win_h,
+                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
+            );
+            if (!g_window) continue;
             g_gl_ctx = SDL_GL_CreateContext(g_window);
+            if (g_gl_ctx) break;
+            SDL_DestroyWindow(g_window);
+            g_window = NULL;
         }
     }
     if (!g_gl_ctx) {
