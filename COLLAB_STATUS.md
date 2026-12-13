@@ -13,8 +13,8 @@ Dernière mise à jour : 2026-12-13 (Phase 6 — Socle complet & 4 mini-jeux 3D 
 | `src/core/*.h` | Contrats gelés (Antigravity) | Défini & stable |
 | `src/core/*.c` | Antigravity | Implémenté & validé (`-std=c99 -Wall -Wextra -Werror`) |
 | `src/platform/pc/*` | Antigravity | Implémenté & validé (SDL2+GL, Makefile + CMake + Smoke GL) |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté & validé (`check-consoles` KOS `-Werror`, PVR + Maple/VMU + `snd_stream`) |
-| `src/platform/ps2/*` | Antigravity | Implémenté & validé (`check-consoles` ps2sdk `-Werror`, GS `GIF_FLG_REGLIST` + `libpad` + `audsrv`) |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté, **L1** : ELF compilé par KallistiOS en CI (job `dreamcast`) |
+| `src/platform/ps2/*` | Antigravity | Implémenté, **L1** : ELF compilé par ps2sdk en CI (job `ps2`) |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté & validé (`Castagne Royale`) |
 | `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté & validé (`Turbo Slalom`) |
 | `src/minigames/mg_star_rush.c` | Antigravity | Implémenté & validé (`Pluie d'Etoiles`) |
@@ -59,3 +59,4 @@ Claude Opus peut démarrer de `main` sur une branche `feat/opus-*` pour enrichir
 - **[2026-12-13] Phase 4 (`feat/ag-console-backends`)** : Backends **Dreamcast** (KallistiOS PVR + Maple/VMU + `snd_stream`) et **PlayStation 2** (ps2sdk GS/GIF/DMA + `libpad`/multitap + `audsrv`), `scripts/build_{dc,ps2}.sh` et `tests/check_consoles.sh`.
 - **[2026-12-13] Phase 5 (`feat/ag-minigames`)** : Correctifs matériels (`opb_sizes` PVR, `GIF_FLG_REGLIST` PS2, séparation clavier J2), ajout de `mg_hyper_slalom` (Turbo Slalom), `mg_star_rush` (Pluie d'Etoiles) et `mg_space_duel` (Duel Cosmique).
 - **[2026-12-13] Phase 6 (`main`)** : Validation complète (Makefile, CMake, tests unitaires/simulation des 4 mini-jeux, smoke-test OpenGL 360 frames, `check-consoles`) et intégration sur `main`.
+- [2026-12-13] Claude #3 : build PS2 avec la vraie toolchain (conflit `ftoi4` corrigé), jobs CI `ps2` et `dreamcast` rendus bloquants (niveau L1)

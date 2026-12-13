@@ -35,8 +35,6 @@ jobs:
     name: ps2
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Retirer continue-on-error dès que ce job est vert, et l'ajouter aux checks requis.
-    continue-on-error: true
     container: ps2dev/ps2dev:latest
     steps:
       - name: Outils
@@ -54,7 +52,6 @@ jobs:
     name: dreamcast
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     # Image KallistiOS communautaire : vérifiez qu'elle est à jour, ou remplacez-la par votre
     # propre image construite avec dc-chain (voir la doc KallistiOS).
     container: kazade/dreamcast-sdk:latest
