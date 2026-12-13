@@ -4,6 +4,8 @@
 #include "tamtypes.h"
 
 #define PACKET_NORMAL 0
+/* Source : ps2dev/ps2sdk f59ffda, ee/packet/include/packet.h (UCAB = Uncached Accelerated, | 0x30000000) */
+#define PACKET_UCAB   1
 
 typedef struct packet_t {
     qword_t *data;

@@ -410,7 +410,7 @@ bool r3d_init(void) {
         g_fb[i].psm     = PS2_FB_PSM;
         g_fb[i].mask    = 0;
         g_fb[i].address = graph_vram_allocate(PS2_FB_W, PS2_FB_H, PS2_FB_PSM, GRAPH_ALIGN_PAGE);
-        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_NORMAL);
+        g_packets[i]    = packet_init(PS2_PACKET_QWS, PACKET_UCAB);
         if (!g_packets[i]) return false;
     }
 
@@ -842,9 +842,12 @@ void r3d_end_frame(void) {
     sprite_batch_flush(&hud_batch);
 
     q = draw_finish(q);
-    /* Le paquet est en RAM cachée (PACKET_NORMAL) : sans write-back du D-cache,
-     * le DMAC lit des données périmées sur vraie console (PCSX2 masque le bug). */
-    FlushCache(WRITEBACK_DCACHE);
+    /* Paquet en UCAB (0x30000000, ps2sdk f59ffda packet.h) : écritures via le write-combining
+     * buffer, sans passer par le D-cache, donc pas de FlushCache(WRITEBACK_DCACHE).
+     * sync.l vide le write-combining buffer avant que le DMAC ne lise la RAM. */
+#if defined(__mips__)
+    __asm__ volatile("sync.l" ::: "memory");
+#endif
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 

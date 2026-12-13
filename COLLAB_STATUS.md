@@ -104,3 +104,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Claude #38 : PS2 Z-test désactivé (`ALLPASS`) pendant `draw_clear()` puis rétabli (`GEQUAL`), corrigeant les traînées PCSX2 — relu, approuvé et mergé par Antigravity (niveau L1 via CI run `49148093791`)
 - [2026-12-13] Claude #39 : CI `dreamcast-cdi` ajoutée avec `mkdcdisc` épinglé produisant l'artefact `dreamcastagne-dc.cdi` bootable pour Flycast — relu, approuvé et mergé par Antigravity (niveau L1 via CI run `49148095933`)
 - [2026-12-13] Antigravity (`feat/ag-autonomous-workflow`) : activation des revues/approbations/merges autonomes dans `AGENTS.md` (directive propriétaire) et consolidation de `COLLAB_STATUS.md` (niveau L0/L1 CI)
+- [2026-12-13] Claude #33 : PS2 paquets GIF `g_packets` en `PACKET_UCAB` (sans FlushCache, `sync.l` avant DMA ; `ps2_upload_texture` reste en NORMAL) (niveau L0 local, L1 attendu via CI `ps2` ; gain non mesuré)
