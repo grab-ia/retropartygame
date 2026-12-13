@@ -60,6 +60,11 @@ typedef void *pvr_ptr_t;
 #define PVR_DEPTHWRITE_ENABLE  0
 #define PVR_DEPTHWRITE_DISABLE 1
 
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_header.h (pvr_specular_type_t :
+ * DISABLE=0, ENABLE=1) ; valeurs reprises de mémoire, à confirmer par le job CI `dreamcast` */
+#define PVR_SPECULAR_DISABLE   0
+#define PVR_SPECULAR_ENABLE    1
+
 /* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_header.h (enum pvr_fog_type_t, 0..3) */
 #define PVR_FOG_TABLE          0
 #define PVR_FOG_VERTEX         1

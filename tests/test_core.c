@@ -114,6 +114,13 @@ static void test_math_and_collisions(void) {
     printf("[PASS] math3d & collisions\n");
 }
 
+static void spec_cb(const sw_tri_t *tri, void *user) {
+    int k;
+    for (k = 0; k < 3; ++k) {
+        if (tri->v[k].spec != 0u) { ++*(int *)user; }
+    }
+}
+
 static void count_tri_cb(const sw_tri_t *tri, void *user) {
     int *cnt = (int *)user;
     int k;
@@ -126,19 +133,19 @@ static void count_tri_cb(const sw_tri_t *tri, void *user) {
 
 static void test_sw_pipeline(void) {
     sw_clip_vert_t in_1in[3] = {
-        { 0.0f, 0.0f,  0.0f,  2.0f, 0.5f, 0.5f, 255, 255, 255, 255 },
-        { 1.0f, 0.0f, -1.0f, -1.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
-        { 0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 1.0f, 255, 255, 255, 255 }
+        { 0.0f, 0.0f,  0.0f,  2.0f, 0.5f, 0.5f, 255, 255, 255, 255, 0, 0, 0 },
+        { 1.0f, 0.0f, -1.0f, -1.0f, 1.0f, 0.0f, 255, 255, 255, 255, 0, 0, 0 },
+        { 0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 1.0f, 255, 255, 255, 255, 0, 0, 0 }
     };
     sw_clip_vert_t in_2in[3] = {
-        { -0.5f, 0.0f, 0.0f,  2.0f, 0.0f, 0.0f, 255, 255, 255, 255 },
-        {  0.5f, 0.0f, 0.0f,  2.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
-        {  0.0f, 1.0f,-1.0f, -1.0f, 0.5f, 1.0f, 255, 255, 255, 255 }
+        { -0.5f, 0.0f, 0.0f,  2.0f, 0.0f, 0.0f, 255, 255, 255, 255, 0, 0, 0 },
+        {  0.5f, 0.0f, 0.0f,  2.0f, 1.0f, 0.0f, 255, 255, 255, 255, 0, 0, 0 },
+        {  0.0f, 1.0f,-1.0f, -1.0f, 0.5f, 1.0f, 255, 255, 255, 255, 0, 0, 0 }
     };
     sw_clip_vert_t in_off_left[3] = {
-        { -5.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 255, 255, 255, 255 },
-        { -4.0f, 1.0f, 0.0f, 2.0f, 1.0f, 0.0f, 255, 255, 255, 255 },
-        { -3.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 255, 255, 255, 255 }
+        { -5.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 255, 255, 255, 255, 0, 0, 0 },
+        { -4.0f, 1.0f, 0.0f, 2.0f, 1.0f, 0.0f, 255, 255, 255, 255, 0, 0, 0 },
+        { -3.0f, 0.0f, 0.0f, 2.0f, 0.5f, 1.0f, 255, 255, 255, 255, 0, 0, 0 }
     };
     sw_clip_vert_t out[2][3];
     int n1 = sw_pipeline_clip_triangle(in_1in, 0.2f, out);
@@ -192,6 +199,18 @@ static void test_sw_pipeline(void) {
                                    &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
                                    640.0f, 480.0f, count_tri_cb, &sp_ds);
         assert(sp_culled > 20 && sp_culled <= 192);
+
+        /* R3D_FLAG_SPECULAR : spec nul sans flag / en UNLIT, non nul avec flag (sphère éclairée) */
+        {
+            int spec_off = 0, spec_on = 0, spec_unlit = 0;
+            sw_pipeline_transform_mesh(&sphere, &model, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_NONE, 640.0f, 480.0f, spec_cb, &spec_off);
+            sw_pipeline_transform_mesh(&sphere, &model, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_SPECULAR, 640.0f, 480.0f, spec_cb, &spec_on);
+            sw_pipeline_transform_mesh(&sphere, &model, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_SPECULAR | R3D_FLAG_UNLIT, 640.0f, 480.0f, spec_cb, &spec_unlit);
+            assert(spec_off == 0 && spec_unlit == 0 && spec_on > 0);
+        }
         assert(sp_ds >= sp_culled && sp_ds <= 192);
 
         /* Verify AABB far-plane cull, near-straddling clip, uniform/ortho/sheared lighting paths */
@@ -500,6 +519,7 @@ int main(void) {
     /* R3D_FLAG_ADDITIVE : bit propre, impliqué translucide (render3d.h) */
     assert(R3D_FLAG_ADDITIVE == (1u << 4));
     assert(R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_ADDITIVE));
+    assert(R3D_FLAG_SPECULAR == (1u << 5) && !R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_SPECULAR));
     assert(R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_TRANSLUCENT));
     assert(!R3D_FLAGS_IS_TRANSLUCENT(R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE));
     test_math_and_collisions();

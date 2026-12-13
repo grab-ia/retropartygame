@@ -19,7 +19,12 @@ enum {
      * TRANSLUCENT|ADDITIVE. Combiner avec R3D_FLAG_NO_DEPTH_WRITE pour les effets.
      * PC : glBlendFunc(SRC_ALPHA, ONE) ; DC : PVR_BLEND_SRCALPHA/PVR_BLEND_ONE (liste TR) ;
      * PS2 : ALPHA_1 = (Cs - 0) * As + Cd (0x48) + COLCLAMP. */
-    R3D_FLAG_ADDITIVE       = (1u << 4)
+    R3D_FLAG_ADDITIVE       = (1u << 4),
+    /* Reflet spéculaire opt-in (Blinn-Phong (N.H)^4, vue ~ +Z, blanc) ; sans effet avec UNLIT.
+     * PC : GL_SPECULAR matériau (GL_SEPARATE_SPECULAR_COLOR) ; DC : gen.specular + oargb
+     * (textures) ; PS2 : spéculaire ajouté et saturé dans la couleur sommet. Combinable
+     * avec NONE ou TRANSLUCENT. */
+    R3D_FLAG_SPECULAR       = (1u << 5)
 };
 
 /* Vrai si le draw doit passer dans la liste translucide (TRANSLUCENT ou ADDITIVE). */

@@ -331,9 +331,14 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         poly_a[k].inv_w = v->inv_w;
         poly_a[k].s = v->u * v->inv_w;
         poly_a[k].t = v->v * v->inv_w;
-        poly_a[k].r = (float)v->r;
-        poly_a[k].g = (float)v->g;
-        poly_a[k].b = (float)v->b;
+        /* Spéculaire (R3D_FLAG_SPECULAR) : ajouté à la couleur sommet, saturé à 255 par le clamp
+         * ultérieur ; v->spec vaut 0 sans le flag. */
+        poly_a[k].r = (float)(v->r + ((v->spec >> 16) & 0xFFu));
+        poly_a[k].g = (float)(v->g + ((v->spec >> 8) & 0xFFu));
+        poly_a[k].b = (float)(v->b + (v->spec & 0xFFu));
+        if (poly_a[k].r > 255.0f) poly_a[k].r = 255.0f;
+        if (poly_a[k].g > 255.0f) poly_a[k].g = 255.0f;
+        if (poly_a[k].b > 255.0f) poly_a[k].b = 255.0f;
         poly_a[k].a = (float)v->a;
         if (v->sx < min_x || v->sx > max_x || v->sy < min_y || v->sy > max_y) inside = false;
     }
