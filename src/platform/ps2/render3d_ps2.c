@@ -60,7 +60,7 @@ typedef struct ps2_emit_ctx_t {
     int      cur_tex;  /* texture actuellement liée en TEX0_1/TEX1_1, -1 = aucune */
     bool     no_dw;    /* ZBUF_1.ZMSK courant (R3D_FLAG_NO_DEPTH_WRITE) */
     bool     split_spec; /* spéculaire retiré de la couleur sommet (rendu en passe 0b) */
-    bool     spec_only;  /* passe 0b : couleur = spéculaire seul, alpha 0x80, TME=0 */
+    bool     spec_only;  /* passe 0b : couleur = spéculaire seul, alpha 255 (>>1 dans ps2_emit_rgbaq_xyz2 -> GS 0x7F), TME=0 */
 } ps2_emit_ctx_t;
 
 /* Texture résidente en VRAM GS (#22). vram_ok = false : repli Gouraud / glyphes non texturés. */
@@ -401,7 +401,7 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         if (poly_a[k].r > 255.0f) poly_a[k].r = 255.0f;
         if (poly_a[k].g > 255.0f) poly_a[k].g = 255.0f;
         if (poly_a[k].b > 255.0f) poly_a[k].b = 255.0f;
-        poly_a[k].a = ctx->spec_only ? 128.0f : (float)v->a;
+        poly_a[k].a = ctx->spec_only ? 255.0f : (float)v->a;
         if (v->sx < min_x || v->sx > max_x || v->sy < min_y || v->sy > max_y) inside = false;
     }
     n = 3;
