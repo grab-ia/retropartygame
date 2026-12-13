@@ -1,0 +1,125 @@
+#include "core/font8x8.h"
+#include "core/math3d.h"
+#include "core/platform.h"
+
+#include <arch/timer.h>
+#include <dc/maple.h>
+#include <dc/maple/controller.h>
+#include <dc/maple/vmu.h>
+#include <kos.h>
+#include <stdio.h>
+#include <string.h>
+
+static char g_last_vmu_line[32];
+static int  g_last_vmu_score = -999999;
+
+bool platform_init(const char *title, int width, int height) {
+    (void)title;
+    (void)width;
+    (void)height;
+    g_last_vmu_line[0] = '\0';
+    g_last_vmu_score = -999999;
+    return true;
+}
+
+void platform_shutdown(void) {
+}
+
+void platform_poll_input(dcg_input_t *input) {
+    int i;
+    input_begin_frame(input);
+
+    for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+        maple_device_t *dev = maple_enum_type(i, MAPLE_FUNC_CONTROLLER);
+        cont_state_t *st = NULL;
+        float ax = 0.0f, ay = 0.0f;
+        uint32_t btns = 0u;
+        bool connected = false;
+
+        if (dev) {
+            st = (cont_state_t *)maple_dev_status(dev);
+        }
+        if (st) {
+            connected = true;
+            ax = (float)st->joyx / 128.0f;
+            ay = (float)st->joyy / 128.0f;
+
+            if (st->buttons & CONT_DPAD_UP)    btns |= DCG_BTN_UP;
+            if (st->buttons & CONT_DPAD_DOWN)  btns |= DCG_BTN_DOWN;
+            if (st->buttons & CONT_DPAD_LEFT)  btns |= DCG_BTN_LEFT;
+            if (st->buttons & CONT_DPAD_RIGHT) btns |= DCG_BTN_RIGHT;
+            if (st->buttons & CONT_A)          btns |= DCG_BTN_A;
+            if (st->buttons & CONT_B)          btns |= DCG_BTN_B;
+            if (st->buttons & CONT_X)          btns |= DCG_BTN_X;
+            if (st->buttons & CONT_Y)          btns |= DCG_BTN_Y;
+            if (st->buttons & CONT_START)      btns |= DCG_BTN_START;
+            if (st->ltrig > 40)                btns |= DCG_BTN_L;
+            if (st->rtrig > 40)                btns |= DCG_BTN_R;
+
+            if ((st->buttons & (CONT_A | CONT_B | CONT_X | CONT_Y | CONT_START)) ==
+                (CONT_A | CONT_B | CONT_X | CONT_Y | CONT_START)) {
+                input->quit_requested = true;
+            }
+        }
+
+        ax = dcg_clampf(ax, -1.0f, 1.0f);
+        ay = dcg_clampf(ay, -1.0f, 1.0f);
+        input_update_pad(&input->pads[i], ax, ay, btns, connected);
+    }
+}
+
+uint64_t platform_get_time_ms(void) {
+    return (uint64_t)timer_ms_gettime64();
+}
+
+static void vmu_draw_char(uint8_t bitmap[192], int px, int py, char c) {
+    int r, col;
+    int idx = (unsigned char)c - 32;
+    if (idx < 0 || idx >= 96) idx = 0;
+    for (r = 0; r < 8; ++r) {
+        uint8_t bits = DCG_FONT8X8[idx][r];
+        int y = py + r;
+        if (y < 0 || y >= 32) continue;
+        for (col = 0; col < 8; ++col) {
+            int x = px + col;
+            if (x < 0 || x >= 48) continue;
+            if ((bits >> (7 - col)) & 1u) {
+                /* Flip 180 deg because Dreamcast VMU mounts inverted inside controller */
+                int vx = 47 - x;
+                int vy = 31 - y;
+                bitmap[vy * 6 + (vx >> 3)] |= (uint8_t)(0x80u >> (vx & 7));
+            }
+        }
+    }
+}
+
+void platform_set_vmu_status(const char *line1, int score) {
+    maple_device_t *vmu;
+    uint8_t bitmap[192];
+    char score_str[16];
+    int i;
+    const char *lbl = line1 ? line1 : "DREAMCASTAGNE";
+
+    if (strncmp(g_last_vmu_line, lbl, sizeof(g_last_vmu_line) - 1) == 0 &&
+        g_last_vmu_score == score) {
+        return;
+    }
+
+    strncpy(g_last_vmu_line, lbl, sizeof(g_last_vmu_line) - 1);
+    g_last_vmu_line[sizeof(g_last_vmu_line) - 1] = '\0';
+    g_last_vmu_score = score;
+
+    vmu = maple_enum_type(0, MAPLE_FUNC_LCD);
+    if (!vmu) return;
+
+    memset(bitmap, 0, sizeof(bitmap));
+    for (i = 0; i < 6 && lbl[i] != '\0'; ++i) {
+        vmu_draw_char(bitmap, i * 8, 4, lbl[i]);
+    }
+    snprintf(score_str, sizeof(score_str), "PTS:%d", score);
+    for (i = 0; i < 6 && score_str[i] != '\0'; ++i) {
+        vmu_draw_char(bitmap, i * 8, 18, score_str[i]);
+    }
+
+    vmu_draw_lcd(vmu, bitmap);
+}

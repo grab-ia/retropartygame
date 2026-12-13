@@ -1,0 +1,40 @@
+TARGET = dreamcastagne.elf
+
+CORE_OBJS = \
+	../../core/math3d.o \
+	../../core/input.o \
+	../../core/mesh.o \
+	../../core/textures.o \
+	../../core/sw_pipeline.o \
+	../../core/audio_synth.o \
+	../../core/render3d_common.o \
+	../../core/game.o
+
+MG_SRCS = $(wildcard ../../minigames/*.c)
+MG_OBJS = $(MG_SRCS:.c=.o)
+
+DC_OBJS = \
+	main_dc.o \
+	platform_dc.o \
+	render3d_dc.o \
+	audio_dc.o
+
+OBJS = $(CORE_OBJS) $(MG_OBJS) $(DC_OBJS)
+KOS_CFLAGS += -std=c99 -Wall -Wextra -O2 -I../.. -DDCG_PLATFORM_DC
+
+all: rm-elf $(TARGET)
+
+include $(KOS_BASE)/Makefile.rules
+
+clean: rm-elf
+	-rm -f $(OBJS)
+
+rm-elf:
+	-rm -f $(TARGET) 1ST_READ.BIN
+
+$(TARGET): $(OBJS)
+	kos-cc -o $(TARGET) $(OBJS) -lm
+
+bin: $(TARGET)
+	kos-objcopy -R .stack -O binary $(TARGET) dreamcastagne.bin
+	$(KOS_BASE)/utils/scramble/scramble dreamcastagne.bin 1ST_READ.BIN

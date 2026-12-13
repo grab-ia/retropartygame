@@ -1,0 +1,33 @@
+EE_BIN = dreamcastagne.elf
+
+CORE_OBJS = \
+	../../core/math3d.o \
+	../../core/input.o \
+	../../core/mesh.o \
+	../../core/textures.o \
+	../../core/sw_pipeline.o \
+	../../core/audio_synth.o \
+	../../core/render3d_common.o \
+	../../core/game.o
+
+MG_SRCS = $(wildcard ../../minigames/*.c)
+MG_OBJS = $(MG_SRCS:.c=.o)
+
+PS2_OBJS = \
+	main_ps2.o \
+	platform_ps2.o \
+	render3d_ps2.o \
+	audio_ps2.o
+
+EE_OBJS = $(CORE_OBJS) $(MG_OBJS) $(PS2_OBJS)
+EE_INCS = -I../..
+EE_CFLAGS = -std=c99 -Wall -Wextra -O2 -DDCG_PLATFORM_PS2
+EE_LIBS = -ldraw -lgraph -lpacket -ldma -lpad -laudsrv -lm
+
+all: $(EE_BIN)
+
+clean:
+	rm -f $(EE_BIN) $(EE_OBJS)
+
+include $(PS2SDK)/samples/Makefile.pref
+include $(PS2SDK)/samples/Makefile.eeglobal
