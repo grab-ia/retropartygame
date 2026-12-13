@@ -2,10 +2,12 @@
 
 extern const dcg_minigame_t MG_ARENA_BRAWL;
 extern const dcg_minigame_t MG_HYPER_SLALOM;
+extern const dcg_minigame_t MG_STAR_RUSH;
 
 static const dcg_minigame_t *const g_minigames[] = {
     &MG_ARENA_BRAWL,
-    &MG_HYPER_SLALOM
+    &MG_HYPER_SLALOM,
+    &MG_STAR_RUSH
 };
 
 int mg_registry_count(void) {
