@@ -16,8 +16,16 @@ void tex_gen_checker_64(uint8_t *rgba_out, r3d_color_t c0, r3d_color_t c1, int c
     int cell = (cell_px > 0) ? cell_px : 8;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
+            int cx = x % cell;
+            int cy = y % cell;
             int chk = ((x / cell) + (y / cell)) & 1;
-            put_px(rgba_out, 64, x, y, chk ? c1 : c0);
+            r3d_color_t base = chk ? c1 : c0;
+            if (cx == 0 || cy == 0) {
+                base = r3d_color_lerp(base, R3D_COLOR_WHITE, 0.14f);
+            } else if (cx == cell - 1 || cy == cell - 1) {
+                base = r3d_color_lerp(base, R3D_COLOR_BLACK, 0.14f);
+            }
+            put_px(rgba_out, 64, x, y, base);
         }
     }
 }
@@ -26,10 +34,15 @@ void tex_gen_grid_64(uint8_t *rgba_out, r3d_color_t bg, r3d_color_t line) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
-            bool on_border = (x < 2 || x >= 62 || y < 2 || y >= 62);
+            int dx = (x < 32) ? x : (63 - x);
+            int dy = (y < 32) ? y : (63 - y);
+            int edge_d = (dx < dy) ? dx : dy;
             bool on_sub = ((x % 32) == 0 || (y % 32) == 0);
-            if (on_border) {
+            if (edge_d < 2) {
                 put_px(rgba_out, 64, x, y, line);
+            } else if (edge_d < 6) {
+                float glow = (float)(6 - edge_d) * 0.10f;
+                put_px(rgba_out, 64, x, y, r3d_color_lerp(bg, line, glow));
             } else if (on_sub) {
                 put_px(rgba_out, 64, x, y, r3d_color_lerp(bg, line, 0.45f));
             } else {

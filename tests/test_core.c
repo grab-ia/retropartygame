@@ -193,6 +193,42 @@ static void test_sw_pipeline(void) {
         assert(sp_culled > 20 && sp_culled <= 192);
         assert(sp_ds >= sp_culled && sp_ds <= 192);
 
+        /* Verify AABB far-plane cull, near-straddling clip, uniform/ortho/sheared lighting paths */
+        {
+            mat4_t m_far = mat4_translate(0.0f, 0.0f, -80.0f);
+            mat4_t m_near = mat4_translate(0.0f, 2.0f, 4.7f);
+            mat4_t m_uni = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
+                                    vec3_make(0.2f, 0.7f, 0.0f),
+                                    vec3_make(2.0f, 2.0f, 2.0f));
+            mat4_t m_nonuni = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
+                                       vec3_make(0.0f, 0.4f, 0.0f),
+                                       vec3_make(3.0f, 0.5f, 1.5f));
+            mat4_t m_shear = mat4_identity();
+            int off_far = 0, near_cnt = 0, uni_cnt = 0, nonuni_cnt = 0, shear_cnt = 0;
+
+            m_shear.m[4] = 0.35f; /* non-orthogonal upper 3x3 exercises SW_LIGHT_GENERAL */
+            sw_pipeline_transform_mesh(&cube, &m_far, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                       640.0f, 480.0f, count_tri_cb, &off_far);
+            assert(off_far == 0);
+
+            sw_pipeline_transform_mesh(&cube, &m_near, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_DOUBLE_SIDED,
+                                       640.0f, 480.0f, count_tri_cb, &near_cnt);
+            assert(near_cnt > 0);
+
+            sw_pipeline_transform_mesh(&sphere, &m_uni, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &uni_cnt);
+            sw_pipeline_transform_mesh(&sphere, &m_nonuni, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &nonuni_cnt);
+            sw_pipeline_transform_mesh(&cube, &m_shear, &view, &proj, 0.2f,
+                                       &light, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, count_tri_cb, &shear_cnt);
+            assert(uni_cnt > 20 && nonuni_cnt > 20 && shear_cnt >= 3);
+        }
+
         mesh_destroy(&sphere);
         mesh_destroy(&cube);
     }
@@ -239,15 +275,33 @@ static void test_meshes_textures_audio(void) {
         assert(audio_synth_get_sfx_length((dcg_sfx_id_t)i) >= 64);
         assert(audio_synth_get_sfx_pcm((dcg_sfx_id_t)i) != NULL);
     }
-    audio_mixer_play(SFX_WIN_FANFARE, 1.0f, 1.0f);
+
+    /* Verify procedural chiptune sequencer renders non-silent audio without SFX */
     audio_mixer_render(pcm, 1024);
     nonzero = 0;
     for (i = 0; i < 1024; ++i) {
         if (pcm[i] != 0) ++nonzero;
     }
-    assert(nonzero > 100);
+    assert(nonzero > 200);
+
+    /* Verify Q16.16/Q8 8-voice polyphony, pitch clamping, and track cues without clipping wrap */
+    for (i = 0; i < DCG_AUDIO_MAX_VOICES; ++i) {
+        audio_mixer_play((dcg_sfx_id_t)(i % SFX_COUNT), 1.5f, (i & 1) ? 0.35f : 2.5f);
+    }
+    audio_mixer_play(SFX_COUNTDOWN_GO, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    audio_mixer_play(SFX_WIN_FANFARE, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    audio_mixer_play(SFX_MENU_CONFIRM, 1.0f, 1.0f);
+    audio_mixer_render(pcm, 1024);
+    nonzero = 0;
+    for (i = 0; i < 1024; ++i) {
+        if (pcm[i] != 0) ++nonzero;
+        assert(pcm[i] >= -32767 && pcm[i] <= 32767);
+    }
+    assert(nonzero > 200);
     audio_synth_shutdown();
-    printf("[PASS] procedural meshes, textures & audio synth\n");
+    printf("[PASS] procedural meshes, textures & fixed-point audio/chiptune\n");
 }
 
 static void test_input_and_rankings(void) {
@@ -365,6 +419,38 @@ static void test_minigame_and_party_tour_sim(void) {
     }
     assert(game.screen == SCREEN_PODIUM);
     printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
+
+    /* Verify 8th minigame registration and deterministic Party Tour shuffle */
+    assert(cnt >= 8);
+    assert(mg_registry_find("laser_sweep") != NULL);
+    {
+        int order_a[16], order_b[16], order_c[16];
+        int seen[16];
+        int k;
+        int total;
+
+        game_init(&game, 0x55AA55AAu);
+        game_start_party_tour(&game);
+        total = game.party_total_rounds;
+        assert(total == ((cnt <= 16) ? cnt : 16));
+        memset(seen, 0, sizeof(seen));
+        for (k = 0; k < total; ++k) {
+            order_a[k] = game.party_order[k];
+            assert(order_a[k] >= 0 && order_a[k] < total);
+            seen[order_a[k]]++;
+        }
+        for (k = 0; k < total; ++k) assert(seen[k] == 1);
+
+        game_start_party_tour(&game);
+        for (k = 0; k < total; ++k) order_b[k] = game.party_order[k];
+        assert(memcmp(order_a, order_b, (size_t)total * sizeof(int)) != 0);
+
+        game_init(&game, 0x55AA55AAu);
+        game_start_party_tour(&game);
+        for (k = 0; k < total; ++k) order_c[k] = game.party_order[k];
+        assert(memcmp(order_a, order_c, (size_t)total * sizeof(int)) == 0);
+        printf("[PASS] deterministic Party Tour shuffle (8+ minigames)\n");
+    }
 
     game_shutdown(&game);
     audio_shutdown();

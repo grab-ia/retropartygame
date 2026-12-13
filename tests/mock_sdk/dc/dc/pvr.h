@@ -52,6 +52,18 @@ typedef void *pvr_ptr_t;
 #define PVR_DEPTHWRITE_ENABLE  0
 #define PVR_DEPTHWRITE_DISABLE 1
 
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_header.h (enum pvr_fog_type_t, 0..3) */
+#define PVR_FOG_TABLE          0
+#define PVR_FOG_VERTEX         1
+#define PVR_FOG_DISABLE        2
+#define PVR_FOG_TABLE2         3
+
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr.h (enum pvr_uv_clamp_t, 0..3) */
+#define PVR_UVCLAMP_NONE       0
+#define PVR_UVCLAMP_V          1
+#define PVR_UVCLAMP_U          2
+#define PVR_UVCLAMP_UV         3
+
 #define PVR_CMD_VERTEX         0xe0000000u
 #define PVR_CMD_VERTEX_EOL     0xf0000000u
 
@@ -90,6 +102,20 @@ typedef struct pvr_poly_cxt_t {
         int comparison;
         int write;
     } depth;
+    struct {
+        int       enable;
+        int       filter;
+        int       mipmap;
+        int       mipmap_bias;
+        int       uv_flip;
+        int       uv_clamp;
+        int       alpha;
+        int       env;
+        int       width;
+        int       height;
+        int       format;
+        pvr_ptr_t base;
+    } txr;
 } pvr_poly_cxt_t;
 
 typedef struct pvr_poly_hdr_t {
@@ -114,6 +140,10 @@ pvr_ptr_t pvr_mem_malloc(size_t size);
 void      pvr_mem_free(pvr_ptr_t chunk);
 void      pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count);
 void      pvr_set_bg_color(float r, float g, float b);
+/* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_fog.h */
+void      pvr_fog_table_color(float a, float r, float g, float b);
+void      pvr_fog_table_exp2(float density);
+void      pvr_fog_table_linear(float start, float end);
 int       pvr_wait_ready(void);
 void      pvr_scene_begin(void);
 int       pvr_list_begin(int list);
