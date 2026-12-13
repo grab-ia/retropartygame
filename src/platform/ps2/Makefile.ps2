@@ -17,17 +17,22 @@ PS2_OBJS = \
 	main_ps2.o \
 	platform_ps2.o \
 	render3d_ps2.o \
-	audio_ps2.o
+	audio_ps2.o \
+	audsrv_irx.o
 
 EE_OBJS = $(CORE_OBJS) $(MG_OBJS) $(PS2_OBJS)
 EE_INCS = -I../..
 EE_CFLAGS = -std=c99 -Wall -Wextra -O2 -DDCG_PLATFORM_PS2
-EE_LIBS = -ldraw -lgraph -lpacket -ldma -lpad -laudsrv -lm
+EE_LIBS = -ldraw -lgraph -lpacket -ldma -lpad -laudsrv -lpatches -lm
 
 all: $(EE_BIN)
 
+# audsrv.irx embarqué dans l'ELF (chargé par SifExecModuleBuffer dans audio_ps2.c)
+audsrv_irx.c: $(PS2SDK)/iop/irx/audsrv.irx
+	$(PS2SDK)/bin/bin2c $< $@ audsrv_irx
+
 clean:
-	rm -f $(EE_BIN) $(EE_OBJS)
+	rm -f $(EE_BIN) $(EE_OBJS) audsrv_irx.c
 
 include $(PS2SDK)/samples/Makefile.pref
 include $(PS2SDK)/samples/Makefile.eeglobal
