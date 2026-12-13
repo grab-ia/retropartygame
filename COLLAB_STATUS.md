@@ -129,3 +129,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-13] Antigravity (#19) : mixeur audio virgule fixe Q16.16/Q8 sans float par échantillon + séquenceur chiptune procédural 4 canaux (`Menu`, `Action`, `Victory`), tests unitaires associés (niveau L0 local / L1 CI attendu)
 - [2026-12-13] Antigravity (#31) : pré-culling AABB 8 coins, projection par sommet mise en cache et éclairage object-space/orthogonal dans `sw_pipeline.c` pour SH-4 & EE (niveau L0 local / L1 CI attendu)
 - [2026-12-13] Claude #35 : PS2 origine GS corrigée (XYOFFSET 2048, image décalée) + découpage bande de garde (éventails parasites) d'après le premier test PCSX2 ; artefacts CI renommés par plateforme (niveau L1, L2 à reconfirmer)
+- [2026-12-13] Claude #39 : job CI `dreamcast-cdi` (mkdcdisc épinglé) produisant `dreamcastagne-dc.cdi` auto-bootable pour Flycast (niveau L1 : CDI généré en CI ; boot Flycast à confirmer)
