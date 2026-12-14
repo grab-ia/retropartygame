@@ -327,6 +327,12 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(80, 90, 125);
     r3d_set_light(&light);
 
+    /* Tracking cosmic sky dome */
+    m = mat4_trs(vec3_make(0.0f, -2.5f, st->cam_z - 12.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(32.0f, 24.0f, 32.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     {
         int start_seg = (int)((-st->cam_z) / 20.0f) - 1;
         if (start_seg < 0) start_seg = 0;
@@ -349,21 +355,21 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
             m = mat4_trs(vec3_make(-SLALOM_HALF_W - 0.55f, 1.5f, seg_z),
-                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.42f, 2.8f, 0.42f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(72, 78, 125), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 1.4f, 0.32f));
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 130, 182), a->tex_metal, R3D_FLAG_NONE);
 
             m = mat4_trs(vec3_make(SLALOM_HALF_W + 0.55f, 1.5f, seg_z),
-                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.42f, 2.8f, 0.42f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(72, 78, 125), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 1.4f, 0.32f));
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 130, 182), a->tex_metal, R3D_FLAG_NONE);
         }
     }
 
     if (st->cam_z - -(SLALOM_TRACK_LEN) < 95.0f) {
         float fz = -SLALOM_TRACK_LEN;
-        m = mat4_trs(vec3_make(-SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.8f, 4.4f, 0.8f));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_SPECULAR);
-        m = mat4_trs(vec3_make(SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.8f, 4.4f, 0.8f));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_SPECULAR);
+        m = mat4_trs(vec3_make(-SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.7f, 2.2f, 0.7f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.7f, 2.2f, 0.7f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(0.0f, 4.2f, fz), vec3_make(0,0,0), vec3_make(SLALOM_HALF_W * 2.0f + 1.0f, 1.0f, 0.8f));
         r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_checker, R3D_FLAG_UNLIT);
     }
@@ -376,8 +382,8 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         if (o->type == SL_OBS_PILLAR) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, ctx->elapsed_time * 1.2f, 0.0f),
-                         vec3_make(o->half_w * 2.0f, o->half_h * 2.0f, 1.2f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(245, 72, 92), a->tex_hazard, R3D_FLAG_SPECULAR);
+                         vec3_make(o->half_w * 1.6f, o->half_h * 1.6f, 1.0f));
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(245, 72, 92), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_OBS_BEAM) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
@@ -386,8 +392,8 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         } else if (o->type == SL_OBS_SLIDER) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
-                         vec3_make(o->half_w * 2.0f, o->half_h * 2.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 160, 32), a->tex_hazard, R3D_FLAG_SPECULAR);
+                         vec3_make(o->half_w * 1.6f, o->half_h * 1.6f, 0.8f));
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(255, 160, 32), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_BOOST_PAD) {
             m = mat4_trs(vec3_make(o->x, 0.04f, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),

@@ -342,13 +342,13 @@ static void mb_add_box(mesh_builder_t *b, vec3_t center, vec3_t half, r3d_color_
 }
 
 r3d_mesh_t mesh_create_ship(void) {
-    /* Low-poly arcade hover-ship pointing along +Z */
-    r3d_mesh_t m = alloc_mesh(120, 120);
+    /* Low-poly arcade starfighter pointing along +Z (210 verts <= 512) */
+    r3d_mesh_t m = alloc_mesh(224, 224);
     mesh_builder_t b;
     r3d_color_t body = R3D_COLOR_WHITE;
     r3d_color_t cockpit = r3d_rgb(160, 235, 255);
-    r3d_color_t wing = r3d_rgb(220, 220, 235);
-    r3d_color_t engine = r3d_rgb(255, 140, 40);
+    r3d_color_t wing = r3d_rgb(220, 225, 240);
+    r3d_color_t engine = r3d_rgb(255, 148, 48);
 
     vec3_t nose = vec3_make(0.0f, 0.0f, 1.35f);
     vec3_t rt = vec3_make( 0.26f,  0.22f, 0.20f);
@@ -373,11 +373,14 @@ r3d_mesh_t mesh_create_ship(void) {
     mb_add_tri(&b, nose, lt, lb, body);
 
     /* Main fuselage */
-    mb_add_quad(&b, lt, rt, bt_r, bt_l, cockpit);
+    mb_add_quad(&b, lt, rt, bt_r, bt_l, body);
     mb_add_quad(&b, rb, rt, bt_r, bb_r, body);
     mb_add_quad(&b, lt, lb, bb_l, bt_l, body);
     mb_add_quad(&b, lb, rb, bb_r, bb_l, body);
     mb_add_quad(&b, bb_r, bb_l, bt_l, bt_r, engine);
+
+    /* Armored raised cockpit canopy */
+    mb_add_box(&b, vec3_make(0.0f, 0.27f, 0.04f), vec3_make(0.16f, 0.09f, 0.42f), cockpit);
 
     /* Right swept wing */
     {
@@ -399,7 +402,9 @@ r3d_mesh_t mesh_create_ship(void) {
         mb_add_quad(&b, wl_out_b, wl_in_b, wl_in_f, wl_out_f, wing);
     }
 
-    /* Tail fin */
+    /* Twin thruster nacelles + tail fin */
+    mb_add_box(&b, vec3_make( 0.42f, 0.04f, -0.58f), vec3_make(0.11f, 0.09f, 0.34f), engine);
+    mb_add_box(&b, vec3_make(-0.42f, 0.04f, -0.58f), vec3_make(0.11f, 0.09f, 0.34f), engine);
     mb_add_box(&b, vec3_make(0.0f, 0.42f, -0.62f), vec3_make(0.05f, 0.22f, 0.22f), wing);
 
     m.vertex_count = b.vc;
@@ -408,8 +413,8 @@ r3d_mesh_t mesh_create_ship(void) {
 }
 
 r3d_mesh_t mesh_create_trophy(void) {
-    /* Low-poly golden trophy built from stacked boxes & cup facets */
-    r3d_mesh_t m = alloc_mesh(240, 240);
+    /* Stepped chalice trophy with arched side handles (456 verts <= 512) */
+    r3d_mesh_t m = alloc_mesh(456, 456);
     mesh_builder_t b;
     r3d_color_t base_c = r3d_rgb(90, 60, 35);
     r3d_color_t gold_c = R3D_COLOR_WHITE;
@@ -421,9 +426,11 @@ r3d_mesh_t mesh_create_trophy(void) {
     b.vc = 0;
     b.ic = 0;
 
-    /* Pedestal + stem */
+    /* Stepped pedestal + stem + cup collar */
     mb_add_box(&b, vec3_make(0.0f, -0.78f, 0.0f), vec3_make(0.55f, 0.18f, 0.55f), base_c);
+    mb_add_box(&b, vec3_make(0.0f, -0.60f, 0.0f), vec3_make(0.38f, 0.06f, 0.38f), gold_c);
     mb_add_box(&b, vec3_make(0.0f, -0.40f, 0.0f), vec3_make(0.16f, 0.24f, 0.16f), gold_c);
+    mb_add_box(&b, vec3_make(0.0f, -0.20f, 0.0f), vec3_make(0.24f, 0.05f, 0.24f), gold_c);
 
     /* Octagonal flared chalice cup */
     for (i = 0; i < seg; ++i) {
@@ -446,9 +453,13 @@ r3d_mesh_t mesh_create_trophy(void) {
         mb_add_tri(&b, bot_c, b0, b1, gold_c);
     }
 
-    /* Two side handles */
-    mb_add_box(&b, vec3_make( 0.66f, 0.34f, 0.0f), vec3_make(0.12f, 0.24f, 0.08f), gold_c);
-    mb_add_box(&b, vec3_make(-0.66f, 0.34f, 0.0f), vec3_make(0.12f, 0.24f, 0.08f), gold_c);
+    /* Two arched side handles */
+    mb_add_box(&b, vec3_make( 0.72f, 0.35f, 0.0f), vec3_make(0.07f, 0.24f, 0.07f), gold_c);
+    mb_add_box(&b, vec3_make( 0.59f, 0.55f, 0.0f), vec3_make(0.18f, 0.06f, 0.07f), gold_c);
+    mb_add_box(&b, vec3_make( 0.52f, 0.14f, 0.0f), vec3_make(0.18f, 0.06f, 0.07f), gold_c);
+    mb_add_box(&b, vec3_make(-0.72f, 0.35f, 0.0f), vec3_make(0.07f, 0.24f, 0.07f), gold_c);
+    mb_add_box(&b, vec3_make(-0.59f, 0.55f, 0.0f), vec3_make(0.18f, 0.06f, 0.07f), gold_c);
+    mb_add_box(&b, vec3_make(-0.52f, 0.14f, 0.0f), vec3_make(0.18f, 0.06f, 0.07f), gold_c);
 
     m.vertex_count = b.vc;
     m.index_count = b.ic;

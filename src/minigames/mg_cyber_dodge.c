@@ -552,30 +552,36 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
     r3d_set_light(&light);
 
-    /* Specular neon arena floor */
+    /* Cyber sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
+                 vec3_make(28.0f, 22.0f, 28.0f));
+    r3d_draw_mesh(&assets->mesh_dome, &m, R3D_COLOR_WHITE, assets->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Neon cyber arena floor */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R, 0.9f, CD_ARENA_R));
-    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(38, 72, 148),
-                  assets->tex_grid, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(56, 98, 185),
+                  assets->tex_grid, R3D_FLAG_NONE);
 
     /* Center cyber target ring */
     m = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.4f, 0.0f),
                  vec3_make(2.6f, 0.16f, 2.6f));
-    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(80, 180, 255),
-                  assets->tex_checker, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(96, 195, 255),
+                  assets->tex_metal, R3D_FLAG_NONE);
 
     /* Outer hazard wall & additive neon trim */
     m = mat4_trs(vec3_make(0.0f, 0.08f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R - 0.05f, 0.34f, CD_ARENA_R - 0.05f));
     r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(255, 165, 48),
-                  assets->tex_hazard, R3D_FLAG_SPECULAR);
+                  assets->tex_hazard, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.28f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R - 0.05f, 0.12f, CD_ARENA_R - 0.05f));
     r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(72, 224, 255, 165),
                   R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* 8 perimeter cyber pylons */
+    /* 8 perimeter sculpted metal cyber pylons */
     for (p = 0; p < 8; ++p) {
         float a = ((float)p / 8.0f) * DCG_TAU;
         float px = cosf(a) * (CD_ARENA_R + 0.15f);
@@ -583,11 +589,11 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
         r3d_color_t beacon = (st->active_orbs >= 4)
             ? r3d_rgb(255, 96, 180)
             : r3d_rgb(72, 232, 255);
-        m = mat4_trs(vec3_make(px, 0.34f, pz), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.24f, 0.68f, 0.24f));
-        r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(52, 64, 98),
-                      R3D_TEX_NONE, R3D_FLAG_SPECULAR);
-        m = mat4_trs(vec3_make(px, 0.80f, pz), vec3_make(0.0f, 0.0f, 0.0f),
+        m = mat4_trs(vec3_make(px, 0.36f, pz), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.32f, 0.42f, 0.32f));
+        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(104, 122, 174),
+                      assets->tex_metal, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(px, 0.85f, pz), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.22f, 0.22f, 0.22f));
         r3d_draw_mesh(&assets->mesh_sphere, &m, beacon, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
