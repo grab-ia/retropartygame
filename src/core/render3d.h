@@ -63,6 +63,9 @@ void      r3d_end_2d(void);
 void      r3d_end_frame(void);
 int       r3d_get_draw_calls(void);
 
+/* Plafond contractuel de dimension des textures 3D/2D (conforme PS2_MIP_MAX_DIM / VRAM GS) */
+#define R3D_TEX_MAX_DIM 128u
+
 /* Built-in procedural asset bank (shared across core, screens & minigames) */
 typedef struct r3d_assets_t {
     r3d_mesh_t mesh_cube;
@@ -74,12 +77,23 @@ typedef struct r3d_assets_t {
     r3d_mesh_t mesh_star;
     r3d_mesh_t mesh_ship;
     r3d_mesh_t mesh_trophy;
+    r3d_mesh_t mesh_pawn_body;
+    r3d_mesh_t mesh_pawn_head;
+    r3d_mesh_t mesh_pawn_visor;
+    r3d_mesh_t mesh_pawn_limb;
+    r3d_mesh_t mesh_skyring;
+    r3d_mesh_t mesh_pylon;
+    r3d_mesh_t mesh_crystal;
 
     r3d_tex_t  tex_checker;
     r3d_tex_t  tex_grid;
     r3d_tex_t  tex_hazard;
     r3d_tex_t  tex_star;
     r3d_tex_t  tex_font;
+    r3d_tex_t  tex_fighter;
+    r3d_tex_t  tex_metal;
+    r3d_tex_t  tex_ice;
+    r3d_tex_t  tex_nebula;
     bool       initialized;
 } r3d_assets_t;
 

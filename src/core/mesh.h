@@ -26,6 +26,13 @@ r3d_mesh_t mesh_create_ring(int segments, float inner_r, float outer_r);
 r3d_mesh_t mesh_create_star(void);
 r3d_mesh_t mesh_create_ship(void);
 r3d_mesh_t mesh_create_trophy(void);
+r3d_mesh_t mesh_create_pawn_body(void);
+r3d_mesh_t mesh_create_pawn_head(void);
+r3d_mesh_t mesh_create_pawn_visor(void);
+r3d_mesh_t mesh_create_pawn_limb(void);
+r3d_mesh_t mesh_create_skyring(int segments);
+r3d_mesh_t mesh_create_pylon(void);
+r3d_mesh_t mesh_create_crystal(void);
 void       mesh_destroy(r3d_mesh_t *mesh);
 
 #endif /* DCG_MESH_H */

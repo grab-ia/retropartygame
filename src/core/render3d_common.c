@@ -19,9 +19,10 @@ const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
 static r3d_assets_t g_assets;
 
 bool r3d_assets_init(void) {
-    /* static : 48 Ko, trop gros pour la pile du thread principal KallistiOS (64 Ko, #43). */
+    /* static : 144 Ko au total, trop gros pour la pile du thread principal KallistiOS (64 Ko, #43). */
     static uint8_t buf64[64 * 64 * 4];
     static uint8_t buf_font[128 * 64 * 4];
+    static uint8_t buf128[128 * 128 * 4];
 
     if (g_assets.initialized) {
         return true;
@@ -32,16 +33,27 @@ bool r3d_assets_init(void) {
     g_assets.tex_hazard  = R3D_TEX_NONE;
     g_assets.tex_star    = R3D_TEX_NONE;
     g_assets.tex_font    = R3D_TEX_NONE;
+    g_assets.tex_fighter = R3D_TEX_NONE;
+    g_assets.tex_metal   = R3D_TEX_NONE;
+    g_assets.tex_ice     = R3D_TEX_NONE;
+    g_assets.tex_nebula  = R3D_TEX_NONE;
 
-    g_assets.mesh_cube     = mesh_create_cube();
-    g_assets.mesh_cylinder = mesh_create_cylinder(12);
-    g_assets.mesh_sphere   = mesh_create_sphere(12, 8);
-    g_assets.mesh_cone     = mesh_create_cone(12);
-    g_assets.mesh_disc     = mesh_create_disc(18);
-    g_assets.mesh_ring     = mesh_create_ring(20, 0.84f, 1.0f);
-    g_assets.mesh_star     = mesh_create_star();
-    g_assets.mesh_ship     = mesh_create_ship();
-    g_assets.mesh_trophy   = mesh_create_trophy();
+    g_assets.mesh_cube       = mesh_create_cube();
+    g_assets.mesh_cylinder   = mesh_create_cylinder(12);
+    g_assets.mesh_sphere     = mesh_create_sphere(12, 8);
+    g_assets.mesh_cone       = mesh_create_cone(12);
+    g_assets.mesh_disc       = mesh_create_disc(18);
+    g_assets.mesh_ring       = mesh_create_ring(20, 0.84f, 1.0f);
+    g_assets.mesh_star       = mesh_create_star();
+    g_assets.mesh_ship       = mesh_create_ship();
+    g_assets.mesh_trophy     = mesh_create_trophy();
+    g_assets.mesh_pawn_body  = mesh_create_pawn_body();
+    g_assets.mesh_pawn_head  = mesh_create_pawn_head();
+    g_assets.mesh_pawn_visor = mesh_create_pawn_visor();
+    g_assets.mesh_pawn_limb  = mesh_create_pawn_limb();
+    g_assets.mesh_skyring    = mesh_create_skyring(24);
+    g_assets.mesh_pylon      = mesh_create_pylon();
+    g_assets.mesh_crystal    = mesh_create_crystal();
 
     tex_gen_checker_64(buf64, r3d_rgb(220, 228, 240), r3d_rgb(138, 154, 184), 16);
     g_assets.tex_checker = r3d_create_texture(64, 64, buf64);
@@ -57,6 +69,14 @@ bool r3d_assets_init(void) {
 
     tex_gen_font_128x64(buf_font);
     g_assets.tex_font = r3d_create_texture(128, 64, buf_font);
+    tex_gen_fighter_128(buf128);
+    g_assets.tex_fighter = r3d_create_texture(128, 128, buf128);
+    tex_gen_metal_64(buf64);
+    g_assets.tex_metal = r3d_create_texture(64, 64, buf64);
+    tex_gen_ice_64(buf64);
+    g_assets.tex_ice = r3d_create_texture(64, 64, buf64);
+    tex_gen_nebula_128x64(buf_font);
+    g_assets.tex_nebula = r3d_create_texture(128, 64, buf_font);
 
     g_assets.initialized = true;
     return true;
@@ -74,12 +94,23 @@ void r3d_assets_shutdown(void) {
     mesh_destroy(&g_assets.mesh_star);
     mesh_destroy(&g_assets.mesh_ship);
     mesh_destroy(&g_assets.mesh_trophy);
+    mesh_destroy(&g_assets.mesh_pawn_body);
+    mesh_destroy(&g_assets.mesh_pawn_head);
+    mesh_destroy(&g_assets.mesh_pawn_visor);
+    mesh_destroy(&g_assets.mesh_pawn_limb);
+    mesh_destroy(&g_assets.mesh_skyring);
+    mesh_destroy(&g_assets.mesh_pylon);
+    mesh_destroy(&g_assets.mesh_crystal);
 
     r3d_destroy_texture(g_assets.tex_checker);
     r3d_destroy_texture(g_assets.tex_grid);
     r3d_destroy_texture(g_assets.tex_hazard);
     r3d_destroy_texture(g_assets.tex_star);
     r3d_destroy_texture(g_assets.tex_font);
+    r3d_destroy_texture(g_assets.tex_fighter);
+    r3d_destroy_texture(g_assets.tex_metal);
+    r3d_destroy_texture(g_assets.tex_ice);
+    r3d_destroy_texture(g_assets.tex_nebula);
 
     memset(&g_assets, 0, sizeof(g_assets));
     g_assets.tex_checker = R3D_TEX_NONE;
@@ -87,6 +118,10 @@ void r3d_assets_shutdown(void) {
     g_assets.tex_hazard  = R3D_TEX_NONE;
     g_assets.tex_star    = R3D_TEX_NONE;
     g_assets.tex_font    = R3D_TEX_NONE;
+    g_assets.tex_fighter = R3D_TEX_NONE;
+    g_assets.tex_metal   = R3D_TEX_NONE;
+    g_assets.tex_ice     = R3D_TEX_NONE;
+    g_assets.tex_nebula  = R3D_TEX_NONE;
 }
 
 const r3d_assets_t *r3d_assets_get(void) {

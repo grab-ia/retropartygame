@@ -2,6 +2,7 @@
 #include "core/font8x8.h"
 
 #include <math.h>
+#include <stdlib.h>
 
 static void put_px(uint8_t *buf, int w, int x, int y, r3d_color_t c) {
     int idx = (y * w + x) * 4;
@@ -117,6 +118,164 @@ void tex_gen_font_128x64(uint8_t *rgba_out) {
             put_px(rgba_out, 128, x, y,
                    lit ? r3d_rgba(255, 255, 255, 255)
                        : r3d_rgba(255, 255, 255, 0));
+        }
+    }
+}
+
+static uint8_t clamp_byte_i(int v) {
+    if (v < 0) return 0u;
+    if (v > 255) return 255u;
+    return (uint8_t)v;
+}
+
+static uint32_t hash_u32(int x, int y) {
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+void tex_gen_fighter_128(uint8_t *rgba_out) {
+    int x, y;
+    for (y = 0; y < 128; ++y) {
+        for (x = 0; x < 128; ++x) {
+            int qx = x >> 6;
+            int qy = y >> 6;
+            int lx = x & 63;
+            int ly = y & 63;
+            r3d_color_t c = r3d_rgba(210, 214, 224, 255);
+
+            if (qx == 0 && qy == 0) {
+                /* Q0: Armure torse neutre nervurée + emblème pectoral lumineux */
+                int weave = (((lx >> 1) + (ly >> 1)) & 1) ? 8 : -8;
+                int dx = lx - 32;
+                int dy = ly - 24;
+                int d2 = dx * dx + dy * dy;
+                int base = 224 + weave - (ly >> 3);
+                if (lx < 6 || lx > 57 || ly < 6 || ly > 57) {
+                    base = 178;
+                } else if (d2 <= 36) {
+                    c = r3d_rgba(255, 255, 255, 255);
+                    put_px(rgba_out, 128, x, y, c);
+                    continue;
+                } else if (d2 <= 64 || (lx >= 30 && lx <= 33 && ly > 32) || ly == 44 || ly == 45) {
+                    base = 128;
+                } else if (abs(dx) - (ly / 3) == 14) {
+                    base = 160;
+                }
+                c = r3d_rgba(clamp_byte_i(base), clamp_byte_i(base + 2), clamp_byte_i(base + 8), 255);
+            } else if (qx == 1 && qy == 0) {
+                /* Q1: Casque profilé, aérations latérales et crête */
+                int shade = 232 - (abs(lx - 32) / 2) + (((lx ^ ly) & 3) == 0 ? 5 : -4);
+                if (lx < 6 || lx > 57 || ly < 6 || ly > 57) {
+                    shade = 170;
+                } else if (lx >= 28 && lx <= 35 && ly >= 10 && ly <= 42) {
+                    shade = 248;
+                } else if ((ly == 26 || ly == 40) && (lx >= 12 && lx <= 51)) {
+                    shade = 135;
+                }
+                c = r3d_rgba(clamp_byte_i(shade), clamp_byte_i(shade + 3), clamp_byte_i(shade + 10), 255);
+            } else if (qx == 0 && qy == 1) {
+                /* Q2: Haut = membres/gants/bottes ; Bas = ceinture & jetpack */
+                if (ly < 32) {
+                    int base = (ly < 20) ? 216 : 112;
+                    if (ly == 19 || ly == 20) base = 242;
+                    if (lx < 6 || lx > 57 || ly < 5) base = 164;
+                    c = r3d_rgba(clamp_byte_i(base), clamp_byte_i(base + 2), clamp_byte_i(base + 6), 255);
+                } else {
+                    int dx = lx - 32;
+                    int base = (abs(dx) < 8 && ly > 38 && ly < 54) ? 236 : 116;
+                    if ((ly & 3) == 0 && ly > 36) base -= 18;
+                    if (lx < 6 || lx > 57 || ly > 58) base = 110;
+                    c = r3d_rgba(clamp_byte_i(base), clamp_byte_i(base + 4), clamp_byte_i(base + 12), 255);
+                }
+            } else {
+                /* Q3: Visière cyber réfléchissante (spéculaire matériel) */
+                int sheen = abs((lx + ly * 2) - 96);
+                int r = 46, g = 148, b = 196;
+                if (lx < 5 || lx > 58 || ly < 5 || ly > 58) {
+                    r = 34; g = 60; b = 82;
+                } else if (sheen < 6) {
+                    r = 215; g = 250; b = 255;
+                } else if (sheen < 14) {
+                    r = 125; g = 218; b = 246;
+                } else if ((ly & 3) == 0) {
+                    r = 38; g = 124; b = 172;
+                }
+                c = r3d_rgba((uint8_t)r, (uint8_t)g, (uint8_t)b, 255);
+            }
+            put_px(rgba_out, 128, x, y, c);
+        }
+    }
+}
+
+void tex_gen_metal_64(uint8_t *rgba_out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            int grain = (int)(hash_u32(x >> 2, y) & 15u) - 8;
+            int v = 166 + grain;
+            bool rivet = (((x - 7) * (x - 7) + (y - 7) * (y - 7)) <= 5) ||
+                         (((x - 56) * (x - 56) + (y - 7) * (y - 7)) <= 5) ||
+                         (((x - 7) * (x - 7) + (y - 56) * (y - 56)) <= 5) ||
+                         (((x - 56) * (x - 56) + (y - 56) * (y - 56)) <= 5);
+            if (x <= 1 || y <= 1) {
+                v = 224;
+            } else if (x >= 62 || y >= 62) {
+                v = 92;
+            } else if (x == 31 || x == 32) {
+                put_px(rgba_out, 64, x, y, r3d_rgba(164, 232, 252, 255));
+                continue;
+            } else if (rivet) {
+                v = 218;
+            }
+            put_px(rgba_out, 64, x, y,
+                   r3d_rgba(clamp_byte_i(v), clamp_byte_i(v + 4), clamp_byte_i(v + 12), 255));
+        }
+    }
+}
+
+void tex_gen_ice_64(uint8_t *rgba_out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            int p1 = abs(((x + y * 2) & 31) - 16);
+            int p2 = abs(((x * 2 - y + 64) & 31) - 16);
+            int facet = (p1 < p2) ? p1 : p2;
+            int ridge = (facet <= 1) ? 58 : (facet <= 3 ? 22 : -((facet * 3) / 2));
+            int spark = ((hash_u32(x, y) & 63u) == 0u) ? 45 : 0;
+            int r = 136 + ridge + spark;
+            int g = 204 + ridge + spark;
+            int b = 246 + (ridge / 2) + spark;
+            put_px(rgba_out, 64, x, y,
+                   r3d_rgba(clamp_byte_i(r), clamp_byte_i(g), clamp_byte_i(b), 255));
+        }
+    }
+}
+
+void tex_gen_nebula_128x64(uint8_t *rgba_out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        float fy = (float)y / 63.0f;
+        for (x = 0; x < 128; ++x) {
+            float ax = ((float)x / 128.0f) * 6.2831853f;
+            float wave = 0.5f + 0.25f * sinf(ax * 2.0f) + 0.15f * cosf(ax * 3.0f + 1.1f);
+            float band = 1.0f - fabsf(fy - (0.35f + 0.25f * wave)) * 3.2f;
+            float horizon = (fy > 0.68f) ? (fy - 0.68f) / 0.32f : 0.0f;
+            int r, g, b;
+            uint32_t h = hash_u32(x, y);
+
+            if (band < 0.0f) band = 0.0f;
+            r = (int)(12.0f + band * 56.0f + horizon * 42.0f);
+            g = (int)(16.0f + band * 48.0f + horizon * 78.0f);
+            b = (int)(44.0f + band * 118.0f + horizon * 124.0f);
+
+            if ((h & 255u) == 0u && y < 48) {
+                r = 250; g = 248; b = 255;
+            } else if ((h & 255u) == 1u && y < 44) {
+                r = 180; g = 228; b = 255;
+            }
+            put_px(rgba_out, 128, x, y,
+                   r3d_rgba(clamp_byte_i(r), clamp_byte_i(g), clamp_byte_i(b), 255));
         }
     }
 }

@@ -454,3 +454,284 @@ r3d_mesh_t mesh_create_trophy(void) {
     m.index_count = b.ic;
     return m;
 }
+
+static void mb_add_tri_uv(mesh_builder_t *b, vec3_t p0, vec3_t p1, vec3_t p2,
+                          float u0, float v0, float u1, float v1, float u2, float v2,
+                          r3d_color_t c) {
+    vec3_t n = vec3_norm(vec3_cross(vec3_sub(p1, p0), vec3_sub(p2, p0)));
+    uint16_t base = b->vc;
+    b->v[base + 0] = make_vert(p0.x, p0.y, p0.z, n.x, n.y, n.z, u0, v0, c);
+    b->v[base + 1] = make_vert(p1.x, p1.y, p1.z, n.x, n.y, n.z, u1, v1, c);
+    b->v[base + 2] = make_vert(p2.x, p2.y, p2.z, n.x, n.y, n.z, u2, v2, c);
+    b->idx[b->ic++] = base + 0;
+    b->idx[b->ic++] = base + 1;
+    b->idx[b->ic++] = base + 2;
+    b->vc = (uint16_t)(base + 3);
+}
+
+static void mb_add_quad_uv(mesh_builder_t *b, vec3_t p0, vec3_t p1, vec3_t p2, vec3_t p3,
+                           float u0, float v0, float u1, float v1, r3d_color_t c) {
+    vec3_t n = vec3_norm(vec3_cross(vec3_sub(p1, p0), vec3_sub(p2, p0)));
+    uint16_t base = b->vc;
+    /* p0=bas-gauche (u0,v1), p1=bas-droite (u1,v1), p2=haut-droite (u1,v0), p3=haut-gauche (u0,v0) */
+    b->v[base + 0] = make_vert(p0.x, p0.y, p0.z, n.x, n.y, n.z, u0, v1, c);
+    b->v[base + 1] = make_vert(p1.x, p1.y, p1.z, n.x, n.y, n.z, u1, v1, c);
+    b->v[base + 2] = make_vert(p2.x, p2.y, p2.z, n.x, n.y, n.z, u1, v0, c);
+    b->v[base + 3] = make_vert(p3.x, p3.y, p3.z, n.x, n.y, n.z, u0, v0, c);
+    b->idx[b->ic++] = base + 0; b->idx[b->ic++] = base + 1; b->idx[b->ic++] = base + 2;
+    b->idx[b->ic++] = base + 0; b->idx[b->ic++] = base + 2; b->idx[b->ic++] = base + 3;
+    b->vc = (uint16_t)(base + 4);
+}
+
+static void mb_add_box_uv(mesh_builder_t *b, vec3_t center, vec3_t half,
+                          float u0, float v0, float u1, float v1, r3d_color_t c) {
+    float x0 = center.x - half.x, x1 = center.x + half.x;
+    float y0 = center.y - half.y, y1 = center.y + half.y;
+    float z0 = center.z - half.z, z1 = center.z + half.z;
+    mb_add_quad_uv(b, vec3_make(x0,y0,z1), vec3_make(x1,y0,z1), vec3_make(x1,y1,z1), vec3_make(x0,y1,z1), u0, v0, u1, v1, c);
+    mb_add_quad_uv(b, vec3_make(x1,y0,z0), vec3_make(x0,y0,z0), vec3_make(x0,y1,z0), vec3_make(x1,y1,z0), u0, v0, u1, v1, c);
+    mb_add_quad_uv(b, vec3_make(x1,y0,z1), vec3_make(x1,y0,z0), vec3_make(x1,y1,z0), vec3_make(x1,y1,z1), u0, v0, u1, v1, c);
+    mb_add_quad_uv(b, vec3_make(x0,y0,z0), vec3_make(x0,y0,z1), vec3_make(x0,y1,z1), vec3_make(x0,y1,z0), u0, v0, u1, v1, c);
+    mb_add_quad_uv(b, vec3_make(x0,y1,z1), vec3_make(x1,y1,z1), vec3_make(x1,y1,z0), vec3_make(x0,y1,z0), u0, v0, u1, v1, c);
+    mb_add_quad_uv(b, vec3_make(x0,y0,z0), vec3_make(x1,y0,z0), vec3_make(x1,y0,z1), vec3_make(x0,y0,z1), u0, v0, u1, v1, c);
+}
+
+r3d_mesh_t mesh_create_pawn_body(void) {
+    /* Torse 6 faces + ceinture + 2 épaulettes + jetpack à 2 tuyères (204 sommets) */
+    r3d_mesh_t m = alloc_mesh(204, 306);
+    mesh_builder_t b;
+    r3d_color_t w = R3D_COLOR_WHITE;
+    r3d_color_t belt_c = r3d_rgb(190, 198, 214);
+    int i;
+
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    for (i = 0; i < 6; ++i) {
+        /* Décalage de -30° pour centrer une face plate devant (+Z) */
+        float a0 = (DCG_PI * 0.5f) - (DCG_TAU / 12.0f) + ((float)i / 6.0f) * DCG_TAU;
+        float a1 = (DCG_PI * 0.5f) - (DCG_TAU / 12.0f) + ((float)(i + 1) / 6.0f) * DCG_TAU;
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+        vec3_t b0 = vec3_make(c0 * 0.22f, 0.42f, s0 * 0.17f);
+        vec3_t b1 = vec3_make(c1 * 0.22f, 0.42f, s1 * 0.17f);
+        vec3_t t0 = vec3_make(c0 * 0.33f, 1.02f, s0 * 0.23f);
+        vec3_t t1 = vec3_make(c1 * 0.33f, 1.02f, s1 * 0.23f);
+        float u0 = (i == 0) ? 0.06f : 0.06f;
+        float v0 = (i == 0) ? 0.06f : 0.24f;
+        float u1 = (i == 0) ? 0.44f : 0.20f;
+        float v1 = 0.44f;
+
+        mb_add_quad_uv(&b, b1, b0, t0, t1, u0, v0, u1, v1, w);
+        mb_add_tri_uv(&b, vec3_make(0.0f, 1.04f, 0.0f), t1, t0,
+                      0.14f, 0.14f, 0.24f, 0.14f, 0.24f, 0.24f, w);
+        mb_add_tri_uv(&b, vec3_make(0.0f, 0.42f, 0.0f), b0, b1,
+                      0.14f, 0.36f, 0.24f, 0.36f, 0.24f, 0.44f, w);
+    }
+
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.36f, 0.0f), vec3_make(0.24f, 0.08f, 0.19f),
+                  0.06f, 0.78f, 0.44f, 0.94f, belt_c);
+    mb_add_box_uv(&b, vec3_make(-0.34f, 0.94f, 0.0f), vec3_make(0.11f, 0.11f, 0.17f),
+                  0.06f, 0.08f, 0.22f, 0.24f, w);
+    mb_add_box_uv(&b, vec3_make( 0.34f, 0.94f, 0.0f), vec3_make(0.11f, 0.11f, 0.17f),
+                  0.06f, 0.08f, 0.22f, 0.24f, w);
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.72f, -0.24f), vec3_make(0.18f, 0.20f, 0.09f),
+                  0.06f, 0.78f, 0.44f, 0.94f, belt_c);
+    mb_add_box_uv(&b, vec3_make(-0.11f, 0.54f, -0.29f), vec3_make(0.06f, 0.10f, 0.06f),
+                  0.16f, 0.80f, 0.34f, 0.94f, belt_c);
+    mb_add_box_uv(&b, vec3_make( 0.11f, 0.54f, -0.29f), vec3_make(0.06f, 0.10f, 0.06f),
+                  0.16f, 0.80f, 0.34f, 0.94f, belt_c);
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}
+
+r3d_mesh_t mesh_create_pawn_head(void) {
+    /* Casque octogonal profilé + crête aéro + écouteurs latéraux (184 sommets) */
+    r3d_mesh_t m = alloc_mesh(184, 276);
+    mesh_builder_t b;
+    r3d_color_t w = R3D_COLOR_WHITE;
+    r3d_color_t trim = r3d_rgb(185, 195, 215);
+    int i;
+
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    for (i = 0; i < 8; ++i) {
+        float a0 = ((float)i / 8.0f) * DCG_TAU;
+        float a1 = ((float)(i + 1) / 8.0f) * DCG_TAU;
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+        vec3_t n0 = vec3_make(c0 * 0.22f, 1.08f, s0 * 0.24f);
+        vec3_t n1 = vec3_make(c1 * 0.22f, 1.08f, s1 * 0.24f);
+        vec3_t m0 = vec3_make(c0 * 0.28f, 1.30f, s0 * 0.30f);
+        vec3_t m1 = vec3_make(c1 * 0.28f, 1.30f, s1 * 0.30f);
+        vec3_t t0 = vec3_make(c0 * 0.22f, 1.52f, s0 * 0.24f);
+        vec3_t t1 = vec3_make(c1 * 0.22f, 1.52f, s1 * 0.24f);
+
+        mb_add_quad_uv(&b, n1, n0, m0, m1, 0.56f, 0.24f, 0.94f, 0.44f, w);
+        mb_add_quad_uv(&b, m1, m0, t0, t1, 0.56f, 0.06f, 0.94f, 0.24f, w);
+        mb_add_tri_uv(&b, vec3_make(0.0f, 1.58f, 0.0f), t1, t0,
+                      0.70f, 0.08f, 0.80f, 0.08f, 0.80f, 0.18f, w);
+        mb_add_tri_uv(&b, vec3_make(0.0f, 1.08f, 0.0f), n0, n1,
+                      0.70f, 0.36f, 0.80f, 0.36f, 0.80f, 0.44f, trim);
+    }
+
+    mb_add_box_uv(&b, vec3_make(0.0f, 1.56f, -0.02f), vec3_make(0.045f, 0.08f, 0.21f),
+                  0.70f, 0.08f, 0.82f, 0.38f, w);
+    mb_add_box_uv(&b, vec3_make(-0.28f, 1.30f, -0.01f), vec3_make(0.045f, 0.08f, 0.08f),
+                  0.10f, 0.78f, 0.38f, 0.94f, trim);
+    mb_add_box_uv(&b, vec3_make( 0.28f, 1.30f, -0.01f), vec3_make(0.045f, 0.08f, 0.08f),
+                  0.10f, 0.78f, 0.38f, 0.94f, trim);
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}
+
+r3d_mesh_t mesh_create_pawn_visor(void) {
+    /* Visière courbe enveloppante orientée +Z (48 sommets, 24 tris) */
+    r3d_mesh_t m = alloc_mesh(48, 72);
+    mesh_builder_t b;
+    r3d_color_t w = R3D_COLOR_WHITE;
+    int i;
+
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    for (i = 0; i < 4; ++i) {
+        float t0f = (float)i / 4.0f;
+        float t1f = (float)(i + 1) / 4.0f;
+        float a0 = (DCG_PI * 0.5f) - 0.98f + t0f * 1.96f;
+        float a1 = (DCG_PI * 0.5f) - 0.98f + t1f * 1.96f;
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+        float r = 0.312f;
+        vec3_t fb0 = vec3_make(c0 * r, 1.24f, s0 * r);
+        vec3_t fb1 = vec3_make(c1 * r, 1.24f, s1 * r);
+        vec3_t ft0 = vec3_make(c0 * r, 1.41f, s0 * r);
+        vec3_t ft1 = vec3_make(c1 * r, 1.41f, s1 * r);
+        vec3_t bt0 = vec3_make(c0 * 0.26f, 1.41f, s0 * 0.26f);
+        vec3_t bt1 = vec3_make(c1 * 0.26f, 1.41f, s1 * 0.26f);
+        vec3_t bb0 = vec3_make(c0 * 0.26f, 1.24f, s0 * 0.26f);
+        vec3_t bb1 = vec3_make(c1 * 0.26f, 1.24f, s1 * 0.26f);
+        float u0 = 0.58f + t0f * 0.34f;
+        float u1 = 0.58f + t1f * 0.34f;
+
+        mb_add_quad_uv(&b, fb1, fb0, ft0, ft1, u0, 0.58f, u1, 0.92f, w);
+        mb_add_quad_uv(&b, ft1, ft0, bt0, bt1, 0.56f, 0.56f, 0.62f, 0.62f, w);
+        mb_add_quad_uv(&b, bb1, bb0, fb0, fb1, 0.56f, 0.56f, 0.62f, 0.62f, w);
+    }
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}
+
+r3d_mesh_t mesh_create_pawn_limb(void) {
+    /* Membre articulé centré au pivot (0,0,0) vers -Y (48 sommets) */
+    r3d_mesh_t m = alloc_mesh(48, 72);
+    mesh_builder_t b;
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    mb_add_box_uv(&b, vec3_make(0.0f, -0.11f, 0.0f), vec3_make(0.08f, 0.11f, 0.085f),
+                  0.08f, 0.54f, 0.42f, 0.65f, R3D_COLOR_WHITE);
+    mb_add_box_uv(&b, vec3_make(0.0f, -0.31f, 0.015f), vec3_make(0.095f, 0.105f, 0.11f),
+                  0.08f, 0.66f, 0.42f, 0.74f, R3D_COLOR_WHITE);
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}
+
+r3d_mesh_t mesh_create_skyring(int segments) {
+    int seg = (segments < 8) ? 8 : ((segments > 64) ? 64 : segments);
+    r3d_mesh_t m = alloc_mesh((uint16_t)((seg + 1) * 2), (uint16_t)(seg * 6));
+    r3d_color_t w = R3D_COLOR_WHITE;
+    int i;
+    uint16_t ii = 0;
+
+    for (i = 0; i <= seg; ++i) {
+        float t = (float)i / (float)seg;
+        float a = t * DCG_TAU;
+        float c = cosf(a), s = sinf(a);
+        m.vertices[i * 2 + 0] = make_vert(c, -0.35f, s, -c, 0.0f, -s, t * 4.0f, 0.98f, w);
+        m.vertices[i * 2 + 1] = make_vert(c,  0.85f, s, -c, 0.0f, -s, t * 4.0f, 0.02f, w);
+    }
+    for (i = 0; i < seg; ++i) {
+        uint16_t b0 = (uint16_t)(i * 2 + 0);
+        uint16_t t0 = (uint16_t)(i * 2 + 1);
+        uint16_t b1 = (uint16_t)(i * 2 + 2);
+        uint16_t t1 = (uint16_t)(i * 2 + 3);
+        m.indices[ii++] = b0; m.indices[ii++] = b1; m.indices[ii++] = t1;
+        m.indices[ii++] = b0; m.indices[ii++] = t1; m.indices[ii++] = t0;
+    }
+    return m;
+}
+
+r3d_mesh_t mesh_create_pylon(void) {
+    /* Pylône biseauté d'arène (base évasée, fût technique, couronne) (96 sommets) */
+    r3d_mesh_t m = alloc_mesh(96, 144);
+    mesh_builder_t b;
+    r3d_color_t base_c = r3d_rgb(195, 204, 220);
+    r3d_color_t cap_c = r3d_rgb(235, 245, 255);
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.09f, 0.0f), vec3_make(0.46f, 0.09f, 0.46f), 0.04f, 0.04f, 0.96f, 0.96f, base_c);
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.48f, 0.0f), vec3_make(0.28f, 0.30f, 0.28f), 0.04f, 0.04f, 0.96f, 0.96f, R3D_COLOR_WHITE);
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.84f, 0.0f), vec3_make(0.36f, 0.07f, 0.36f), 0.04f, 0.04f, 0.96f, 0.96f, cap_c);
+    mb_add_box_uv(&b, vec3_make(0.0f, 0.96f, 0.0f), vec3_make(0.22f, 0.05f, 0.22f), 0.20f, 0.20f, 0.80f, 0.80f, cap_c);
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}
+
+r3d_mesh_t mesh_create_crystal(void) {
+    /* Cristal hexagonal facetté (84 sommets, 42 tris) */
+    r3d_mesh_t m = alloc_mesh(84, 126);
+    mesh_builder_t b;
+    r3d_color_t w = R3D_COLOR_WHITE;
+    int i;
+    b.v = m.vertices;
+    b.idx = m.indices;
+    b.vc = 0;
+    b.ic = 0;
+
+    for (i = 0; i < 6; ++i) {
+        float a0 = ((float)i / 6.0f) * DCG_TAU;
+        float a1 = ((float)(i + 1) / 6.0f) * DCG_TAU;
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+        vec3_t bot0 = vec3_make(c0 * 0.20f, 0.0f,  s0 * 0.20f);
+        vec3_t bot1 = vec3_make(c1 * 0.20f, 0.0f,  s1 * 0.20f);
+        vec3_t mid0 = vec3_make(c0 * 0.36f, 0.32f, s0 * 0.36f);
+        vec3_t mid1 = vec3_make(c1 * 0.36f, 0.32f, s1 * 0.36f);
+        vec3_t top0 = vec3_make(c0 * 0.24f, 0.72f, s0 * 0.24f);
+        vec3_t top1 = vec3_make(c1 * 0.24f, 0.72f, s1 * 0.24f);
+        vec3_t apex = vec3_make(0.0f, 1.0f, 0.0f);
+        vec3_t base = vec3_make(0.0f, 0.0f, 0.0f);
+
+        mb_add_quad_uv(&b, bot1, bot0, mid0, mid1, 0.05f, 0.45f, 0.95f, 0.95f, w);
+        mb_add_quad_uv(&b, mid1, mid0, top0, top1, 0.05f, 0.05f, 0.95f, 0.70f, w);
+        mb_add_tri_uv(&b, apex, top1, top0, 0.5f, 0.05f, 0.95f, 0.45f, 0.05f, 0.45f, w);
+        mb_add_tri_uv(&b, base, bot0, bot1, 0.5f, 0.5f, 0.1f, 0.9f, 0.9f, 0.9f, w);
+    }
+
+    m.vertex_count = b.vc;
+    m.index_count = b.ic;
+    return m;
+}

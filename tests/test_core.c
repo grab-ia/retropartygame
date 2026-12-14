@@ -278,7 +278,8 @@ static void test_sw_pipeline(void) {
 
 static void check_mesh_valid(r3d_mesh_t *m) {
     uint16_t i;
-    assert(m->vertex_count > 0 && m->index_count >= 3 && (m->index_count % 3) == 0);
+    assert(m->vertex_count > 0 && m->vertex_count <= 512u &&
+           m->index_count >= 3 && (m->index_count % 3) == 0);
     for (i = 0; i < m->index_count; ++i) {
         assert(m->indices[i] < m->vertex_count);
     }
@@ -286,25 +287,42 @@ static void check_mesh_valid(r3d_mesh_t *m) {
 }
 
 static void test_meshes_textures_audio(void) {
-    uint8_t tex64[64 * 64 * 4];
-    uint8_t font[128 * 64 * 4];
+    static uint8_t tex64[64 * 64 * 4];
+    static uint8_t font[128 * 64 * 4];
+    static uint8_t tex128[128 * 128 * 4];
     int16_t pcm[1024];
     int i, nonzero = 0;
 
-    r3d_mesh_t m1 = mesh_create_cube(); check_mesh_valid(&m1);
-    r3d_mesh_t m2 = mesh_create_cylinder(12); check_mesh_valid(&m2);
-    r3d_mesh_t m3 = mesh_create_sphere(12, 8); check_mesh_valid(&m3);
-    r3d_mesh_t m4 = mesh_create_cone(12); check_mesh_valid(&m4);
-    r3d_mesh_t m5 = mesh_create_disc(16); check_mesh_valid(&m5);
-    r3d_mesh_t m6 = mesh_create_ring(16, 0.7f, 1.0f); check_mesh_valid(&m6);
-    r3d_mesh_t m7 = mesh_create_star(); check_mesh_valid(&m7);
-    r3d_mesh_t m8 = mesh_create_ship(); check_mesh_valid(&m8);
-    r3d_mesh_t m9 = mesh_create_trophy(); check_mesh_valid(&m9);
+    r3d_mesh_t m1  = mesh_create_cube(); check_mesh_valid(&m1);
+    r3d_mesh_t m2  = mesh_create_cylinder(12); check_mesh_valid(&m2);
+    r3d_mesh_t m3  = mesh_create_sphere(12, 8); check_mesh_valid(&m3);
+    r3d_mesh_t m4  = mesh_create_cone(12); check_mesh_valid(&m4);
+    r3d_mesh_t m5  = mesh_create_disc(16); check_mesh_valid(&m5);
+    r3d_mesh_t m6  = mesh_create_ring(16, 0.7f, 1.0f); check_mesh_valid(&m6);
+    r3d_mesh_t m7  = mesh_create_star(); check_mesh_valid(&m7);
+    r3d_mesh_t m8  = mesh_create_ship(); check_mesh_valid(&m8);
+    r3d_mesh_t m9  = mesh_create_trophy(); check_mesh_valid(&m9);
+    r3d_mesh_t m10 = mesh_create_pawn_body(); check_mesh_valid(&m10);
+    r3d_mesh_t m11 = mesh_create_pawn_head(); check_mesh_valid(&m11);
+    r3d_mesh_t m12 = mesh_create_pawn_visor(); check_mesh_valid(&m12);
+    r3d_mesh_t m13 = mesh_create_pawn_limb(); check_mesh_valid(&m13);
+    r3d_mesh_t m14 = mesh_create_skyring(24); check_mesh_valid(&m14);
+    r3d_mesh_t m15 = mesh_create_pylon(); check_mesh_valid(&m15);
+    r3d_mesh_t m16 = mesh_create_crystal(); check_mesh_valid(&m16);
 
+    assert(R3D_TEX_MAX_DIM == 128u);
     tex_gen_checker_64(tex64, R3D_COLOR_WHITE, R3D_COLOR_BLACK, 8);
     tex_gen_grid_64(tex64, R3D_COLOR_BLACK, R3D_COLOR_CYAN);
     tex_gen_hazard_64(tex64, R3D_COLOR_GOLD, R3D_COLOR_BLACK);
     tex_gen_star_64(tex64, R3D_COLOR_WHITE, R3D_COLOR_GOLD);
+    tex_gen_metal_64(tex64);
+    assert(tex64[3] == 255);
+    tex_gen_ice_64(tex64);
+    assert(tex64[3] == 255);
+    tex_gen_fighter_128(tex128);
+    assert(tex128[3] == 255 && tex128[(128 * 128 - 1) * 4 + 3] == 255);
+    tex_gen_nebula_128x64(font);
+    assert(font[3] == 255);
     tex_gen_font_128x64(font);
     for (i = 0; i < 128 * 64; ++i) {
         if (font[i * 4 + 3] > 0) ++nonzero;
@@ -382,6 +400,16 @@ static void test_minigame_and_party_tour_sim(void) {
 
     assert(cnt >= 1);
     assert(r3d_assets_init());
+    {
+        const r3d_assets_t *a = r3d_assets_get();
+        assert(a && a->initialized);
+        assert(a->mesh_pawn_body.vertex_count > 0 && a->mesh_pawn_body.vertex_count <= 512u);
+        assert(a->mesh_pawn_head.vertex_count > 0 && a->mesh_pawn_visor.vertex_count > 0);
+        assert(a->mesh_pawn_limb.vertex_count > 0 && a->mesh_skyring.vertex_count > 0);
+        assert(a->mesh_pylon.vertex_count > 0 && a->mesh_crystal.vertex_count > 0);
+        assert(a->tex_fighter != R3D_TEX_NONE && a->tex_metal != R3D_TEX_NONE);
+        assert(a->tex_ice != R3D_TEX_NONE && a->tex_nebula != R3D_TEX_NONE);
+    }
     assert(audio_init());
     game_init(&game, 0xCAFEBABEu);
     input_init(&in);
