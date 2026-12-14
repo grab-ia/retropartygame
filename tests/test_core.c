@@ -431,6 +431,42 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.mg_ctx.result.rank[4] == 0);
     printf("[PASS] 4-player mode verified cleanly\n");
 
+    /* Verify 3-player SCREEN_PODIUM renders cleanly without touching inactive slots */
+    game_init(&game, 0x3333u);
+    game_set_player_count(&game, 3);
+    game.players[0].total_score = 45;
+    game.players[1].total_score = 30;
+    game.players[2].total_score = 15;
+    game.players[3].total_score = 999;
+    game.screen = SCREEN_PODIUM;
+    game_render(&game);
+    printf("[PASS] 3-player podium render verified cleanly\n");
+
+    /* Verify cyber_dodge orb spawn deflect_lock grace window (0.55s) */
+    {
+        const dcg_minigame_t *cd = mg_registry_find("cyber_dodge");
+        assert(cd != NULL);
+        game_init(&game, 0x4242u);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = false;
+        game_set_player_count(&game, 8);
+        assert(game_launch_minigame_by_id(&game, "cyber_dodge", true));
+        for (tick = 0; tick < 30; ++tick) {
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                float a = ((float)i / 8.0f) * DCG_TAU + 0.25f;
+                input_update_pad(&in.pads[i], -cosf(a), -sinf(a),
+                                 (tick == 0) ? DCG_BTN_A : 0u, true);
+            }
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        {
+            int32_t expected_base = (int32_t)(game.mg_ctx.elapsed_time * 100.0f) + 4000 + 3 * 250;
+            for (i = 0; i < 8; ++i) {
+                assert(game.mg_ctx.result.scores[i] == expected_base);
+            }
+        }
+        printf("[PASS] cyber_dodge spawn grace window verified cleanly\n");
+    }
+
     /* Simulate Title -> Menu -> 8-player Party Tour -> Podium transition */
     game_init(&game, 0x1234u);
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;

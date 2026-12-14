@@ -689,16 +689,6 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
         r3d_color_t c = ctx->players[i].color;
         if (!pl->alive) continue;
 
-        /* Ground shadow directly beneath fighter */
-        if (sqrtf(pl->pos.x * pl->pos.x + pl->pos.z * pl->pos.z) <= LS_ARENA_R) {
-            float sh = dcg_clampf(0.62f - pl->pos.y * 0.14f, 0.24f, 0.62f);
-            m = mat4_mul(mat4_translate(pl->pos.x, 0.02f, pl->pos.z),
-                         mat4_scale(sh, 1.0f, sh));
-            r3d_draw_mesh(&assets->mesh_disc, &m, r3d_rgba(8, 10, 22, 135),
-                          R3D_TEX_NONE,
-                          R3D_FLAG_TRANSLUCENT | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
-        }
-
         if (pl->invuln > 0.0f && ((int)(ctx->elapsed_time * 16.0f) & 1) != 0) {
             c = r3d_color_lerp(c, R3D_COLOR_WHITE, 0.65f);
         }
