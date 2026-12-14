@@ -160,6 +160,16 @@ static void count_tri_cb(const sw_tri_t *tri, void *user) {
     (*cnt)++;
 }
 
+static void fill_blue_cb(const sw_tri_t *tri, void *user) {
+    int *max_b = (int *)user;
+    int k;
+    for (k = 0; k < 3; ++k) {
+        if ((int)tri->v[k].b > *max_b) {
+            *max_b = (int)tri->v[k].b;
+        }
+    }
+}
+
 static void test_sw_pipeline(void) {
     sw_clip_vert_t in_1in[3] = {
         { 0.0f, 0.0f,  0.0f,  2.0f, 0.5f, 0.5f, 255, 255, 255, 255, 0, 0, 0 },
@@ -276,6 +286,16 @@ static void test_sw_pipeline(void) {
                                        &light, R3D_COLOR_WHITE, R3D_FLAG_SPECULAR,
                                        640.0f, 480.0f, count_tri_cb, &shear_cnt);
             assert(uni_cnt > 0 && nonuni_cnt > 0 && shear_cnt >= 3);
+        }
+
+        /* Two-light fill illumination: faces opposite key light still get cool rim bounce */
+        {
+            r3d_light_t dark_key = { vec3_make(1.0f, 0.0f, 0.0f), r3d_rgb(0, 0, 0), r3d_rgb(0, 0, 0) };
+            int max_b = 0;
+            sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f,
+                                       &dark_key, R3D_COLOR_WHITE, R3D_FLAG_NONE,
+                                       640.0f, 480.0f, fill_blue_cb, &max_b);
+            assert(max_b >= 20);
         }
 
         mesh_destroy(&sphere);
