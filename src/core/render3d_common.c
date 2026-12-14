@@ -32,6 +32,12 @@ bool r3d_assets_init(void) {
     g_assets.tex_hazard  = R3D_TEX_NONE;
     g_assets.tex_star    = R3D_TEX_NONE;
     g_assets.tex_font    = R3D_TEX_NONE;
+    g_assets.tex_fighter_suit = R3D_TEX_NONE;
+    g_assets.tex_fighter_visor = R3D_TEX_NONE;
+    g_assets.tex_metal = R3D_TEX_NONE;
+    g_assets.tex_stone = R3D_TEX_NONE;
+    g_assets.tex_ice = R3D_TEX_NONE;
+    g_assets.tex_sky = R3D_TEX_NONE;
 
     g_assets.mesh_cube     = mesh_create_cube();
     g_assets.mesh_cylinder = mesh_create_cylinder(12);
@@ -74,12 +80,26 @@ void r3d_assets_shutdown(void) {
     mesh_destroy(&g_assets.mesh_star);
     mesh_destroy(&g_assets.mesh_ship);
     mesh_destroy(&g_assets.mesh_trophy);
+    mesh_destroy(&g_assets.mesh_fighter_torso);
+    mesh_destroy(&g_assets.mesh_fighter_head);
+    mesh_destroy(&g_assets.mesh_fighter_visor);
+    mesh_destroy(&g_assets.mesh_fighter_limb);
+    mesh_destroy(&g_assets.mesh_fighter_pack);
+    mesh_destroy(&g_assets.mesh_pillar);
+    mesh_destroy(&g_assets.mesh_dome);
+    mesh_destroy(&g_assets.mesh_crate);
 
     r3d_destroy_texture(g_assets.tex_checker);
     r3d_destroy_texture(g_assets.tex_grid);
     r3d_destroy_texture(g_assets.tex_hazard);
     r3d_destroy_texture(g_assets.tex_star);
     r3d_destroy_texture(g_assets.tex_font);
+    r3d_destroy_texture(g_assets.tex_fighter_suit);
+    r3d_destroy_texture(g_assets.tex_fighter_visor);
+    r3d_destroy_texture(g_assets.tex_metal);
+    r3d_destroy_texture(g_assets.tex_stone);
+    r3d_destroy_texture(g_assets.tex_ice);
+    r3d_destroy_texture(g_assets.tex_sky);
 
     memset(&g_assets, 0, sizeof(g_assets));
     g_assets.tex_checker = R3D_TEX_NONE;
@@ -87,6 +107,12 @@ void r3d_assets_shutdown(void) {
     g_assets.tex_hazard  = R3D_TEX_NONE;
     g_assets.tex_star    = R3D_TEX_NONE;
     g_assets.tex_font    = R3D_TEX_NONE;
+    g_assets.tex_fighter_suit = R3D_TEX_NONE;
+    g_assets.tex_fighter_visor = R3D_TEX_NONE;
+    g_assets.tex_metal = R3D_TEX_NONE;
+    g_assets.tex_stone = R3D_TEX_NONE;
+    g_assets.tex_ice = R3D_TEX_NONE;
+    g_assets.tex_sky = R3D_TEX_NONE;
 }
 
 const r3d_assets_t *r3d_assets_get(void) {
