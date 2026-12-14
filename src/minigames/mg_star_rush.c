@@ -390,30 +390,43 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(88, 92, 125);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -3.0f, 0.0f), vec3_make(0, ctx->elapsed_time * 0.02f, 0),
+                 vec3_make(38.0f, 28.0f, 38.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, fever ? r3d_rgb(255, 175, 245) : R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    for (i = 0; i < 4; ++i) {
+        float px = (i & 1) ? (STAR_ARENA_HALF + 1.4f) : -(STAR_ARENA_HALF + 1.4f);
+        float pz = (i & 2) ? (STAR_ARENA_HALF + 1.4f) : -(STAR_ARENA_HALF + 1.4f);
+        m = mat4_trs(vec3_make(px, 0.9f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.5f, 0.55f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(132, 148, 200), a->tex_stone, R3D_FLAG_NONE);
+    }
+
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(STAR_ARENA_HALF * 2.0f, 0.7f, STAR_ARENA_HALF * 2.0f));
     r3d_draw_mesh(&a->mesh_cube, &m,
-                  fever ? r3d_rgb(235, 190, 255) : r3d_rgb(140, 195, 250),
-                  a->tex_grid, R3D_FLAG_NONE);
+                  fever ? r3d_rgb(230, 185, 250) : r3d_rgb(168, 192, 232),
+                  a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.25f, -STAR_ARENA_HALF - 0.3f), vec3_make(0,0,0),
                  vec3_make(STAR_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, 0.25f, STAR_ARENA_HALF + 0.3f), vec3_make(0,0,0),
                  vec3_make(STAR_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(-STAR_ARENA_HALF - 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, STAR_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(STAR_ARENA_HALF + 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, STAR_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
 
     for (i = 0; i < 4; ++i) {
         r3d_color_t bc = DCG_PLAYER_COLORS[i];
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.45f, BUMPER_POS[i][1]),
                      vec3_make(0, 0, 0), vec3_make(0.75f, 0.45f, 0.75f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, bc, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_pillar, &m, bc, a->tex_metal, R3D_FLAG_NONE);
 
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.05f, BUMPER_POS[i][1]),
                      vec3_make(0, ctx->elapsed_time * 3.0f, 0), vec3_make(1.12f, 1.0f, 1.12f));

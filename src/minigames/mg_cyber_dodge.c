@@ -552,11 +552,17 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
     r3d_set_light(&light);
 
-    /* Specular neon arena floor */
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -3.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
+                 vec3_make(38.0f, 28.0f, 38.0f));
+    r3d_draw_mesh(&assets->mesh_dome, &m, r3d_rgb(175, 225, 255), assets->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Neon arena floor */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R, 0.9f, CD_ARENA_R));
     r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(38, 72, 148),
-                  assets->tex_grid, R3D_FLAG_SPECULAR);
+                  assets->tex_grid, R3D_FLAG_NONE);
 
     /* Center cyber target ring */
     m = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.4f, 0.0f),
@@ -568,14 +574,14 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     m = mat4_trs(vec3_make(0.0f, 0.08f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R - 0.05f, 0.34f, CD_ARENA_R - 0.05f));
     r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(255, 165, 48),
-                  assets->tex_hazard, R3D_FLAG_SPECULAR);
+                  assets->tex_hazard, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.28f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R - 0.05f, 0.12f, CD_ARENA_R - 0.05f));
     r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(72, 224, 255, 165),
                   R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* 8 perimeter cyber pylons */
+    /* 8 perimeter sculpted cyber pylons */
     for (p = 0; p < 8; ++p) {
         float a = ((float)p / 8.0f) * DCG_TAU;
         float px = cosf(a) * (CD_ARENA_R + 0.15f);
@@ -584,9 +590,9 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
             ? r3d_rgb(255, 96, 180)
             : r3d_rgb(72, 232, 255);
         m = mat4_trs(vec3_make(px, 0.34f, pz), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.24f, 0.68f, 0.24f));
-        r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(52, 64, 98),
-                      R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                     vec3_make(0.32f, 0.40f, 0.32f));
+        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(95, 114, 162),
+                      assets->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(px, 0.80f, pz), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.22f, 0.22f, 0.22f));
         r3d_draw_mesh(&assets->mesh_sphere, &m, beacon, R3D_TEX_NONE, R3D_FLAG_UNLIT);

@@ -490,35 +490,42 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(68, 96, 140);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    mat4_t m_dome = mat4_trs(vec3_make(0.0f, -3.0f, 0.0f),
+                             vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
+                             vec3_make(38.0f, 28.0f, 38.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m_dome, r3d_rgb(195, 235, 255), a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     /* Opaque arena geometry first (ideal for Dreamcast OP_POLY / depth sort) */
     mat4_t m_under = mat4_trs(vec3_make(0.0f, -2.55f, 0.0f),
                               vec3_make(DCG_PI, ctx->elapsed_time * 0.08f, 0.0f),
                               vec3_make(ICE_ARENA_R * 0.98f, 4.4f, ICE_ARENA_R * 0.98f));
-    r3d_draw_mesh(&a->mesh_cone, &m_under, r3d_rgb(38, 102, 165), a->tex_grid, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cone, &m_under, r3d_rgb(68, 122, 182), a->tex_stone, R3D_FLAG_NONE);
 
     mat4_t m_ice = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                             vec3_make(0.0f, 0.0f, 0.0f),
                             vec3_make(ICE_ARENA_R, 0.7f, ICE_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(155, 226, 255), a->tex_grid, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(200, 238, 255), a->tex_ice, R3D_FLAG_SPECULAR);
 
     mat4_t m_core = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.25f, 0.0f),
                              vec3_make(3.2f, 1.0f, 3.2f));
-    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(205, 242, 255), a->tex_checker, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(175, 230, 255), a->tex_checker, R3D_FLAG_SPECULAR);
 
     mat4_t m_rim = mat4_trs(vec3_make(0.0f, 0.06f, 0.0f),
                             vec3_make(0.0f, -ctx->elapsed_time * 0.3f, 0.0f),
                             vec3_make(ICE_ARENA_R * 0.99f, 0.9f, ICE_ARENA_R * 0.99f));
     r3d_draw_mesh(&a->mesh_ring, &m_rim, r3d_rgb(255, 195, 95), a->tex_hazard, R3D_FLAG_NONE);
 
-    /* Four glowing corner ice pylons */
+    /* Four glowing corner ice pillars */
     for (int i = 0; i < 4; i++) {
         float ba = (float)i * (DCG_PI * 0.5f) + 0.78f;
         mat4_t m_pylon = mat4_trs(vec3_make(cosf(ba) * (ICE_ARENA_R + 0.45f), 0.75f,
                                             sinf(ba) * (ICE_ARENA_R + 0.45f)),
-                                  vec3_make(0.0f, ctx->elapsed_time + (float)i, 0.0f),
-                                  vec3_make(0.45f, 1.5f, 0.45f));
-        r3d_draw_mesh(&a->mesh_cone, &m_pylon, r3d_rgb(120, 235, 255), a->tex_grid, R3D_FLAG_UNLIT);
+                                  vec3_make(0.0f, (float)i * 0.5f, 0.0f),
+                                  vec3_make(0.50f, 1.15f, 0.50f));
+        r3d_draw_mesh(&a->mesh_pillar, &m_pylon, r3d_rgb(165, 236, 255), a->tex_ice, R3D_FLAG_NONE);
     }
 
     /* Collectible Stars (opaque) */

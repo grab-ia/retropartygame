@@ -248,6 +248,12 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(75, 80, 115);
     r3d_set_light(&light);
 
+    /* Cosmic sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -4.0f, 0.0f), vec3_make(0.0f, t * 0.02f, 0.0f),
+                 vec3_make(40.0f, 30.0f, 40.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     for (i = 0; i < 16; ++i) {
         float ang = (float)i * (DCG_TAU / 16.0f) + t * 0.08f;
         float dist = 16.0f + (float)(i % 3) * 4.5f;
@@ -264,7 +270,11 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(cosf(ang) * rad, 1.8f + sinf(t * 1.3f + (float)i) * 1.4f, sinf(ang) * rad - 2.0f),
                      vec3_make(t * 1.1f + (float)i, t * 0.8f, 0.0f),
                      vec3_make(0.65f, 0.55f, 0.75f));
-        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(125, 115, 145), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        if (i & 1) {
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(138, 154, 198), a->tex_metal, R3D_FLAG_NONE);
+        } else {
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(135, 130, 152), a->tex_stone, R3D_FLAG_NONE);
+        }
     }
 
     if (st->phase == SD_PHASE_SIGNAL) {

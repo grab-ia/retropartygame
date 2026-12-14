@@ -358,6 +358,13 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(85, 92, 120);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -3.0f, 0.0f),
+                 vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
+                 vec3_make(38.0f, 28.0f, 38.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     for (i = 0; i < 3; ++i) {
         float y = -2.8f - (float)i * 2.5f;
         float sc = 11.2f + (float)i * 3.5f;
@@ -368,10 +375,17 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
     }
 
+    for (i = 0; i < 4; ++i) {
+        float pa = ((float)i / 4.0f) * DCG_TAU + 0.78f;
+        m = mat4_trs(vec3_make(cosf(pa) * 12.6f, 0.6f, sinf(pa) * 12.6f),
+                     vec3_make(0.0f, -pa, 0.0f), vec3_make(0.85f, 2.2f, 0.85f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(108, 122, 168), a->tex_stone, R3D_FLAG_NONE);
+    }
+
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_radius, 0.45f, st->arena_radius));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 200, 230), a->tex_checker, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(175, 190, 220), a->tex_stone, R3D_FLAG_NONE);
 
     {
         float pulse = 0.5f + 0.5f * sinf(ctx->elapsed_time * 7.0f);
