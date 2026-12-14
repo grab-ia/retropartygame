@@ -382,6 +382,27 @@ static void test_minigame_and_party_tour_sim(void) {
 
     assert(cnt >= 1);
     assert(r3d_assets_init());
+    {
+        const r3d_assets_t *a = r3d_assets_get();
+        const r3d_mesh_t *fmeshes[5];
+        int k;
+        assert(a && a->initialized);
+        assert(a->tex_fighter_suit != R3D_TEX_NONE);
+        assert(a->tex_fighter_visor != R3D_TEX_NONE);
+        fmeshes[0] = &a->mesh_fighter_torso;
+        fmeshes[1] = &a->mesh_fighter_head;
+        fmeshes[2] = &a->mesh_fighter_visor;
+        fmeshes[3] = &a->mesh_fighter_limb;
+        fmeshes[4] = &a->mesh_fighter_pack;
+        for (k = 0; k < 5; ++k) {
+            uint16_t j;
+            assert(fmeshes[k]->vertex_count > 0u && fmeshes[k]->vertex_count <= 512u);
+            assert(fmeshes[k]->index_count >= 3u && (fmeshes[k]->index_count % 3u) == 0u);
+            for (j = 0; j < fmeshes[k]->index_count; ++j) {
+                assert(fmeshes[k]->indices[j] < fmeshes[k]->vertex_count);
+            }
+        }
+    }
     assert(audio_init());
     game_init(&game, 0xCAFEBABEu);
     input_init(&in);
