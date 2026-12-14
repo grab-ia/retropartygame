@@ -8,6 +8,7 @@
 #include <sifrpc.h>
 #include <tamtypes.h>
 #include <timer.h>
+#include <string.h>
 
 /* Manettes : jusqu'à 2 ports x 4 slots (multitap). Voir ps2sdk ee/rpc/multitap/README.
  * Ordre des joueurs : port 0 slot 0, puis slots 1..3 du port 0 si multitap,
@@ -126,8 +127,17 @@ void platform_poll_input(dcg_input_t *input) {
         if (i < g_player_count && g_pad_opened[port][slot]) {
             int state = padGetState(port, slot);
             if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) {
+                /* Une manette en mode numérique (cas fréquent sous PCSX2) ne renseigne
+                 * pas les octets des sticks : sans init on lirait 0, soit « stick en haut
+                 * à fond » en permanence. On part donc du neutre (0x80) et on n'utilise
+                 * les sticks que si le type de manette est analogique. */
+                memset(&buttons, 0, sizeof(buttons));
+                buttons.ljoy_h = 0x80;
+                buttons.ljoy_v = 0x80;
                 if (padRead(port, slot, &buttons) != 0) {
                     uint16_t raw = (uint16_t)(0xFFFFu ^ buttons.btns);
+                    unsigned pad_type = (unsigned)(buttons.mode >> 4);
+                    bool analog = (pad_type == 5u || pad_type == 7u);
                     connected = true;
 
                     if (raw & PAD_UP)       btns |= DCG_BTN_UP;
@@ -143,8 +153,10 @@ void platform_poll_input(dcg_input_t *input) {
                     if (raw & PAD_START)    btns |= DCG_BTN_START;
                     if (raw & PAD_SELECT)   btns |= DCG_BTN_SELECT;
 
-                    ax = ((float)buttons.ljoy_h - 128.0f) / 127.0f;
-                    ay = ((float)buttons.ljoy_v - 128.0f) / 127.0f;
+                    if (analog) {
+                        ax = ((float)buttons.ljoy_h - 128.0f) / 127.0f;
+                        ay = ((float)buttons.ljoy_v - 128.0f) / 127.0f;
+                    }
                 }
             }
         }
