@@ -336,7 +336,7 @@ static void cd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 float target_yaw = atan2f(pl->vel.x, pl->vel.z);
                 float diff = dcg_wrap_angle(target_yaw - pl->yaw);
                 pl->yaw += diff * dcg_minf(1.0f, dt * 14.0f);
-                pl->bob += hspd * dt * 2.1f;
+                pl->bob = fmodf(pl->bob + hspd * dt * 2.1f, DCG_TAU);
                 pl->tilt = dcg_minf(0.30f, hspd * 0.025f);
             } else {
                 pl->tilt *= (1.0f - dcg_minf(1.0f, dt * 10.0f));
@@ -644,12 +644,16 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     for (i = 0; i < n; ++i) {
         const cd_player_t *pl = &st->players[i];
         r3d_color_t c;
+        float bob_off;
         if (!pl->alive) continue;
         c = ctx->players[i].color;
         if (pl->invuln > 0.0f && ((int)(ctx->elapsed_time * 16.0f) & 1) != 0) {
             c = r3d_color_lerp(c, R3D_COLOR_WHITE, 0.65f);
         }
-        r3d_draw_fighter_pawn(pl->pos, pl->yaw, pl->bob, pl->tilt,
+        bob_off = pl->grounded
+            ? (dcg_absf(sinf(pl->bob * 1.5f)) * dcg_minf(pl->tilt * 0.45f, 0.14f))
+            : 0.0f;
+        r3d_draw_fighter_pawn(pl->pos, pl->yaw, bob_off, pl->tilt,
                               c, pl->dash_timer > 0.0f, pl->stun > 0.0f);
 
         if (pl->shield_timer > 0.0f) {

@@ -557,8 +557,8 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
             continue;
         }
         float bob_off = (p->stun_timer > 0.0f)
-                            ? (sinf(ctx->elapsed_time * 6.0f) * 0.05f)
-                            : (p->grounded ? (sinf(p->bob) * 0.04f) : 0.0f);
+                            ? (dcg_absf(sinf(ctx->elapsed_time * 6.0f)) * 0.05f)
+                            : (p->grounded ? (dcg_absf(sinf(p->bob)) * 0.06f) : 0.0f);
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob_off, p->tilt,
                               ctx->players[i].color,
                               p->dash_timer > 0.0f, p->stun_timer > 0.0f);

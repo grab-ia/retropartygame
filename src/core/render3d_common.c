@@ -597,6 +597,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     r3d_color_t trim_c = r3d_color_lerp(body_c, r3d_rgb(70, 82, 110), 0.40f);
     r3d_color_t pack_c = r3d_color_lerp(body_c, r3d_rgb(175, 190, 215), 0.55f);
 
+    bob = dcg_clampf(bob, 0.0f, 0.60f);
     if (!a->initialized) return;
 
     /* Ground drop-shadow when near floor */

@@ -436,7 +436,7 @@ static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         {
             float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
-            p->bob += spd * dt * 1.4f;
+            p->bob = fmodf(p->bob + spd * dt * 1.4f, DCG_TAU);
             p->tilt = (p->dash_timer > 0.0f) ? 0.35f : dcg_clampf(spd * 0.03f, 0.0f, 0.25f);
         }
 
@@ -699,8 +699,13 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
         if (pl->invuln > 0.0f && ((int)(ctx->elapsed_time * 16.0f) & 1) != 0) {
             c = r3d_color_lerp(c, R3D_COLOR_WHITE, 0.65f);
         }
-        r3d_draw_fighter_pawn(pl->pos, pl->yaw, pl->bob, pl->tilt,
-                              c, pl->dash_timer > 0.0f, pl->stun > 0.0f);
+        {
+            float bob_off = pl->grounded
+                ? (dcg_absf(sinf(pl->bob * 1.5f)) * dcg_minf(pl->tilt * 0.45f, 0.14f))
+                : 0.0f;
+            r3d_draw_fighter_pawn(pl->pos, pl->yaw, bob_off, pl->tilt,
+                                  c, pl->dash_timer > 0.0f, pl->stun > 0.0f);
+        }
     }
 
     /* 2D HUD */
