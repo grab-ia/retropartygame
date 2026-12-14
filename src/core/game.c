@@ -474,7 +474,7 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     /* Sky dome backdrop */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                  vec3_make(0.0f, t * 0.025f, 0.0f),
-                 vec3_make(40.0f, 32.0f, 40.0f));
+                 vec3_make(28.0f, 22.0f, 28.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
@@ -482,7 +482,7 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     m = mat4_trs(vec3_make(0.0f, -0.15f, 0.0f),
                  vec3_make(0.0f, t * 0.25f, 0.0f),
                  vec3_make(5.8f, 0.18f, 5.8f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(70, 82, 128), a->tex_stone, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(95, 110, 165), a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.22f, 0.0f),
                  vec3_make(0.0f, -t * 0.25f, 0.0f),
@@ -504,7 +504,7 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
         m = mat4_trs(vec3_make(px, 1.3f, pz),
                      vec3_make(0.0f, -pang, 0.0f),
                      vec3_make(0.75f, 1.6f, 0.75f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(108, 124, 175), a->tex_stone, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(130, 148, 200), a->tex_stone, R3D_FLAG_NONE);
     }
 
     /* Center rotating golden trophy */
@@ -566,7 +566,7 @@ static void render_podium_3d(const dcg_game_t *game) {
     /* Sky dome backdrop */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                  vec3_make(0.0f, t * 0.02f, 0.0f),
-                 vec3_make(40.0f, 32.0f, 40.0f));
+                 vec3_make(28.0f, 22.0f, 28.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
@@ -574,14 +574,14 @@ static void render_podium_3d(const dcg_game_t *game) {
     m = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(9.5f, 1.0f, 9.5f));
-    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(104, 118, 168), a->tex_stone, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(122, 136, 185), a->tex_stone, R3D_FLAG_NONE);
 
     for (i = 0; i < 2; ++i) {
         float px = (i == 0) ? -4.8f : 4.8f;
         m = mat4_trs(vec3_make(px, 1.6f, -1.6f),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.85f, 1.75f, 0.85f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(138, 154, 210), a->tex_stone, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(148, 164, 218), a->tex_stone, R3D_FLAG_NONE);
     }
 
     /* Top 3 Pedestals + remaining players celebrating behind */

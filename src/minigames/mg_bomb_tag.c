@@ -396,17 +396,24 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(88, 78, 108);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
+                 vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
+                 vec3_make(28.0f, 22.0f, 28.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(255, 210, 225), a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     /* Main circular arena */
     m = mat4_trs(vec3_make(0.0f, -0.4f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R, 0.4f, BOMB_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(175, 195, 225), a->tex_checker, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 195, 225), a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.03f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R * 1.01f, 1.0f, BOMB_ARENA_R * 1.01f));
     r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(255, 140, 36), a->tex_hazard,
                   R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* 8 Orbital rim crystals framing the arena */
+    /* 8 Orbital rim tech crates framing the arena */
     for (i = 0; i < 8; ++i) {
         float ang = (float)i * (DCG_TAU / 8.0f) + ctx->elapsed_time * 0.18f;
         float dist = BOMB_ARENA_R + 2.4f;
@@ -414,17 +421,17 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(cosf(ang) * dist, cy, sinf(ang) * dist),
                      vec3_make(0.6f, ang + ctx->elapsed_time * 1.4f, 0.5f),
                      vec3_make(0.55f, 0.55f, 0.55f));
-        r3d_draw_mesh(&a->mesh_cube, &m,
+        r3d_draw_mesh(&a->mesh_crate, &m,
                       (i & 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN,
-                      R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                      a->tex_metal, R3D_FLAG_SPECULAR);
     }
 
-    /* 4 Cover Pillars */
+    /* 4 Sculpted Cover Pillars */
     for (i = 0; i < 4; ++i) {
         m = mat4_trs(vec3_make(BT_PILLARS[i][0], 0.9f, BT_PILLARS[i][1]),
                      vec3_make(0, 0, 0),
                      vec3_make(BOMB_PILLAR_R, 0.9f, BOMB_PILLAR_R));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(76, 98, 150), a->tex_grid, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(132, 152, 200), a->tex_metal, R3D_FLAG_NONE);
     }
 
     /* Players & grounded shadows */
