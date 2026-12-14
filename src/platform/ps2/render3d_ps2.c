@@ -230,7 +230,7 @@ static qword_t *ps2_emit_rgbaq_xyz2(qword_t *q, uint8_t r, uint8_t g, uint8_t b,
                                     float sx, float sy, u32 z24) {
     int ix = ps2_ftoi4(PS2_GS_ORIGIN + sx);
     int iy = ps2_ftoi4(PS2_GS_ORIGIN + sy);
-    u8 gs_a = (u8)(a >> 1);
+    u8 gs_a = (u8)(((unsigned)a + 1u) >> 1); /* 255 -> 0x80 = 1.0 (comme la branche STQ) */
     q->dw[0] = GS_SET_RGBAQ(r, g, b, gs_a, 0x3F800000u);
     q->dw[1] = GS_SET_XYZ(ix, iy, z24);
     ++q;
@@ -260,8 +260,8 @@ static qword_t *ps2_set_texstate(qword_t *q, int tex, bool nearest, bool use_mip
     u64 tex1 = nearest ? 0u : (1u << 5) | ((mip ? 4u : 1u) << 6);
     if (mip) tex1 |= (u64)((-48) & 0xFFF) << 32;
     /* draw_setup_environment() (appelé à chaque frame) met CLAMP_1 en WRAP_CLAMP : on le
-     * réécrit ici. REPEAT (0) pour les textures 3D (UV > 1), CLAMP (WMS=WMT=1) pour la police. */
-    u64 clamp = nearest ? 0x05u : 0x00u;
+     * réécrit ici. REPEAT (0) pour les textures 3D (UV > 1), CLAMP (WMS=WMT=1) pour la police et le HUD. */
+    u64 clamp = (nearest || !use_mip) ? 0x05u : 0x00u; /* HUD (use_mip=false) : CLAMP aussi */
     if (mip) tex1 |= (u64)g_tex[tex].mxl << 2;
     q->dw[0] = GIF_SET_TAG(mip ? 5 : 3, 0, 0, 0, GIF_FLG_PACKED, 1);
     q->dw[1] = GIF_REG_AD;
@@ -309,9 +309,10 @@ static void ps2_sync_zmask(ps2_emit_ctx_t *ctx, uint32_t flags) {
 }
 
 /* Tri stable par seaux (no_dw, texture effective) des draws opaques : moins de PRIM/TEX0/TEX1/ZBUF
- * réémis. Passe 0 uniquement (Z-test : l'ordre n'influe pas sur le rendu, sauf surfaces coplanaires
- * strictement égales en Z, qui gardent leur ordre relatif au sein d'un même seau). Les passes
- * translucides restent en ordre de soumission (ordre de peinture). Retourne le nombre d'indices. */
+ * réémis. Passe 0 (Z-test : l'ordre n'influe pas sur le rendu, sauf surfaces coplanaires
+ * strictement égales en Z, qui gardent leur ordre relatif au sein d'un même seau) et passe 2
+ * additive (additive=true) uniquement si tous les draws additifs sont NO_DEPTH_WRITE (A+B
+ * commutatif). La passe 1 (alpha) reste en ordre de soumission (ordre de peinture). Retourne le nombre d'indices. */
 static int ps2_sort_draws(bool additive) {
     enum { NB = PS2_MAX_TEXTURES + 1, NK = 2 * NB };
     static int start[NK + 1];
@@ -993,10 +994,15 @@ void r3d_end_frame(void) {
         bool want_tr = (pass >= 1);
         bool want_add = (pass == 2);
         if (want_tr) {
-            u64 regs[2], vals[2];
+            u64 regs[3], vals[3];
             regs[0] = PS2_GSREG_ALPHA_1;  vals[0] = want_add ? PS2_ALPHA_ADD : PS2_ALPHA_BLEND;
             regs[1] = PS2_GSREG_COLCLAMP; vals[1] = 1u; /* saturation a 0xFF (additif) */
-            emit.q = ps2_set_regs(emit.q, 2, regs, vals);
+            /* Brouillard : blend alpha (passe 1) a besoin de FOGCOL = fond ; en additif (passe 2)
+             * FOGCOL = 0 pour obtenir F * additif (extinction vers 0, comme PC/OpenGL). */
+            regs[2] = PS2_GSREG_FOGCOL;
+            vals[2] = want_add ? 0u : ((u64)g_clear_color.r | ((u64)g_clear_color.g << 8) |
+                                       ((u64)g_clear_color.b << 16));
+            emit.q = ps2_set_regs(emit.q, 3, regs, vals);
         }
         emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, want_tr));
         emit.translucent = want_tr;
@@ -1055,16 +1061,14 @@ void r3d_end_frame(void) {
         if (pass == 0) {
             /* Passe 0b : spéculaire séparé des maillages texturés (additif, sans texture, ZMSK=1,
              * ZTEST GEQUAL : mêmes sommets que la passe 0, donc Z égal qui passe). */
-            u64 regs[2], vals[2];
-            bool any = false;
-            for (j = 0; j < n_iter && !any; ++j) {
-                const ps2_draw_cmd_t *c0 = &g_draws[g_opaque_order[j]];
-                any = (c0->flags & R3D_FLAG_SPECULAR) != 0u && ps2_tex_ready(c0->tex);
-            }
+            u64 regs[3], vals[3];
+            /* Rien à émettre si tous les maillages texturés spéculaires ont été cullés / sans reflet. */
+            bool any = (g_spec_cache_n > 0 || spec_replay_from < n_iter);
             if (any && emit.q + 16 < emit.q_limit) {
                 regs[0] = PS2_GSREG_ALPHA_1;  vals[0] = PS2_ALPHA_ADD;
                 regs[1] = PS2_GSREG_COLCLAMP; vals[1] = 1u;
-                emit.q = ps2_set_regs(emit.q, 2, regs, vals);
+                regs[2] = PS2_GSREG_FOGCOL;   vals[2] = 0u; /* F * spec, sans (1-F)*FOGCOL en double (rétabli en passe 1) */
+                emit.q = ps2_set_regs(emit.q, 3, regs, vals);
                 emit.q = ps2_set_prim(emit.q, ps2_prim_tri(false, true));
                 emit.q = ps2_set_zmask(emit.q, true);
                 emit.tme = false;
