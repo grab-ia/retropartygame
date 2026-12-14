@@ -18,51 +18,420 @@ const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
 
 static r3d_assets_t g_assets;
 
+static void put_px(uint8_t *buf, int w, int x, int y, r3d_color_t c) {
+    int idx = (y * w + x) * 4;
+    buf[idx + 0] = c.r;
+    buf[idx + 1] = c.g;
+    buf[idx + 2] = c.b;
+    buf[idx + 3] = c.a;
+}
+
+static void tex_gen_fighter_suit_128(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 128; ++y) {
+        for (x = 0; x < 128; ++x) {
+            r3d_color_t c;
+            if (y < 96) {
+                /* Combinaison/armure en niveaux de gris lumineux (u=0.5 front +Z) */
+                int lum = (((x + y) & 3) == 0) ? 196 : 210;
+                int dx = (x >= 64) ? (x - 64) : (64 - x);
+                int dy = (y >= 34) ? (y - 34) : (34 - y);
+                if (y < 10) {
+                    lum = (y >= 8) ? 236 : 132;
+                } else if (y >= 59 && y <= 73) {
+                    /* Ceinture tactique et boucle frontale */
+                    lum = (y == 59 || y == 73) ? 238 : 112;
+                    if (dx < 10 && y >= 61 && y <= 71) {
+                        lum = (dx >= 8 || y == 61 || y == 71) ? 175 : 252;
+                    }
+                } else if (dx < 26 && y >= 15 && y <= 52) {
+                    /* Plastron avant biseaute + coeur energetique */
+                    if (dx >= 24 || y <= 17 || y >= 50) {
+                        lum = (y <= 17 || x < 64) ? 248 : 148;
+                    } else if (dx + dy * 2 < 16) {
+                        lum = (dx + dy * 2 < 10) ? 255 : 170;
+                    } else {
+                        lum = 232;
+                    }
+                } else if (dx == 32 || dx == 33 || x < 6 || x > 121) {
+                    lum = 152;
+                } else if (y >= 74) {
+                    lum = ((((x >> 2) ^ (y >> 2)) & 1) == 0) ? 186 : 204;
+                }
+                c = r3d_rgb((uint8_t)lum, (uint8_t)lum, (uint8_t)dcg_minf(255.0f, (float)(lum + 4)));
+            } else {
+                /* Coque de casque (y=96..127) : bande centrale + aerations laterales */
+                int dx = (x >= 64) ? (x - 64) : (64 - x);
+                int lum = 228;
+                if (dx <= 4) {
+                    lum = 254;
+                } else if (dx <= 6) {
+                    lum = 148;
+                } else if (y >= 110 && y <= 122 && (x < 22 || x > 105) && ((y & 3) == 0)) {
+                    lum = 128;
+                } else if (y >= 124) {
+                    lum = 156;
+                }
+                c = r3d_rgb((uint8_t)lum, (uint8_t)lum, (uint8_t)dcg_minf(255.0f, (float)(lum + 6)));
+            }
+            put_px(out, 128, x, y, c);
+        }
+    }
+}
+
+static void tex_gen_fighter_visor_64(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            float t = (float)y / 63.0f;
+            r3d_color_t base = r3d_color_lerp(r3d_rgb(18, 44, 92), r3d_rgb(54, 188, 248), t);
+            int diag = (x + y) - 52;
+            if (diag >= -5 && diag <= 5) {
+                float g = 1.0f - (float)(diag < 0 ? -diag : diag) / 6.0f;
+                base = r3d_color_lerp(base, r3d_rgb(245, 252, 255), g * 0.85f);
+            }
+            if ((y & 3) == 0) {
+                base = r3d_color_lerp(base, R3D_COLOR_WHITE, 0.08f);
+            }
+            if (y < 4 || y > 59 || x < 3 || x > 60) {
+                base = r3d_rgb(28, 38, 62);
+            }
+            put_px(out, 64, x, y, base);
+        }
+    }
+}
+
+static void tex_gen_metal_64(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            int lx = x & 31, ly = y & 31;
+            int grain = ((x * 5 + y * 17) & 7) - 3;
+            int lum = 154 + grain;
+            if (lx == 0 || ly == 0) lum = 220;
+            else if (lx == 31 || ly == 31) lum = 102;
+            else if ((lx == 4 || lx == 27) && (ly == 4 || ly == 27)) lum = 236;
+            else if ((lx == 5 || lx == 26) && (ly == 5 || ly == 26)) lum = 92;
+            put_px(out, 64, x, y, r3d_rgb((uint8_t)lum, (uint8_t)(lum + 4), (uint8_t)(lum + 12)));
+        }
+    }
+}
+
+static void tex_gen_stone_128(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 128; ++y) {
+        for (x = 0; x < 128; ++x) {
+            int row = y / 32;
+            int sx = (x + (row & 1) * 32) & 127;
+            int lx = sx & 63, ly = y & 31;
+            int grain = ((x * 13 ^ y * 29) & 15) - 7;
+            int lum = 186 + grain;
+            if (lx < 2 || ly < 2) lum = 102;
+            else if (lx < 5 || ly < 4) lum = 224;
+            else if (lx >= 61 || ly >= 29) lum = 136;
+            put_px(out, 128, x, y, r3d_rgb((uint8_t)lum, (uint8_t)(lum + 2), (uint8_t)(lum + 8)));
+        }
+    }
+}
+
+static void tex_gen_ice_64(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            float sheen = 0.5f + 0.5f * sinf((float)(x + y) * 0.14f);
+            r3d_color_t c = r3d_color_lerp(r3d_rgb(168, 224, 255), r3d_rgb(232, 248, 255), sheen);
+            int c1 = ((x * 2 - y) & 63);
+            int c2 = ((x + y * 2) & 63);
+            if (c1 < 2 || c2 == 18) {
+                c = r3d_rgb(104, 178, 232);
+            } else if (c1 == 2 || c2 == 19) {
+                c = r3d_rgb(248, 254, 255);
+            }
+            put_px(out, 64, x, y, c);
+        }
+    }
+}
+
+static void tex_gen_sky_64(uint8_t *out) {
+    int x, y;
+    for (y = 0; y < 64; ++y) {
+        for (x = 0; x < 64; ++x) {
+            float t = (float)y / 63.0f;
+            float aurora = 0.5f + 0.5f * sinf((float)x * 0.19635f + (float)y * 0.08f);
+            r3d_color_t c = r3d_color_lerp(r3d_rgb(10, 14, 42), r3d_rgb(56, 94, 168), t * t);
+            uint32_t h = (uint32_t)(x * 73856093u ^ y * 19349663u);
+            if (y > 14 && y < 48) {
+                c = r3d_color_lerp(c, r3d_rgb(42, 138, 176), aurora * 0.18f);
+            }
+            if ((h & 0xFFu) < 4u && y < 50) {
+                c = r3d_rgb(240, 246, 255);
+            } else if ((h & 0x7Fu) == 17u && y < 44) {
+                c = r3d_rgb(150, 200, 255);
+            }
+            put_px(out, 64, x, y, c);
+        }
+    }
+}
+
+static r3d_vertex_t mk_v(float x, float y, float z,
+                         float nx, float ny, float nz,
+                         float u, float v) {
+    r3d_vertex_t out;
+    vec3_t n = vec3_norm(vec3_make(nx, ny, nz));
+    out.x = x; out.y = y; out.z = z;
+    out.nx = n.x; out.ny = n.y; out.nz = n.z;
+    out.u = u; out.v = v;
+    out.color = R3D_COLOR_WHITE;
+    return out;
+}
+
+static r3d_mesh_t alloc_mesh_exact(uint16_t vc, uint16_t ic) {
+    r3d_mesh_t m;
+    m.vertices = (r3d_vertex_t *)calloc(vc, sizeof(r3d_vertex_t));
+    m.indices  = (uint16_t *)calloc(ic, sizeof(uint16_t));
+    m.vertex_count = vc;
+    m.index_count  = ic;
+    return m;
+}
+
+/* Generateur de maillage par revolution (u=0.5 aligne vers +Z avant quand u_shift=-0.25). */
+static r3d_mesh_t create_lathe_mesh(int segs, int rings,
+                                    const float *ry, const float *rr, const float *rv,
+                                    float u_scale, float u_shift, float z_scale,
+                                    bool cap_bot, bool cap_top, bool inward) {
+    uint16_t side_v = (uint16_t)((segs + 1) * rings);
+    uint16_t bot_c  = side_v;
+    uint16_t bot_r  = (uint16_t)(bot_c + (cap_bot ? 1 : 0));
+    uint16_t top_c  = (uint16_t)(bot_r + (cap_bot ? (segs + 1) : 0));
+    uint16_t top_r  = (uint16_t)(top_c + (cap_top ? 1 : 0));
+    uint16_t vc     = (uint16_t)(top_r + (cap_top ? (segs + 1) : 0));
+    uint16_t tris   = (uint16_t)(segs * (rings - 1) * 2 + (cap_bot ? segs : 0) + (cap_top ? segs : 0));
+    r3d_mesh_t m    = alloc_mesh_exact(vc, (uint16_t)(tris * 3));
+    uint16_t ii = 0;
+    int i, j;
+
+    for (j = 0; j < rings; ++j) {
+        float dr = rr[(j < rings - 1) ? (j + 1) : j] - rr[(j > 0) ? (j - 1) : j];
+        float dy = ry[(j < rings - 1) ? (j + 1) : j] - ry[(j > 0) ? (j - 1) : j];
+        float nr = dy;
+        float ny = -dr;
+        if (inward) { nr = -nr; ny = -ny; }
+        for (i = 0; i <= segs; ++i) {
+            float uf = (float)i / (float)segs;
+            float a  = (uf + u_shift) * DCG_TAU;
+            float ca = cosf(a), sa = sinf(a);
+            m.vertices[j * (segs + 1) + i] = mk_v(
+                ca * rr[j], ry[j], sa * rr[j] * z_scale,
+                ca * nr, ny, sa * nr,
+                uf * u_scale, rv[j]);
+        }
+    }
+
+    for (j = 0; j < rings - 1; ++j) {
+        for (i = 0; i < segs; ++i) {
+            uint16_t b0 = (uint16_t)(j * (segs + 1) + i);
+            uint16_t t0 = (uint16_t)(b0 + segs + 1);
+            uint16_t b1 = (uint16_t)(b0 + 1);
+            uint16_t t1 = (uint16_t)(t0 + 1);
+            if (!inward) {
+                m.indices[ii++] = b0; m.indices[ii++] = t0; m.indices[ii++] = t1;
+                m.indices[ii++] = b0; m.indices[ii++] = t1; m.indices[ii++] = b1;
+            } else {
+                m.indices[ii++] = b0; m.indices[ii++] = t1; m.indices[ii++] = t0;
+                m.indices[ii++] = b0; m.indices[ii++] = b1; m.indices[ii++] = t1;
+            }
+        }
+    }
+
+    if (cap_bot) {
+        m.vertices[bot_c] = mk_v(0.0f, ry[0], 0.0f, 0.0f, -1.0f, 0.0f, 0.5f, 0.5f);
+        for (i = 0; i <= segs; ++i) {
+            float uf = (float)i / (float)segs;
+            float a  = (uf + u_shift) * DCG_TAU;
+            float ca = cosf(a), sa = sinf(a);
+            m.vertices[bot_r + i] = mk_v(ca * rr[0], ry[0], sa * rr[0] * z_scale,
+                                         0.0f, -1.0f, 0.0f, 0.5f + 0.45f * ca, 0.5f + 0.45f * sa);
+        }
+        for (i = 0; i < segs; ++i) {
+            m.indices[ii++] = bot_c;
+            m.indices[ii++] = (uint16_t)(bot_r + i);
+            m.indices[ii++] = (uint16_t)(bot_r + i + 1);
+        }
+    }
+
+    if (cap_top) {
+        m.vertices[top_c] = mk_v(0.0f, ry[rings - 1], 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f);
+        for (i = 0; i <= segs; ++i) {
+            float uf = (float)i / (float)segs;
+            float a  = (uf + u_shift) * DCG_TAU;
+            float ca = cosf(a), sa = sinf(a);
+            m.vertices[top_r + i] = mk_v(ca * rr[rings - 1], ry[rings - 1], sa * rr[rings - 1] * z_scale,
+                                         0.0f, 1.0f, 0.0f, 0.5f + 0.45f * ca, 0.5f + 0.45f * sa);
+        }
+        for (i = 0; i < segs; ++i) {
+            m.indices[ii++] = top_c;
+            m.indices[ii++] = (uint16_t)(top_r + i + 1);
+            m.indices[ii++] = (uint16_t)(top_r + i);
+        }
+    }
+
+    return m;
+}
+
+static r3d_mesh_t create_fighter_head_mesh(void) {
+    const int sl = 10, st = 4;
+    r3d_mesh_t m = alloc_mesh_exact((uint16_t)((sl + 1) * (st + 1)), (uint16_t)(sl * st * 6));
+    uint16_t vi = 0, ii = 0;
+    int j, i;
+    for (j = 0; j <= st; ++j) {
+        float vf = (float)j / (float)st;
+        float phi = vf * DCG_PI;
+        float sp = sinf(phi), cp = cosf(phi);
+        float tv = 0.76f + 0.22f * vf;
+        for (i = 0; i <= sl; ++i) {
+            float u = (float)i / (float)sl;
+            float th = (u - 0.25f) * DCG_TAU;
+            float nx = sp * cosf(th), ny = cp, nz = sp * sinf(th);
+            m.vertices[vi++] = mk_v(nx * 0.34f, ny * 0.35f, nz * 0.36f, nx, ny, nz, u, tv);
+        }
+    }
+    for (j = 0; j < st; ++j) {
+        for (i = 0; i < sl; ++i) {
+            uint16_t r0 = (uint16_t)(j * (sl + 1) + i);
+            uint16_t r1 = (uint16_t)(r0 + sl + 1);
+            m.indices[ii++] = r0; m.indices[ii++] = (uint16_t)(r0 + 1); m.indices[ii++] = (uint16_t)(r1 + 1);
+            m.indices[ii++] = r0; m.indices[ii++] = (uint16_t)(r1 + 1); m.indices[ii++] = r1;
+        }
+    }
+    return m;
+}
+
+static r3d_mesh_t create_fighter_visor_mesh(void) {
+    /* Visiere panoramique incurvee autour de +Z (-56..+56 deg) avec rebord ferme */
+    const int segs = 6;
+    const float half_ang = 0.98f;
+    r3d_mesh_t m = alloc_mesh_exact((uint16_t)((segs + 1) * 4), (uint16_t)(segs * 18));
+    uint16_t ii = 0;
+    int i;
+    for (i = 0; i <= segs; ++i) {
+        float u = (float)i / (float)segs;
+        float a = (u - 0.5f) * (half_ang * 2.0f); /* -56 deg (gauche) -> +56 deg (droite) : CCW front */
+        float sx = sinf(a), cz = cosf(a);
+        float rx = 0.37f, rz = 0.38f;
+        float bx = 0.27f, bz = 0.28f;
+        m.vertices[i * 4 + 0] = mk_v(sx * rx, -0.09f, cz * rz, sx, -0.15f, cz, u, 1.0f);
+        m.vertices[i * 4 + 1] = mk_v(sx * rx,  0.09f, cz * rz, sx,  0.15f, cz, u, 0.0f);
+        m.vertices[i * 4 + 2] = mk_v(sx * bx, -0.07f, cz * bz, sx, -0.80f, cz, u, 1.0f);
+        m.vertices[i * 4 + 3] = mk_v(sx * bx,  0.07f, cz * bz, sx,  0.80f, cz, u, 0.0f);
+    }
+    for (i = 0; i < segs; ++i) {
+        uint16_t c0 = (uint16_t)(i * 4), c1 = (uint16_t)((i + 1) * 4);
+        /* Face avant (+Z) CCW */
+        m.indices[ii++] = c0 + 0; m.indices[ii++] = c1 + 0; m.indices[ii++] = c1 + 1;
+        m.indices[ii++] = c0 + 0; m.indices[ii++] = c1 + 1; m.indices[ii++] = c0 + 1;
+        /* Dessus */
+        m.indices[ii++] = c0 + 1; m.indices[ii++] = c1 + 1; m.indices[ii++] = c1 + 3;
+        m.indices[ii++] = c0 + 1; m.indices[ii++] = c1 + 3; m.indices[ii++] = c0 + 3;
+        /* Dessous */
+        m.indices[ii++] = c0 + 2; m.indices[ii++] = c1 + 2; m.indices[ii++] = c1 + 0;
+        m.indices[ii++] = c0 + 2; m.indices[ii++] = c1 + 0; m.indices[ii++] = c0 + 0;
+    }
+    return m;
+}
+
+static r3d_mesh_t create_crate_mesh(void) {
+    /* Caisse biseautee (6 faces + 4 chanfreins verticaux, UV complets 0..1) */
+    const float ry[4] = { -0.50f, -0.44f, 0.44f, 0.50f };
+    const float rr[4] = {  0.58f,  0.68f, 0.68f, 0.58f };
+    const float rv[4] = {  1.00f,  0.90f, 0.10f, 0.00f };
+    return create_lathe_mesh(4, 4, ry, rr, rv, 4.0f, 0.125f, 1.0f, true, true, false);
+}
+
 bool r3d_assets_init(void) {
-    /* static : 48 Ko, trop gros pour la pile du thread principal KallistiOS (64 Ko, #43). */
-    static uint8_t buf64[64 * 64 * 4];
-    static uint8_t buf_font[128 * 64 * 4];
+    /* Tampon static unique 64 Ko (< 16 Ko limite de pile KOS/PS2, #43). */
+    static uint8_t buf128[128 * 128 * 4];
+    static const float torso_y[5]  = { -0.38f, -0.15f, 0.08f, 0.30f, 0.42f };
+    static const float torso_r[5]  = {  0.27f,  0.24f, 0.35f, 0.42f, 0.19f };
+    static const float torso_v[5]  = {  0.72f,  0.52f, 0.34f, 0.14f, 0.02f };
+    static const float limb_y[4]   = { -0.22f, -0.10f, 0.04f, 0.18f };
+    static const float limb_r[4]   = {  0.16f,  0.13f, 0.11f, 0.10f };
+    static const float limb_v[4]   = {  0.72f,  0.62f, 0.54f, 0.46f };
+    static const float pack_y[3]   = { -0.22f,  0.00f, 0.22f };
+    static const float pack_r[3]   = {  0.22f,  0.25f, 0.17f };
+    static const float pack_v[3]   = {  1.00f,  0.50f, 0.00f };
+    static const float pil_y[6]    = { -1.00f, -0.78f, -0.66f, 0.66f, 0.78f, 1.00f };
+    static const float pil_r[6]    = {  1.00f,  1.00f,  0.66f, 0.62f, 0.98f, 0.98f };
+    static const float pil_v[6]    = {  2.00f,  1.75f,  1.50f, 0.50f, 0.25f, 0.00f };
+    static const float dome_y[6]   = { -0.12f,  0.12f,  0.38f, 0.64f, 0.86f, 1.00f };
+    static const float dome_r[6]   = {  0.99f,  0.99f,  0.92f, 0.76f, 0.50f, 0.02f };
+    static const float dome_v[6]   = {  1.00f,  0.86f,  0.64f, 0.42f, 0.20f, 0.00f };
 
     if (g_assets.initialized) {
         return true;
     }
     memset(&g_assets, 0, sizeof(g_assets));
-    g_assets.tex_checker = R3D_TEX_NONE;
-    g_assets.tex_grid    = R3D_TEX_NONE;
-    g_assets.tex_hazard  = R3D_TEX_NONE;
-    g_assets.tex_star    = R3D_TEX_NONE;
-    g_assets.tex_font    = R3D_TEX_NONE;
-    g_assets.tex_fighter_suit = R3D_TEX_NONE;
+    g_assets.tex_checker       = R3D_TEX_NONE;
+    g_assets.tex_grid          = R3D_TEX_NONE;
+    g_assets.tex_hazard        = R3D_TEX_NONE;
+    g_assets.tex_star          = R3D_TEX_NONE;
+    g_assets.tex_font          = R3D_TEX_NONE;
+    g_assets.tex_fighter_suit  = R3D_TEX_NONE;
     g_assets.tex_fighter_visor = R3D_TEX_NONE;
-    g_assets.tex_metal = R3D_TEX_NONE;
-    g_assets.tex_stone = R3D_TEX_NONE;
-    g_assets.tex_ice = R3D_TEX_NONE;
-    g_assets.tex_sky = R3D_TEX_NONE;
+    g_assets.tex_metal         = R3D_TEX_NONE;
+    g_assets.tex_stone         = R3D_TEX_NONE;
+    g_assets.tex_ice           = R3D_TEX_NONE;
+    g_assets.tex_sky           = R3D_TEX_NONE;
 
-    g_assets.mesh_cube     = mesh_create_cube();
-    g_assets.mesh_cylinder = mesh_create_cylinder(12);
-    g_assets.mesh_sphere   = mesh_create_sphere(12, 8);
-    g_assets.mesh_cone     = mesh_create_cone(12);
-    g_assets.mesh_disc     = mesh_create_disc(18);
-    g_assets.mesh_ring     = mesh_create_ring(20, 0.84f, 1.0f);
-    g_assets.mesh_star     = mesh_create_star();
-    g_assets.mesh_ship     = mesh_create_ship();
-    g_assets.mesh_trophy   = mesh_create_trophy();
+    g_assets.mesh_cube          = mesh_create_cube();
+    g_assets.mesh_cylinder      = mesh_create_cylinder(12);
+    g_assets.mesh_sphere        = mesh_create_sphere(12, 8);
+    g_assets.mesh_cone          = mesh_create_cone(12);
+    g_assets.mesh_disc          = mesh_create_disc(18);
+    g_assets.mesh_ring          = mesh_create_ring(20, 0.84f, 1.0f);
+    g_assets.mesh_star          = mesh_create_star();
+    g_assets.mesh_ship          = mesh_create_ship();
+    g_assets.mesh_trophy        = mesh_create_trophy();
+    g_assets.mesh_fighter_torso = create_lathe_mesh(8, 5, torso_y, torso_r, torso_v, 1.0f, -0.25f, 0.82f, true, true, false);
+    g_assets.mesh_fighter_head  = create_fighter_head_mesh();
+    g_assets.mesh_fighter_visor = create_fighter_visor_mesh();
+    g_assets.mesh_fighter_limb  = create_lathe_mesh(8, 4, limb_y, limb_r, limb_v, 1.0f, -0.25f, 1.18f, true, true, false);
+    g_assets.mesh_fighter_pack  = create_lathe_mesh(6, 3, pack_y, pack_r, pack_v, 1.0f, -0.25f, 0.62f, true, true, false);
+    g_assets.mesh_pillar        = create_lathe_mesh(8, 6, pil_y, pil_r, pil_v, 2.0f, 0.0f, 1.0f, true, true, false);
+    g_assets.mesh_dome          = create_lathe_mesh(12, 6, dome_y, dome_r, dome_v, 2.0f, 0.0f, 1.0f, false, false, true);
+    g_assets.mesh_crate         = create_crate_mesh();
 
-    tex_gen_checker_64(buf64, r3d_rgb(220, 228, 240), r3d_rgb(138, 154, 184), 16);
-    g_assets.tex_checker = r3d_create_texture(64, 64, buf64);
+    tex_gen_checker_64(buf128, r3d_rgb(220, 228, 240), r3d_rgb(138, 154, 184), 16);
+    g_assets.tex_checker = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_grid_64(buf64, r3d_rgb(24, 34, 68), r3d_rgb(64, 210, 255));
-    g_assets.tex_grid = r3d_create_texture(64, 64, buf64);
+    tex_gen_grid_64(buf128, r3d_rgb(24, 34, 68), r3d_rgb(64, 210, 255));
+    g_assets.tex_grid = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_hazard_64(buf64, r3d_rgb(250, 200, 32), r3d_rgb(36, 36, 44));
-    g_assets.tex_hazard = r3d_create_texture(64, 64, buf64);
+    tex_gen_hazard_64(buf128, r3d_rgb(250, 200, 32), r3d_rgb(36, 36, 44));
+    g_assets.tex_hazard = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_star_64(buf64, r3d_rgb(255, 255, 210), r3d_rgb(255, 196, 40));
-    g_assets.tex_star = r3d_create_texture(64, 64, buf64);
+    tex_gen_star_64(buf128, r3d_rgb(255, 255, 210), r3d_rgb(255, 196, 40));
+    g_assets.tex_star = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_font_128x64(buf_font);
-    g_assets.tex_font = r3d_create_texture(128, 64, buf_font);
+    tex_gen_font_128x64(buf128);
+    g_assets.tex_font = r3d_create_texture(128, 64, buf128);
+
+    tex_gen_fighter_suit_128(buf128);
+    g_assets.tex_fighter_suit = r3d_create_texture(128, 128, buf128);
+
+    tex_gen_fighter_visor_64(buf128);
+    g_assets.tex_fighter_visor = r3d_create_texture(64, 64, buf128);
+
+    tex_gen_metal_64(buf128);
+    g_assets.tex_metal = r3d_create_texture(64, 64, buf128);
+
+    tex_gen_stone_128(buf128);
+    g_assets.tex_stone = r3d_create_texture(128, 128, buf128);
+
+    tex_gen_ice_64(buf128);
+    g_assets.tex_ice = r3d_create_texture(64, 64, buf128);
+
+    tex_gen_sky_64(buf128);
+    g_assets.tex_sky = r3d_create_texture(64, 64, buf128);
 
     g_assets.initialized = true;
     return true;
@@ -221,17 +590,18 @@ void r3d_get_hud_slot(int idx, int player_count, float *x, float *y, float *w, f
 void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                            r3d_color_t color, bool dashing, bool stunned) {
     const r3d_assets_t *a = r3d_assets_get();
-    mat4_t m;
-    float sy = sinf(yaw);
-    float cy = cosf(yaw);
+    mat4_t m, body_m, part;
+    float gait = sinf((pos.x + pos.z) * 2.6f) * dcg_clampf(tilt * 4.5f, 0.0f, 1.0f);
     r3d_color_t body_c = stunned ? r3d_color_lerp(color, r3d_rgb(160, 160, 180), 0.55f) : color;
     r3d_color_t head_c = r3d_color_lerp(body_c, R3D_COLOR_WHITE, 0.22f);
+    r3d_color_t trim_c = r3d_color_lerp(body_c, r3d_rgb(70, 82, 110), 0.40f);
+    r3d_color_t pack_c = r3d_color_lerp(body_c, r3d_rgb(175, 190, 215), 0.55f);
 
     if (!a->initialized) return;
 
     /* Ground drop-shadow when near floor */
     if (pos.y >= -0.05f && pos.y < 6.0f) {
-        float sc = dcg_clampf(0.55f - pos.y * 0.07f, 0.22f, 0.55f);
+        float sc = dcg_clampf(0.58f - pos.y * 0.07f, 0.22f, 0.58f);
         m = mat4_trs(vec3_make(pos.x, 0.03f, pos.z),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(sc, 1.0f, sc));
@@ -239,35 +609,81 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Dash additive aura ring */
+    /* Rigid character frame: +Y up, +Z forward, origin at feet */
+    body_m = mat4_trs(vec3_make(pos.x, pos.y + bob, pos.z),
+                      vec3_make(tilt * 0.55f, yaw, 0.0f),
+                      vec3_make(1.0f, 1.0f, 1.0f));
+
+    /* Dash aura ring + jetpack thruster flame */
     if (dashing) {
-        m = mat4_trs(vec3_make(pos.x, pos.y + 0.50f + bob, pos.z),
+        m = mat4_trs(vec3_make(pos.x, pos.y + 0.55f + bob, pos.z),
                      vec3_make(0.0f, yaw, 0.0f),
-                     vec3_make(0.82f, 1.0f, 0.82f));
+                     vec3_make(0.86f, 1.0f, 0.86f));
         r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 255, 160, 180),
                       R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+
+        part = mat4_trs(vec3_make(0.0f, 0.62f, -0.50f),
+                        vec3_make(0.0f, 0.0f, 0.0f),
+                        vec3_make(0.24f, 0.24f, 0.42f));
+        m = mat4_mul(body_m, part);
+        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(96, 235, 255, 200),
+                      R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Torso cylinder */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 0.45f + bob, pos.z),
-                 vec3_make(tilt, yaw, 0.0f),
-                 vec3_make(0.38f, 0.42f, 0.34f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, body_c, R3D_TEX_NONE, R3D_FLAG_NONE);
+    /* Left & right articulated boots (sole at local y = 0) */
+    part = mat4_trs(vec3_make(-0.17f, 0.22f, gait * 0.16f),
+                    vec3_make(gait * 0.35f, 0.0f, 0.0f),
+                    vec3_make(0.95f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
-    /* Head sphere */
-    m = mat4_trs(vec3_make(pos.x + sy * tilt * 0.35f, pos.y + 1.06f + bob, pos.z + cy * tilt * 0.35f),
-                 vec3_make(tilt, yaw, 0.0f),
-                 vec3_make(0.34f, 0.34f, 0.34f));
-    r3d_draw_mesh(&a->mesh_sphere, &m, head_c, R3D_TEX_NONE, R3D_FLAG_NONE);
+    part = mat4_trs(vec3_make(0.17f, 0.22f, -gait * 0.16f),
+                    vec3_make(-gait * 0.35f, 0.0f, 0.0f),
+                    vec3_make(0.95f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
-    /* Crisp glossy visor facing forward (+Z when yaw == 0) */
-    m = mat4_trs(vec3_make(pos.x + sy * (0.24f + tilt * 0.35f),
-                           pos.y + 1.08f + bob,
-                           pos.z + cy * (0.24f + tilt * 0.35f)),
-                 vec3_make(tilt, yaw, 0.0f),
-                 vec3_make(0.38f, 0.14f, 0.22f));
-    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(240, 250, 255), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    /* Textured armored torso */
+    part = mat4_trs(vec3_make(0.0f, 0.62f, 0.0f),
+                    vec3_make(0.0f, 0.0f, 0.0f),
+                    vec3_make(1.0f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_SPECULAR);
+
+    /* Metallic backpack / thruster pack on -Z */
+    part = mat4_trs(vec3_make(0.0f, 0.66f, -0.32f),
+                    vec3_make(-0.12f, 0.0f, 0.0f),
+                    vec3_make(1.0f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_pack, &m, pack_c, a->tex_metal, R3D_FLAG_NONE);
+
+    /* Left & right swinging gauntlets / arms */
+    part = mat4_trs(vec3_make(-0.44f, 0.66f, -gait * 0.14f),
+                    vec3_make(-gait * 0.45f, 0.0f, 0.12f),
+                    vec3_make(0.75f, 0.90f, 0.72f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
+
+    part = mat4_trs(vec3_make(0.44f, 0.66f, gait * 0.14f),
+                    vec3_make(gait * 0.45f, 0.0f, -0.12f),
+                    vec3_make(0.75f, 0.90f, 0.72f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
+
+    /* Sculpted helmet head + curved specular panoramic visor */
+    part = mat4_trs(vec3_make(0.0f, 1.22f, 0.0f),
+                    vec3_make(0.0f, 0.0f, 0.0f),
+                    vec3_make(1.0f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_head, &m, head_c, a->tex_fighter_suit, R3D_FLAG_SPECULAR);
+
+    part = mat4_trs(vec3_make(0.0f, 1.22f, 0.01f),
+                    vec3_make(0.0f, 0.0f, 0.0f),
+                    vec3_make(1.0f, 1.0f, 1.0f));
+    m = mat4_mul(body_m, part);
+    r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 
     /* Dizzy star halo when stunned */
     if (stunned) {
@@ -275,7 +691,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
         for (s = 0; s < 2; ++s) {
             float ang = bob * 10.0f + (float)s * DCG_PI;
             m = mat4_trs(vec3_make(pos.x + cosf(ang) * 0.42f,
-                                   pos.y + 1.56f,
+                                   pos.y + 1.72f,
                                    pos.z + sinf(ang) * 0.42f),
                          vec3_make(0.0f, ang * 2.0f, 0.0f),
                          vec3_make(0.16f, 0.16f, 0.16f));
