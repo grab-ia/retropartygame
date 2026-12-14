@@ -49,7 +49,25 @@ int main(int argc, char **argv) {
         }
         accum += frame_dt;
 
-        platform_poll_input(&input);
+        {
+            /* Report des fronts non consommés (cf. main_pc.c #45) : si aucune étape fixe
+             * ne s'exécute cette trame (frame < 1/60 s, PAL 50 Hz, jitter), le prochain
+             * input_update_pad() écraserait pressed/released. */
+            uint32_t carry_pressed[DCG_MAX_PLAYERS], carry_released[DCG_MAX_PLAYERS];
+            bool carry_debug = input.toggle_debug;
+            uint32_t carry_bots = input.toggle_bot_mask;
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                carry_pressed[i] = input.pads[i].pressed;
+                carry_released[i] = input.pads[i].released;
+            }
+            platform_poll_input(&input);
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
+                input.pads[i].pressed |= carry_pressed[i];
+                input.pads[i].released |= carry_released[i];
+            }
+            input.toggle_debug = input.toggle_debug || carry_debug;
+            input.toggle_bot_mask |= carry_bots;
+        }
         while (accum >= DCG_FIXED_DT) {
             game_update(&game, &input, DCG_FIXED_DT);
             for (i = 0; i < DCG_MAX_PLAYERS; ++i) {

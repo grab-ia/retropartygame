@@ -19,6 +19,20 @@
 #define PAD_STATE_STABLE   6
 #define PAD_STATE_FINDCTP1 2
 
+/* Valeurs recopiées de ps2sdk/ee/rpc/pad/include/libpad.h (ps2sdk master) ;
+ * NON revérifiées localement (pas de toolchain) : la CI `ps2` fait foi (L1). */
+#define PAD_TYPE_DIGITAL    0x4
+#define PAD_TYPE_ANALOG     0x5
+#define PAD_TYPE_DUALSHOCK  0x7
+#define PAD_MODECURID       1
+#define PAD_MODECUREXID     2
+#define PAD_MODECUROFFS     3
+#define PAD_MODETABLE       4
+#define PAD_MMODE_DIGITAL   0
+#define PAD_MMODE_DUALSHOCK 1
+#define PAD_MMODE_UNLOCK    2
+#define PAD_MMODE_LOCK      3
+
 struct padButtonStatus {
     u8  ok;
     u8  mode;
@@ -35,6 +49,8 @@ int padEnd(void);
 int padPortOpen(int port, int slot, void *padArea);
 int padPortClose(int port, int slot);
 int padGetState(int port, int slot);
+int padInfoMode(int port, int slot, int infoMode, int index);
+int padSetMainMode(int port, int slot, int mode, int lock);
 int padRead(int port, int slot, struct padButtonStatus *data);
 
 #endif

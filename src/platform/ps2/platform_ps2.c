@@ -20,6 +20,7 @@
 
 static char g_pad_buf[PS2_PORTS][PS2_SLOTS][256] __attribute__((aligned(64)));
 static bool g_pad_opened[PS2_PORTS][PS2_SLOTS];
+static bool g_pad_mode_req[PS2_PORTS][PS2_SLOTS]; /* padSetMainMode déjà demandé */
 static bool g_mtap_ok = false;
 static bool g_mtap_connected[PS2_PORTS];
 static int  g_player_port[DCG_MAX_PLAYERS];
@@ -30,6 +31,7 @@ static int  g_rescan_timer = 0;
 static void ps2_open_pad(int port, int slot) {
     if (!g_pad_opened[port][slot]) {
         g_pad_opened[port][slot] = padPortOpen(port, slot, g_pad_buf[port][slot]) != 0;
+        g_pad_mode_req[port][slot] = false;
     }
 }
 
@@ -38,6 +40,25 @@ static void ps2_close_pad(int port, int slot) {
         padPortClose(port, slot);
         g_pad_opened[port][slot] = false;
     }
+    g_pad_mode_req[port][slot] = false;
+}
+
+/* Une seule fois par port/slot : si la manette sait faire DualShock/analogique, on
+ * bascule en mode analogique (sans effet sur un pad numérique pur). */
+static void ps2_try_enable_analog(int port, int slot) {
+    int n, k;
+    if (g_pad_mode_req[port][slot]) {
+        return;
+    }
+    n = padInfoMode(port, slot, PAD_MODETABLE, -1);
+    for (k = 0; k < n; ++k) {
+        int t = padInfoMode(port, slot, PAD_MODETABLE, k);
+        if (t == PAD_TYPE_DUALSHOCK || t == PAD_TYPE_ANALOG) {
+            padSetMainMode(port, slot, PAD_MMODE_DUALSHOCK, PAD_MMODE_UNLOCK);
+            break;
+        }
+    }
+    g_pad_mode_req[port][slot] = true;
 }
 
 static void ps2_scan_controllers(void) {
@@ -131,10 +152,17 @@ void platform_poll_input(dcg_input_t *input) {
                  * pas les octets des sticks : sans init on lirait 0, soit « stick en haut
                  * à fond » en permanence. On part donc du neutre (0x80) et on n'utilise
                  * les sticks que si le type de manette est analogique. */
+                int pad_len;
                 memset(&buttons, 0, sizeof(buttons));
+                buttons.ok = 0xFFu;      /* invalide tant que padRead ne le remplit pas */
+                buttons.btns = 0xFFFFu;  /* actif à l'état bas : 0xFFFF = rien d'appuyé */
                 buttons.ljoy_h = 0x80;
                 buttons.ljoy_v = 0x80;
-                if (padRead(port, slot, &buttons) != 0) {
+                if (state == PAD_STATE_STABLE) {
+                    ps2_try_enable_analog(port, slot);
+                }
+                pad_len = padRead(port, slot, &buttons);
+                if (pad_len >= 4 && buttons.ok == 0) {
                     uint16_t raw = (uint16_t)(0xFFFFu ^ buttons.btns);
                     unsigned pad_type = (unsigned)(buttons.mode >> 4);
                     bool analog = (pad_type == 5u || pad_type == 7u);
@@ -153,7 +181,7 @@ void platform_poll_input(dcg_input_t *input) {
                     if (raw & PAD_START)    btns |= DCG_BTN_START;
                     if (raw & PAD_SELECT)   btns |= DCG_BTN_SELECT;
 
-                    if (analog) {
+                    if (analog && pad_len >= 8) {
                         ax = ((float)buttons.ljoy_h - 128.0f) / 127.0f;
                         ay = ((float)buttons.ljoy_v - 128.0f) / 127.0f;
                     }
