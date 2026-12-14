@@ -25,6 +25,7 @@ static int g_stub_draw_calls = 0;
 static int g_stub_meshes = 0, g_stub_quads = 0;
 static int g_stub_max_meshes = 0, g_stub_max_quads = 0;
 static int g_stub_end_frames = 0;
+static float g_stub_max_torso_y = 0.0f;
 
 bool r3d_init(void) { g_stub_tex_id = 1; return true; }
 void r3d_shutdown(void) {}
@@ -44,8 +45,14 @@ void r3d_set_camera(const r3d_camera_t *cam) { (void)cam; }
 void r3d_set_light(const r3d_light_t *light) { (void)light; }
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
-    (void)model; (void)tint; (void)tex; (void)flags;
+    (void)tint; (void)tex; (void)flags;
     assert(mesh != NULL && mesh->vertices != NULL && mesh->indices != NULL);
+    if (model != NULL && r3d_assets_get()->initialized &&
+        mesh == &r3d_assets_get()->mesh_fighter_torso) {
+        if (model->m[13] > g_stub_max_torso_y) {
+            g_stub_max_torso_y = model->m[13];
+        }
+    }
     ++g_stub_draw_calls;
     if (++g_stub_meshes > g_stub_max_meshes) g_stub_max_meshes = g_stub_meshes;
 }
@@ -592,6 +599,29 @@ static void test_minigame_and_party_tour_sim(void) {
         printf("[PASS] analog stick menu navigation verified\n");
     }
 
+    /* #90: verify grounded walking in laser_sweep and cyber_dodge never levitates fighters */
+    {
+        static const char *walk_ids[2] = { "laser_sweep", "cyber_dodge" };
+        int m_idx;
+        for (m_idx = 0; m_idx < 2; ++m_idx) {
+            game_init(&game, 0x9090u + (uint32_t)m_idx);
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = false;
+            game_set_player_count(&game, 4);
+            assert(game_launch_minigame_by_id(&game, walk_ids[m_idx], true));
+            for (tick = 0; tick < 120; ++tick) {
+                for (i = 0; i < 4; ++i) {
+                    input_update_pad(&in.pads[i], 0.0f, 1.0f, 0u, true);
+                }
+                game_update(&game, &in, DCG_FIXED_DT);
+            }
+            g_stub_max_torso_y = 0.0f;
+            game_render(&game);
+            assert(g_stub_max_torso_y >= 0.50f && g_stub_max_torso_y <= 0.85f);
+        }
+        printf("[PASS] #90 grounded walk altitude check (max torso Y = %.2f)\n",
+               (double)g_stub_max_torso_y);
+    }
+
     game_shutdown(&game);
     audio_shutdown();
     r3d_assets_shutdown();
@@ -615,6 +645,7 @@ int main(void) {
     assert(g_stub_end_frames == 0);
     assert(g_stub_max_meshes <= TEST_MAX_DRAWS_PER_FRAME);
     assert(g_stub_max_quads <= TEST_MAX_QUADS_PER_FRAME);
+    assert(g_stub_max_torso_y > 0.5f && g_stub_max_torso_y <= 4.0f);
     printf("[PASS] render budget & single-swap contract per frame verified\n");
     printf("ALL UNIT & SIMULATION TESTS PASSED!\n");
     return 0;
