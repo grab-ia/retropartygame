@@ -30,6 +30,7 @@ bool r3d_init(void) { g_stub_tex_id = 1; return true; }
 void r3d_shutdown(void) {}
 r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
     assert(width > 0 && height > 0 && rgba8888 != NULL);
+    assert(width <= R3D_TEX_MAX_DIM && height <= R3D_TEX_MAX_DIM);
     return (r3d_tex_t)(g_stub_tex_id++);
 }
 void r3d_destroy_texture(r3d_tex_t tex) { (void)tex; }
@@ -382,8 +383,30 @@ static void test_minigame_and_party_tour_sim(void) {
 
     assert(cnt >= 1);
     assert(r3d_assets_init());
+    {
+        const r3d_assets_t *a = r3d_assets_get();
+        const r3d_mesh_t *new_meshes[8] = {
+            &a->mesh_fighter_torso, &a->mesh_fighter_head, &a->mesh_fighter_visor,
+            &a->mesh_fighter_limb,  &a->mesh_fighter_pack, &a->mesh_pillar,
+            &a->mesh_dome,          &a->mesh_crate
+        };
+        int mi;
+        uint16_t k;
+        assert(a->tex_fighter_suit != R3D_TEX_NONE && a->tex_fighter_visor != R3D_TEX_NONE);
+        assert(a->tex_metal != R3D_TEX_NONE && a->tex_stone != R3D_TEX_NONE);
+        assert(a->tex_ice != R3D_TEX_NONE && a->tex_sky != R3D_TEX_NONE);
+        for (mi = 0; mi < 8; ++mi) {
+            assert(new_meshes[mi]->vertex_count > 0 && new_meshes[mi]->vertex_count <= 512);
+            assert(new_meshes[mi]->index_count >= 3 && (new_meshes[mi]->index_count % 3) == 0);
+            for (k = 0; k < new_meshes[mi]->index_count; ++k) {
+                assert(new_meshes[mi]->indices[k] < new_meshes[mi]->vertex_count);
+            }
+        }
+        printf("[PASS] #80 detailed procedural meshes (<= 512 verts) & textures verified\n");
+    }
     assert(audio_init());
     game_init(&game, 0xCAFEBABEu);
+    game_render(&game); /* Exercise SCREEN_TITLE textured dome/pillars showcase */
     input_init(&in);
 
     /* Ensure all 8 players run AI bots for headless simulation */

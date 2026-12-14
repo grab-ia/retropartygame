@@ -471,11 +471,23 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     light.ambient = r3d_rgb(85, 90, 115);
     r3d_set_light(&light);
 
-    /* Main rotating stage disc */
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
+                 vec3_make(0.0f, t * 0.025f, 0.0f),
+                 vec3_make(40.0f, 32.0f, 40.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Main rotating stage disc + metal center pedestal */
     m = mat4_trs(vec3_make(0.0f, -0.15f, 0.0f),
                  vec3_make(0.0f, t * 0.25f, 0.0f),
                  vec3_make(5.8f, 0.18f, 5.8f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(48, 58, 96), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(70, 82, 128), a->tex_stone, R3D_FLAG_SPECULAR);
+
+    m = mat4_trs(vec3_make(0.0f, 0.22f, 0.0f),
+                 vec3_make(0.0f, -t * 0.25f, 0.0f),
+                 vec3_make(1.25f, 0.22f, 1.25f));
+    r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(130, 150, 200), a->tex_metal, R3D_FLAG_SPECULAR);
 
     /* Outer accent ring */
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f),
@@ -484,8 +496,19 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     r3d_draw_mesh(&a->mesh_ring, &m, accent, R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
+    /* Four background ceremonial pillars around the stage */
+    for (i = 0; i < 4; ++i) {
+        float pang = ((float)i / 4.0f) * DCG_TAU + 0.78f;
+        float px = cosf(pang) * 8.2f;
+        float pz = sinf(pang) * 8.2f;
+        m = mat4_trs(vec3_make(px, 1.3f, pz),
+                     vec3_make(0.0f, -pang, 0.0f),
+                     vec3_make(0.75f, 1.6f, 0.75f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(108, 124, 175), a->tex_stone, R3D_FLAG_SPECULAR);
+    }
+
     /* Center rotating golden trophy */
-    m = mat4_trs(vec3_make(0.0f, 1.55f + sinf(t * 2.2f) * 0.16f, 0.0f),
+    m = mat4_trs(vec3_make(0.0f, 1.75f + sinf(t * 2.2f) * 0.16f, 0.0f),
                  vec3_make(0.0f, t * 1.15f, 0.0f),
                  vec3_make(1.25f, 1.25f, 1.25f));
     r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
@@ -540,11 +563,26 @@ static void render_podium_3d(const dcg_game_t *game) {
     light.ambient = r3d_rgb(90, 90, 120);
     r3d_set_light(&light);
 
-    /* Floor */
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
+                 vec3_make(0.0f, t * 0.02f, 0.0f),
+                 vec3_make(40.0f, 32.0f, 40.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Textured stone floor + twin ceremonial pillars */
     m = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(9.5f, 1.0f, 9.5f));
-    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(60, 72, 118), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(104, 118, 168), a->tex_stone, R3D_FLAG_SPECULAR);
+
+    for (i = 0; i < 2; ++i) {
+        float px = (i == 0) ? -4.8f : 4.8f;
+        m = mat4_trs(vec3_make(px, 1.6f, -1.6f),
+                     vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.85f, 1.75f, 0.85f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(138, 154, 210), a->tex_stone, R3D_FLAG_SPECULAR);
+    }
 
     /* Top 3 Pedestals + remaining players celebrating behind */
     for (i = 0; i < n; ++i) {
@@ -560,7 +598,7 @@ static void render_podium_3d(const dcg_game_t *game) {
             m = mat4_trs(vec3_make(px, h * 0.5f, pz),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(1.75f, h, 1.75f));
-            r3d_draw_mesh(&a->mesh_cube, &m, ped_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+            r3d_draw_mesh(&a->mesh_cube, &m, ped_c, a->tex_metal, R3D_FLAG_SPECULAR);
 
             {
                 float sh = dcg_clampf(0.55f - jump * 0.25f, 0.30f, 0.55f);
