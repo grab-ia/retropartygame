@@ -270,6 +270,13 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(86, 92, 125);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
+                 vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
+                 vec3_make(28.0f, 22.0f, 28.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     /* Stadium floor & border walls */
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(KH_ARENA_HALF * 2.0f, 0.7f, KH_ARENA_HALF * 2.0f));
@@ -277,34 +284,34 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
 
     m = mat4_trs(vec3_make(0.0f, 0.25f, -KH_ARENA_HALF - 0.3f), vec3_make(0,0,0),
                  vec3_make(KH_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, 0.25f, KH_ARENA_HALF + 0.3f), vec3_make(0,0,0),
                  vec3_make(KH_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(-KH_ARENA_HALF - 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, KH_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(KH_ARENA_HALF + 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, KH_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
 
     /* 4 Corner stadium floodlight pylons */
     for (i = 0; i < 4; ++i) {
         float px = (i & 1) ? (KH_ARENA_HALF + 0.7f) : -(KH_ARENA_HALF + 0.7f);
         float pz = (i & 2) ? (KH_ARENA_HALF + 0.7f) : -(KH_ARENA_HALF + 0.7f);
         r3d_color_t zc = (st->occupants == 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN;
-        m = mat4_trs(vec3_make(px, 1.15f, pz), vec3_make(0, 0, 0), vec3_make(0.45f, 1.15f, 0.45f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(65, 76, 118), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
-        m = mat4_trs(vec3_make(px, 2.5f, pz), vec3_make(0, 0, 0), vec3_make(0.42f, 0.42f, 0.42f));
+        m = mat4_trs(vec3_make(px, 1.15f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.2f, 0.55f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(122, 138, 185), a->tex_stone, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(px, 2.55f, pz), vec3_make(0, 0, 0), vec3_make(0.42f, 0.42f, 0.42f));
         r3d_draw_mesh(&a->mesh_sphere, &m, zc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
     /* 5 Base Pads */
     for (i = 0; i < KH_PAD_COUNT; ++i) {
-        r3d_color_t pc = (i == st->active_pad) ? R3D_COLOR_GOLD : r3d_rgb(65, 85, 130);
+        r3d_color_t pc = (i == st->active_pad) ? R3D_COLOR_GOLD : r3d_rgb(80, 102, 148);
         m = mat4_trs(vec3_make(KH_PADS[i][0], 0.02f, KH_PADS[i][1]), vec3_make(0, 0, 0),
                      vec3_make(KH_ZONE_R, 1.0f, KH_ZONE_R));
-        r3d_draw_mesh(&a->mesh_disc, &m, pc, a->tex_checker, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_disc, &m, pc, a->tex_checker, R3D_FLAG_NONE);
     }
 
     /* Next pad preview ring in final 1.8s */

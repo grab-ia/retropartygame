@@ -362,6 +362,13 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     light.ambient = r3d_rgb(85, 90, 125);
     r3d_set_light(&light);
 
+    /* Sky dome backdrop */
+    m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
+                 vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
+                 vec3_make(28.0f, 22.0f, 28.0f));
+    r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
+                  R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
     /* 16 Color Tiles */
     for (i = 0; i < CF_TILE_COUNT; ++i) {
         const cf_tile_t *t = &st->tiles[i];
@@ -373,7 +380,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         }
         m = mat4_trs(vec3_make(t->x, t->y + jy, t->z), vec3_make(0, 0, 0),
                      vec3_make(CF_TILE_HALF * 1.94f, 0.65f, CF_TILE_HALF * 1.94f));
-        r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_NONE);
     }
 
     /* 4 Corner neon stage pylons + Target Color Beacon with additive halo ring */
@@ -383,16 +390,16 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         for (i = 0; i < 4; ++i) {
             float px = (i & 1) ? 8.6f : -8.6f;
             float pz = (i & 2) ? 8.6f : -8.6f;
-            m = mat4_trs(vec3_make(px, 0.8f, pz), vec3_make(0, 0, 0), vec3_make(0.45f, 1.0f, 0.45f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(60, 72, 114), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
-            m = mat4_trs(vec3_make(px, 2.05f, pz), vec3_make(0, 0, 0), vec3_make(0.38f, 0.38f, 0.38f));
+            m = mat4_trs(vec3_make(px, 0.9f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.15f, 0.55f));
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 132, 185), a->tex_metal, R3D_FLAG_NONE);
+            m = mat4_trs(vec3_make(px, 2.25f, pz), vec3_make(0, 0, 0), vec3_make(0.38f, 0.38f, 0.38f));
             r3d_draw_mesh(&a->mesh_sphere, &m, bc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
 
         m = mat4_trs(vec3_make(0.0f, by, -8.5f),
                      vec3_make(ctx->elapsed_time * 1.4f, ctx->elapsed_time * 2.2f, 0.0f),
-                     vec3_make(1.5f, 1.5f, 1.5f));
-        r3d_draw_mesh(&a->mesh_cube, &m, bc, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                     vec3_make(1.25f, 1.25f, 1.25f));
+        r3d_draw_mesh(&a->mesh_crate, &m, bc, a->tex_metal, R3D_FLAG_SPECULAR);
 
         m = mat4_trs(vec3_make(0.0f, by, -8.5f),
                      vec3_make(0.55f, ctx->elapsed_time * 3.2f, 0.35f),

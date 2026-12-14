@@ -650,7 +650,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                     vec3_make(0.0f, 0.0f, 0.0f),
                     vec3_make(1.0f, 1.0f, 1.0f));
     m = mat4_mul(body_m, part);
-    r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     /* Metallic backpack / thruster pack on -Z */
     part = mat4_trs(vec3_make(0.0f, 0.66f, -0.32f),
@@ -677,7 +677,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                     vec3_make(0.0f, 0.0f, 0.0f),
                     vec3_make(1.0f, 1.0f, 1.0f));
     m = mat4_mul(body_m, part);
-    r3d_draw_mesh(&a->mesh_fighter_head, &m, head_c, a->tex_fighter_suit, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_fighter_head, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     part = mat4_trs(vec3_make(0.0f, 1.22f, 0.01f),
                     vec3_make(0.0f, 0.0f, 0.0f),
