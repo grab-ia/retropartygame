@@ -12,6 +12,7 @@
 
 static char g_last_vmu_line[32];
 static int  g_last_vmu_score = -999999;
+static int  g_last_vmu_count = -1;
 
 bool platform_init(const char *title, int width, int height) {
     (void)title;
@@ -19,6 +20,7 @@ bool platform_init(const char *title, int width, int height) {
     (void)height;
     g_last_vmu_line[0] = '\0';
     g_last_vmu_score = -999999;
+    g_last_vmu_count = -1;
     return true;
 }
 
@@ -96,40 +98,71 @@ static void vmu_draw_char(uint8_t bitmap[192], int px, int py, char c) {
 }
 
 void platform_set_vmu_status(const char *line1, int score) {
-    maple_device_t *vmu;
+    maple_device_t *vmus[8];
     uint8_t bitmap[192];
     char score_str[16];
+    int vmu_count = 0;
     int i, x;
     const char *lbl = line1 ? line1 : "DREAMCASTAGNE";
 
+    for (i = 0; i < 8; ++i) {
+        maple_device_t *vmu = maple_enum_type((size_t)i, MAPLE_FUNC_LCD);
+        if (!vmu) break;
+        vmus[vmu_count++] = vmu;
+    }
+
     if (strncmp(g_last_vmu_line, lbl, sizeof(g_last_vmu_line) - 1) == 0 &&
-        g_last_vmu_score == score) {
+        g_last_vmu_score == score &&
+        g_last_vmu_count == vmu_count) {
         return;
     }
 
     strncpy(g_last_vmu_line, lbl, sizeof(g_last_vmu_line) - 1);
     g_last_vmu_line[sizeof(g_last_vmu_line) - 1] = '\0';
     g_last_vmu_score = score;
+    g_last_vmu_count = vmu_count;
+    if (vmu_count == 0) return;
 
-    for (i = 0; i < 4; ++i) {
-        vmu = maple_enum_type((size_t)i, MAPLE_FUNC_LCD);
-        if (!vmu) break;
-        if (i == 0) {
-            memset(bitmap, 0, sizeof(bitmap));
-            /* Top and bottom arcade border lines + divider */
-            for (x = 0; x < 48; ++x) {
-                vmu_set_px(bitmap, x, 0);
-                vmu_set_px(bitmap, x, 31);
-                if ((x & 1) == 0) vmu_set_px(bitmap, x, 14);
+    memset(bitmap, 0, sizeof(bitmap));
+    /* Top and bottom arcade border lines + divider */
+    for (x = 0; x < 48; ++x) {
+        vmu_set_px(bitmap, x, 0);
+        vmu_set_px(bitmap, x, 31);
+        if ((x & 1) == 0) vmu_set_px(bitmap, x, 20);
+    }
+
+    {
+        size_t len = strlen(lbl);
+        if (len <= 6u) {
+            int pad_x = (int)((6u - len) * 4u);
+            for (x = 0; x < (int)len; ++x) {
+                vmu_draw_char(bitmap, pad_x + x * 8, 6, lbl[x]);
             }
-            for (x = 0; x < 6 && lbl[x] != '\0'; ++x) {
-                vmu_draw_char(bitmap, x * 8, 4, lbl[x]);
+        } else {
+            int split = 6;
+            int next_start;
+            for (i = 6; i >= 1; --i) {
+                if (lbl[i] == ' ' && (len - (size_t)(i + 1)) <= 6u) {
+                    split = i;
+                    break;
+                }
             }
-            snprintf(score_str, sizeof(score_str), "%5dP", score);
-            for (x = 0; x < 6 && score_str[x] != '\0'; ++x) {
-                vmu_draw_char(bitmap, x * 8, 19, score_str[x]);
+            for (x = 0; x < split && x < 6; ++x) {
+                vmu_draw_char(bitmap, x * 8, 2, lbl[x]);
+            }
+            next_start = (lbl[split] == ' ') ? (split + 1) : split;
+            for (x = 0; x < 6 && lbl[next_start + x] != '\0'; ++x) {
+                vmu_draw_char(bitmap, x * 8, 11, lbl[next_start + x]);
             }
         }
-        vmu_draw_lcd(vmu, bitmap);
+    }
+
+    snprintf(score_str, sizeof(score_str), "%5dP", score);
+    for (x = 0; x < 6 && score_str[x] != '\0'; ++x) {
+        vmu_draw_char(bitmap, x * 8, 22, score_str[x]);
+    }
+
+    for (i = 0; i < vmu_count; ++i) {
+        vmu_draw_lcd(vmus[i], bitmap);
     }
 }

@@ -438,11 +438,6 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
         tilt = dcg_clampf(spd * 0.024f, 0.0f, 0.25f);
         has_b = player_has_bomb(st, i);
 
-        m = mat4_trs(vec3_make(p->pos.x, 0.02f, p->pos.z), vec3_make(0, 0, 0),
-                     vec3_make(0.58f, 1.0f, 0.58f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
-
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
                               ctx->players[i].color, p->dash_timer > 0.0f, false);
         if (has_b) {

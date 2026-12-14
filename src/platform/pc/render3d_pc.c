@@ -35,6 +35,13 @@ static unsigned int  g_smoke_gl_err = 0u;
 static GLfloat       g_pc_aniso = 1.0f;
 static bool          g_pc_gl12 = false;
 static int           g_pc_spec_state = -1;
+static int           g_gl_lighting = -1;
+static int           g_gl_blend_mode = -1; /* 0=off, 1=alpha, 2=additive */
+static int           g_gl_cull = -1;
+static int           g_gl_depth_mask = -1;
+static r3d_tex_t     g_gl_tex = (r3d_tex_t)-2;
+static bool          g_fog_black = false;
+static GLfloat       g_frame_fog_col[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 static bool          g_2d_batch_open = false;
 static r3d_tex_t     g_2d_batch_tex = (r3d_tex_t)-2;
 
@@ -101,6 +108,12 @@ bool r3d_init(void) {
     g_pc_aniso = 1.0f;
     g_pc_gl12 = pc_gl_at_least(gl_ver, 1, 2);
     g_pc_spec_state = 0;
+    g_gl_lighting = -1;
+    g_gl_blend_mode = -1;
+    g_gl_cull = 1;
+    g_gl_depth_mask = 1;
+    g_gl_tex = R3D_TEX_NONE;
+    g_fog_black = false;
     g_2d_batch_open = false;
     g_2d_batch_tex = (r3d_tex_t)-2;
 
@@ -112,6 +125,7 @@ bool r3d_init(void) {
     glEnable(GL_NORMALIZE);
     glShadeModel(GL_SMOOTH);
     glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 
     glEnable(GL_LIGHT0);
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, zero_amb);
@@ -266,6 +280,7 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
                                  GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
                 }
                 glBindTexture(GL_TEXTURE_2D, 0);
+                g_gl_tex = (r3d_tex_t)-2;
                 g_textures[i].used = true;
                 g_textures[i].gl_id = id;
                 return (r3d_tex_t)i;
@@ -286,22 +301,27 @@ void r3d_destroy_texture(r3d_tex_t tex) {
 
 void r3d_begin_frame(r3d_color_t clear_color) {
     int w, h;
-    GLfloat fog_col[4];
     platform_pc_get_drawable_size(&w, &h);
     g_draw_calls = 0;
 
-    fog_col[0] = (float)clear_color.r / 255.0f;
-    fog_col[1] = (float)clear_color.g / 255.0f;
-    fog_col[2] = (float)clear_color.b / 255.0f;
-    fog_col[3] = 1.0f;
+    g_frame_fog_col[0] = (float)clear_color.r / 255.0f;
+    g_frame_fog_col[1] = (float)clear_color.g / 255.0f;
+    g_frame_fog_col[2] = (float)clear_color.b / 255.0f;
+    g_frame_fog_col[3] = 1.0f;
 
     glViewport(0, 0, w, h);
     glDepthMask(GL_TRUE);
-    glClearColor(fog_col[0], fog_col[1], fog_col[2], (float)clear_color.a / 255.0f);
+    g_gl_depth_mask = 1;
+    glClearColor(g_frame_fog_col[0], g_frame_fog_col[1], g_frame_fog_col[2], (float)clear_color.a / 255.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
-    glFogfv(GL_FOG_COLOR, fog_col);
+    glFogfv(GL_FOG_COLOR, g_frame_fog_col);
+    g_fog_black = false;
     glEnable(GL_FOG);
+    g_gl_lighting = -1;
+    g_gl_blend_mode = -1;
+    g_gl_cull = -1;
+    g_gl_tex = (r3d_tex_t)-2;
 }
 
 void r3d_set_camera(const r3d_camera_t *cam) {
@@ -332,7 +352,8 @@ static r3d_color_t g_va_tinted[PC_VA_MAX_VERTS];
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
     uint16_t i;
-    bool has_tex = (tex >= 0 && tex < PC_MAX_TEXTURES && g_textures[tex].used);
+    r3d_tex_t eff_tex = (tex >= 0 && tex < PC_MAX_TEXTURES && g_textures[tex].used) ? tex : R3D_TEX_NONE;
+    bool has_tex = (eff_tex != R3D_TEX_NONE);
 
     if (!mesh || !mesh->vertices || !mesh->indices || mesh->index_count < 3) return;
 
@@ -353,37 +374,64 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
         }
     }
 
-    if (flags & R3D_FLAG_UNLIT) {
-        glDisable(GL_LIGHTING);
-    } else {
-        glEnable(GL_LIGHTING);
-    }
-
-    if (R3D_FLAGS_IS_TRANSLUCENT(flags)) {
-        glEnable(GL_BLEND);
-        if (flags & R3D_FLAG_ADDITIVE) {
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        } else {
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    {
+        int want_light = (flags & R3D_FLAG_UNLIT) ? 0 : 1;
+        if (want_light != g_gl_lighting) {
+            if (want_light) glEnable(GL_LIGHTING);
+            else glDisable(GL_LIGHTING);
+            g_gl_lighting = want_light;
         }
-    } else {
-        glDisable(GL_BLEND);
     }
 
-    if (flags & R3D_FLAG_DOUBLE_SIDED) {
-        glDisable(GL_CULL_FACE);
-    } else {
-        glEnable(GL_CULL_FACE);
+    {
+        int want_blend = 0;
+        bool want_fog_black = (flags & R3D_FLAG_ADDITIVE) != 0u;
+        if (R3D_FLAGS_IS_TRANSLUCENT(flags)) {
+            want_blend = want_fog_black ? 2 : 1;
+        }
+        if (want_blend != g_gl_blend_mode) {
+            if (want_blend == 0) {
+                glDisable(GL_BLEND);
+            } else {
+                if (g_gl_blend_mode <= 0) {
+                    glEnable(GL_BLEND);
+                }
+                glBlendFunc(GL_SRC_ALPHA, (want_blend == 2) ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+            }
+            g_gl_blend_mode = want_blend;
+        }
+        if (want_fog_black != g_fog_black) {
+            static const GLfloat black_fog[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            glFogfv(GL_FOG_COLOR, want_fog_black ? black_fog : g_frame_fog_col);
+            g_fog_black = want_fog_black;
+        }
     }
 
-    glDepthMask((flags & R3D_FLAG_NO_DEPTH_WRITE) ? GL_FALSE : GL_TRUE);
+    {
+        int want_cull = (flags & R3D_FLAG_DOUBLE_SIDED) ? 0 : 1;
+        if (want_cull != g_gl_cull) {
+            if (want_cull) glEnable(GL_CULL_FACE);
+            else glDisable(GL_CULL_FACE);
+            g_gl_cull = want_cull;
+        }
+    }
 
-    if (has_tex) {
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D, g_textures[tex].gl_id);
-        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    } else {
-        glDisable(GL_TEXTURE_2D);
+    {
+        int want_dw = (flags & R3D_FLAG_NO_DEPTH_WRITE) ? 0 : 1;
+        if (want_dw != g_gl_depth_mask) {
+            glDepthMask(want_dw ? GL_TRUE : GL_FALSE);
+            g_gl_depth_mask = want_dw;
+        }
+    }
+
+    if (eff_tex != g_gl_tex) {
+        if (has_tex) {
+            if (g_gl_tex < 0) glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, g_textures[eff_tex].gl_id);
+        } else {
+            glDisable(GL_TEXTURE_2D);
+        }
+        g_gl_tex = eff_tex;
     }
 
     if (mesh->vertex_count <= PC_VA_MAX_VERTS) {
@@ -434,7 +482,6 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
         glEnd();
     }
 
-    glDepthMask(GL_TRUE);
     glPopMatrix();
     ++g_draw_calls;
 }
@@ -503,7 +550,16 @@ void r3d_end_2d(void) {
     glDepthMask(GL_TRUE);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_FOG);
+    if (g_fog_black) {
+        glFogfv(GL_FOG_COLOR, g_frame_fog_col);
+        g_fog_black = false;
+    }
     glEnable(GL_CULL_FACE);
+    g_gl_tex = R3D_TEX_NONE;
+    g_gl_depth_mask = 1;
+    g_gl_cull = 1;
+    g_gl_lighting = -1;
+    g_gl_blend_mode = -1;
 
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();

@@ -420,7 +420,10 @@ static void test_minigame_and_party_tour_sim(void) {
         printf("[PASS] simulated minigame '%s' (8p) completed in %d ticks\n", mg->id, tick);
     }
 
-    /* Also verify 4-player mode on first minigame */
+    /* Also verify 3-player podium rendering and 4-player mode */
+    game_set_player_count(&game, 3);
+    game.screen = SCREEN_PODIUM;
+    game_render(&game);
     game_set_player_count(&game, 4);
     assert(game_launch_minigame_by_id(&game, mg_registry_get(0)->id, true));
     for (tick = 0; tick < 3600; ++tick) {
@@ -429,7 +432,7 @@ static void test_minigame_and_party_tour_sim(void) {
     }
     assert(game.screen == SCREEN_MINIGAME_RESULTS);
     assert(game.mg_ctx.result.rank[4] == 0);
-    printf("[PASS] 4-player mode verified cleanly\n");
+    printf("[PASS] 3-player podium & 4-player mode verified cleanly\n");
 
     /* Simulate Title -> Menu -> 8-player Party Tour -> Podium transition */
     game_init(&game, 0x1234u);

@@ -343,11 +343,6 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
         const kh_player_t *p = &st->p[i];
         float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         float bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
-        m = mat4_trs(vec3_make(p->pos.x, 0.03f, p->pos.z), vec3_make(0, 0, 0),
-                     vec3_make(0.56f, 1.0f, 0.56f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
-
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, dcg_clampf(spd * 0.022f, 0.0f, 0.22f),
                               ctx->players[i].color, p->dash_timer > 0.0f, false);
         if (p->shock_timer > 0.0f) {

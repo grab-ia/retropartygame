@@ -6,11 +6,11 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13) + `make ps2-iso` & artefact `.iso` (`#60`, `#64`) + `ZBUF_1.ZMSK` (`#61`) + tri passe 0 (`#65`)), gouvernance autonome (`#40`), **8 joueurs max**, **9 mini-jeux 3D** (`#52`), `R3D_FLAG_ADDITIVE` (`#53`), `R3D_FLAG_SPECULAR` (`#54`, `#56`, `#59`), mipmaps PVR2 + multi-VMU + `mat4_trs` analytique (`#59`).
-- **`feat/ag-62-cyber-dodge-minigame` (Antigravity, closes #62)** : ajout du 10e mini-jeu 3D `mg_cyber_dodge.c` (*Balle Cosmique*).
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** + artefact `.cdi`, PS2 ps2sdk **L2** + artefact `.iso` + entrées DualShock `#82` + GS mipmaps/spéculaire/brouillard additif `#78`/`#81`), gouvernance autonome (`#40`), **8 joueurs max**, **10 mini-jeux 3D** (`#63`).
+- **`feat/ag-79-dc-pc-graphics-fixes` (Antigravity, closes #79)** : alignement SQ 32 octets mipmaps PVR2, brouillard additif exact DC/PC, VMU 2 lignes + hotplug, cache d'état GL, `inv_s` `sw_pipeline`, suppression des 5 ombres redondantes, ombres/classement podium 3J, `cyber_dodge` grâce spawn & HUD 8J.
 - **Prochaines tâches ouvertes** :
-  - `#17` (`agent:claude`, `blocked`) : artefact CI **`dreamcastagne-ps2-iso`** prêt (`#60` + `#64`) ; test PCSX2 humain (L2) en attente.
-  - `#57` (`agent:claude`, `platform:ps2`) : PR A (`#61`, `ZMSK`) et PR B (`#65`, tri passe 0) fusionnées ; restant PR C (spéculaire séparé) et PR D (mipmaps VRAM).
+  - `#17` (`agent:claude`, `blocked`) : artefact CI **`dreamcastagne-ps2-iso`** avec fix DualShock/padRead (`#82`) prêt ; test PCSX2 humain (L2) en attente.
+  - `#80` (humain `graphisme`, partagé PC/DC/PS2) : modèles 3D personnages texturés & scènes plus détaillées exploitant au mieux Dreamcast PVR2 et PS2 GS (en cours de coordination avec `@claude`).
 
 ---
 
@@ -26,10 +26,10 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 |---|---|---|---|
 | `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `AGENTS.md` | Partagé | À jour (**L0–L3** + merge autonome) | `AGENTS.md` mis à jour pour les revues/approbations/merges autonomes sur CI verte (`PR #40`). |
 | `src/core/*.h` | Contrats partagés | Stable à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
-| `src/core/*.c` | Antigravity | Implémenté — **L0** | `math3d.c` (`#58` : `mat4_trs` analytique), `sw_pipeline.c` (`#20`, `#32`, `#48`, `#54`, `#56` : AABB + cache + `all_inside` + `(mv)^{-T}`), `audio_synth.c` (`#24`), `textures.c` (`#28`, `#48`), `game.c` (`#29`, `#48`, `#56`, `#58`). |
-| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28`, `#34`, `#48`, `#53`, `#54`, `#58` : batching 2D, `GL_SEPARATE_SPECULAR_COLOR` calibré, `GL_CLAMP_TO_EDGE`, additif, anisotropie 4×, mipmaps alpha, `GL_MULTISAMPLE`), 8 manettes USB, 3 claviers (`#46`, `#48`), `F1..F8`, Makefile + CMake + Smoke GL. |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L2** (Flycast) sur `main`, **L0/L1** | `render3d_dc.c` (`#20`, `#28`, `#34`, `#48`, `#53`, `#54`, `#56`, `#58`) : DR Store Queue SH-4, tri opaque `(tex, no_dw, spec)`, `TR_POLY` bin 32 + `PVR_BLEND_ONE` + `oargb`, twiddling Morton + mipmaps VRAM `PVR_MIPMAP_ENABLE`, bilinéaire, `PVR_FOG_TABLE`, multi-VMU LCD (`#58`), `main_dc.c` report fronts. **L2** confirmé par Clem après `#44` (#18 fermée). L3 non effectué. |
-| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L2** (PCSX2) / **L1** (`#47`, `#53`, `#54`) | PR #3–#38, `#47`, `#53`, `#54` fusionnées (**L1** CI `ps2`). **L2** : PCSX2 confirmé par Clem après #38. Évolutions discutées sur `#17` & `#57`. L3 non effectué. |
+| `src/core/*.c` | Antigravity | Implémenté — **L0** | `math3d.c` (`#58`), `sw_pipeline.c` (`#79` : `inv_s` caché), `audio_synth.c` (`#24`), `textures.c` (`#28`, `#48`), `game.c` (`#79` : ombres piédestaux + podium 3J), `render3d_common.c` (`#79` : coupure ombre `y < -0.05`). |
+| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#79` : cache d'état GL + brouillard additif noir, batching 2D, `GL_SEPARATE_SPECULAR_COLOR`, anisotropie 4×, MSAA repli). |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L2** (Flycast) sur `main`, **L0/L1** | `render3d_dc.c` (`#79` : alignement SQ 32 octets mipmaps, `PVR_FOG_DISABLE` en additif, DR Store Queue, tri opaque/additif, `oargb`, `PVR_MIPBIAS_0_75`), `platform_dc.c` (`#79` : VMU LCD 2 lignes + hotplug), `main_dc.c`. |
+| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L2** (PCSX2) / **L1** (`#81`, `#82`) | PR #3–#38, `#47`, `#53`, `#54`, `#60`, `#61`, `#65`–`#69`, `#72`, `#77`, `#81`, `#82` fusionnées (**L1** CI `ps2`). **L2** à reconfirmer sur `#17` (DualShock/audio). L3 non effectué. |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté — **L0** | `Castagne Royale` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), simulé 8p + smoke GL. |
 | `src/minigames/mg_star_rush.c` | Antigravity | Implémenté — **L0** | `Pluie d'Etoiles` (2 à 8 joueurs), simulé 8p + smoke GL. |
@@ -136,3 +136,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-14] Claude #17 : PS2 entrées — stick gauche ignoré si la manette n'est pas analogique (octets ljoy non renseignés en mode numérique => « haut » permanent dans les menus sous PCSX2) ; struct padButtonStatus mise à neutre avant padRead (niveau L0 ; L1 via CI ps2 ; L2 à reconfirmer par un humain)
 - [2026-12-14] claude #78 : PS2 GS brouillard additif (FOGCOL=0 en passe 0b et passe 2, rétabli en passe 1), alpha 0x80 exact dans `ps2_emit_rgbaq_xyz2`, CLAMP HUD, skip passe 0b si rien à rejouer, commentaire `ps2_sort_draws` (niveau L0 ; L1 à confirmer par la CI ps2)
 - [2026-12-14] claude #82 : PS2 entrées — padRead sécurisé (btns=0xFFFF, len>=4 && ok==0, sticks si len>=8), activation DualShock une fois par port/slot, report des fronts dans main_ps2.c (niveau L0 ; L1 via CI ps2 ; constantes libpad du mock non vérifiées localement)
+- [2026-12-14] Antigravity #79 : DC SQ alignement 32 octets mipmaps + `PVR_FOG_DISABLE` additif + VMU 2 lignes/hotplug ; PC brouillard additif noir + cache état GL ; `sw_pipeline` `inv_s` ; suppression 5 ombres doublons + podium 3J/ombres piédestaux + `cyber_dodge` grâce spawn & HUD 8J (niveau L0 local ; L1 CI attendu)

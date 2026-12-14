@@ -204,7 +204,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     if (!a->initialized) return;
 
     /* Ground drop-shadow when near floor */
-    if (pos.y >= -0.4f && pos.y < 6.0f) {
+    if (pos.y >= -0.05f && pos.y < 6.0f) {
         float sc = dcg_clampf(0.55f - pos.y * 0.07f, 0.22f, 0.55f);
         m = mat4_trs(vec3_make(pos.x, 0.03f, pos.z),
                      vec3_make(0.0f, 0.0f, 0.0f),

@@ -139,7 +139,6 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
             bool binary_alpha = true;
             bool can_twiddle = dc_is_pow2(width) && dc_is_pow2(height);
             bool use_mip;
-            size_t total_words;
             int p, pvr_fmt, filter;
             bool clamp_uv;
 
@@ -155,119 +154,123 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
             }
 
             use_mip = all_opaque && can_twiddle && (width == height) && (width <= 1024);
-            total_words = use_mip ? (dc_mipmap_word_offset(width) + px_count) : px_count;
+            {
+                size_t src_words = use_mip ? (dc_mipmap_word_offset(width) + px_count) : px_count;
+                size_t upload_words = (src_words + 15u) & ~(size_t)15u;
+                size_t base_words = (px_count + 15u) & ~(size_t)15u;
 
-            vram = pvr_mem_malloc(total_words * 2u);
-            if (!vram) return R3D_TEX_NONE;
-            tex16 = (uint16_t *)malloc(total_words * sizeof(uint16_t));
-            if (!tex16) {
-                pvr_mem_free(vram);
-                return R3D_TEX_NONE;
-            }
+                vram = pvr_mem_malloc(upload_words * 2u);
+                if (!vram) return R3D_TEX_NONE;
+                tex16 = (uint16_t *)calloc(upload_words, sizeof(uint16_t));
+                if (!tex16) {
+                    pvr_mem_free(vram);
+                    return R3D_TEX_NONE;
+                }
 
-            if (all_opaque) {
-                pvr_fmt = PVR_TXRFMT_RGB565;
-                filter = PVR_FILTER_BILINEAR;
-                clamp_uv = false;
-            } else if (binary_alpha) {
-                /* 1-bit alpha font atlas: 5-5-5 RGB precision + crisp point sampling */
-                pvr_fmt = PVR_TXRFMT_ARGB1555;
-                filter = PVR_FILTER_NONE;
-                clamp_uv = true;
-            } else {
-                pvr_fmt = PVR_TXRFMT_ARGB4444;
-                filter = PVR_FILTER_BILINEAR;
-                clamp_uv = true;
-            }
-            pvr_fmt |= can_twiddle ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
+                if (all_opaque) {
+                    pvr_fmt = PVR_TXRFMT_RGB565;
+                    filter = PVR_FILTER_BILINEAR;
+                    clamp_uv = false;
+                } else if (binary_alpha) {
+                    /* 1-bit alpha font atlas: 5-5-5 RGB precision + crisp point sampling */
+                    pvr_fmt = PVR_TXRFMT_ARGB1555;
+                    filter = PVR_FILTER_NONE;
+                    clamp_uv = true;
+                } else {
+                    pvr_fmt = PVR_TXRFMT_ARGB4444;
+                    filter = PVR_FILTER_BILINEAR;
+                    clamp_uv = true;
+                }
+                pvr_fmt |= can_twiddle ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
 
-            if (use_mip) {
-                uint8_t *cur_buf = (uint8_t *)malloc(px_count * 4u);
-                uint8_t *nxt_buf = (uint8_t *)malloc((px_count > 4u ? px_count : 4u));
-                if (cur_buf && nxt_buf) {
-                    int mw = width;
-                    memcpy(cur_buf, rgba8888, px_count * 4u);
-                    tex16[0] = 0u;
-                    tex16[1] = 0u;
-                    tex16[2] = 0u;
-                    while (mw >= 1) {
-                        size_t ofs = dc_mipmap_word_offset(mw);
-                        int y, x;
-                        for (y = 0; y < mw; ++y) {
-                            for (x = 0; x < mw; ++x) {
-                                int src_i = (y * mw + x) * 4;
-                                uint8_t r = cur_buf[src_i + 0];
-                                uint8_t g = cur_buf[src_i + 1];
-                                uint8_t b = cur_buf[src_i + 2];
-                                uint16_t packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-                                uint32_t dst_idx = dc_twiddle_index((uint32_t)x, (uint32_t)y,
-                                                                    (uint32_t)mw, (uint32_t)mw);
-                                tex16[ofs + dst_idx] = packed;
-                            }
-                        }
-                        if (mw == 1) break;
-                        {
-                            int nw = mw >> 1;
-                            for (y = 0; y < nw; ++y) {
-                                for (x = 0; x < nw; ++x) {
-                                    const uint8_t *p00 = &cur_buf[((y * 2) * mw + (x * 2)) * 4];
-                                    const uint8_t *p10 = &cur_buf[((y * 2) * mw + (x * 2 + 1)) * 4];
-                                    const uint8_t *p01 = &cur_buf[((y * 2 + 1) * mw + (x * 2)) * 4];
-                                    const uint8_t *p11 = &cur_buf[((y * 2 + 1) * mw + (x * 2 + 1)) * 4];
-                                    uint8_t *dst = &nxt_buf[(y * nw + x) * 4];
-                                    dst[0] = (uint8_t)(((unsigned)p00[0] + p10[0] + p01[0] + p11[0] + 2u) >> 2);
-                                    dst[1] = (uint8_t)(((unsigned)p00[1] + p10[1] + p01[1] + p11[1] + 2u) >> 2);
-                                    dst[2] = (uint8_t)(((unsigned)p00[2] + p10[2] + p01[2] + p11[2] + 2u) >> 2);
-                                    dst[3] = 255u;
+                if (use_mip) {
+                    uint8_t *cur_buf = (uint8_t *)malloc(px_count * 4u);
+                    uint8_t *nxt_buf = (uint8_t *)malloc((px_count > 4u ? px_count : 4u));
+                    if (cur_buf && nxt_buf) {
+                        int mw = width;
+                        memcpy(cur_buf, rgba8888, px_count * 4u);
+                        tex16[0] = 0u;
+                        tex16[1] = 0u;
+                        tex16[2] = 0u;
+                        while (mw >= 1) {
+                            size_t ofs = dc_mipmap_word_offset(mw);
+                            int y, x;
+                            for (y = 0; y < mw; ++y) {
+                                for (x = 0; x < mw; ++x) {
+                                    int src_i = (y * mw + x) * 4;
+                                    uint8_t r = cur_buf[src_i + 0];
+                                    uint8_t g = cur_buf[src_i + 1];
+                                    uint8_t b = cur_buf[src_i + 2];
+                                    uint16_t packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                                    uint32_t dst_idx = dc_twiddle_index((uint32_t)x, (uint32_t)y,
+                                                                        (uint32_t)mw, (uint32_t)mw);
+                                    tex16[ofs + dst_idx] = packed;
                                 }
                             }
+                            if (mw == 1) break;
                             {
-                                uint8_t *tmp = cur_buf;
-                                cur_buf = nxt_buf;
-                                nxt_buf = tmp;
+                                int nw = mw >> 1;
+                                for (y = 0; y < nw; ++y) {
+                                    for (x = 0; x < nw; ++x) {
+                                        const uint8_t *p00 = &cur_buf[((y * 2) * mw + (x * 2)) * 4];
+                                        const uint8_t *p10 = &cur_buf[((y * 2) * mw + (x * 2 + 1)) * 4];
+                                        const uint8_t *p01 = &cur_buf[((y * 2 + 1) * mw + (x * 2)) * 4];
+                                        const uint8_t *p11 = &cur_buf[((y * 2 + 1) * mw + (x * 2 + 1)) * 4];
+                                        uint8_t *dst = &nxt_buf[(y * nw + x) * 4];
+                                        dst[0] = (uint8_t)(((unsigned)p00[0] + p10[0] + p01[0] + p11[0] + 2u) >> 2);
+                                        dst[1] = (uint8_t)(((unsigned)p00[1] + p10[1] + p01[1] + p11[1] + 2u) >> 2);
+                                        dst[2] = (uint8_t)(((unsigned)p00[2] + p10[2] + p01[2] + p11[2] + 2u) >> 2);
+                                        dst[3] = 255u;
+                                    }
+                                }
+                                {
+                                    uint8_t *tmp = cur_buf;
+                                    cur_buf = nxt_buf;
+                                    nxt_buf = tmp;
+                                }
+                                mw = nw;
                             }
-                            mw = nw;
                         }
-                    }
-                    pvr_txr_load(tex16, vram, (uint32_t)(total_words * 2u));
-                } else {
-                    use_mip = false;
-                }
-                free(cur_buf);
-                free(nxt_buf);
-            }
-
-            if (!use_mip) {
-                for (p = 0; p < (int)px_count; ++p) {
-                    uint8_t r = rgba8888[p * 4 + 0];
-                    uint8_t g = rgba8888[p * 4 + 1];
-                    uint8_t b = rgba8888[p * 4 + 2];
-                    uint8_t a = rgba8888[p * 4 + 3];
-                    uint16_t packed;
-                    uint32_t dst_idx;
-
-                    if (all_opaque) {
-                        packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-                    } else if (binary_alpha) {
-                        packed = (uint16_t)(((a ? 1u : 0u) << 15) |
-                                            ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+                        pvr_txr_load(tex16, vram, (uint32_t)(upload_words * 2u));
                     } else {
-                        packed = (uint16_t)(((a >> 4) << 12) |
-                                            ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                        use_mip = false;
                     }
-
-                    if (can_twiddle) {
-                        uint32_t x = (uint32_t)(p % width);
-                        uint32_t y = (uint32_t)(p / width);
-                        dst_idx = dc_twiddle_index(x, y, (uint32_t)width, (uint32_t)height);
-                    } else {
-                        dst_idx = (uint32_t)p;
-                    }
-                    tex16[dst_idx] = packed;
+                    free(cur_buf);
+                    free(nxt_buf);
                 }
-                pvr_txr_load(tex16, vram, (uint32_t)(px_count * 2u));
+
+                if (!use_mip) {
+                    for (p = 0; p < (int)px_count; ++p) {
+                        uint8_t r = rgba8888[p * 4 + 0];
+                        uint8_t g = rgba8888[p * 4 + 1];
+                        uint8_t b = rgba8888[p * 4 + 2];
+                        uint8_t a = rgba8888[p * 4 + 3];
+                        uint16_t packed;
+                        uint32_t dst_idx;
+
+                        if (all_opaque) {
+                            packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                        } else if (binary_alpha) {
+                            packed = (uint16_t)(((a ? 1u : 0u) << 15) |
+                                                ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+                        } else {
+                            packed = (uint16_t)(((a >> 4) << 12) |
+                                                ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                        }
+
+                        if (can_twiddle) {
+                            uint32_t x = (uint32_t)(p % width);
+                            uint32_t y = (uint32_t)(p / width);
+                            dst_idx = dc_twiddle_index(x, y, (uint32_t)width, (uint32_t)height);
+                        } else {
+                            dst_idx = (uint32_t)p;
+                        }
+                        tex16[dst_idx] = packed;
+                    }
+                    pvr_txr_load(tex16, vram, (uint32_t)(base_words * 2u));
+                }
+                free(tex16);
             }
-            free(tex16);
 
             g_textures[i].used      = true;
             g_textures[i].vram      = vram;
@@ -512,7 +515,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
                 pvr_poly_cxt_col(&cxt, list_type);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
-            cxt.gen.fog_type = PVR_FOG_TABLE;
+            cxt.gen.fog_type = additive ? PVR_FOG_DISABLE : PVR_FOG_TABLE;
             cxt.gen.specular = (spec && eff_tex != R3D_TEX_NONE) ? PVR_SPECULAR_ENABLE : PVR_SPECULAR_DISABLE;
             if (no_dw) {
                 cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
