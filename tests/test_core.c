@@ -279,7 +279,8 @@ static void test_sw_pipeline(void) {
 
 static void check_mesh_valid(r3d_mesh_t *m) {
     uint16_t i;
-    assert(m->vertex_count > 0 && m->index_count >= 3 && (m->index_count % 3) == 0);
+    assert(m->vertex_count > 0 && m->vertex_count <= 512u &&
+           m->index_count >= 3 && (m->index_count % 3) == 0);
     for (i = 0; i < m->index_count; ++i) {
         assert(m->indices[i] < m->vertex_count);
     }
