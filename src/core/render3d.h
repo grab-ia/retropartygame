@@ -7,6 +7,8 @@
 
 typedef int32_t r3d_tex_t;
 #define R3D_TEX_NONE ((r3d_tex_t)-1)
+/* Côté max des textures 3D procédurales (#80) ; la police 2D (128x64) est exemptée. */
+#define R3D_TEX_MAX_DIM 128
 
 enum {
     R3D_FLAG_NONE           = 0u,
@@ -74,6 +76,30 @@ typedef struct r3d_assets_t {
     r3d_mesh_t mesh_star;
     r3d_mesh_t mesh_ship;
     r3d_mesh_t mesh_trophy;
+
+    /* #80 (contract-change) : slots ajoutés SANS signature modifiée. Tant que la PR core
+     * correspondante ne les remplit pas, ils restent vides : mesh.vertex_count == 0 et
+     * tex == R3D_TEX_NONE ; tout appelant doit tester avant de dessiner.
+     * Plafonds : chaque maillage <= 512 sommets (SW_VCACHE_MAX, chemin rapide
+     * sw_pipeline / vertex array PC) ; chaque texture carrée ou 2:1, dimensions
+     * puissances de 2 (PVR 8..1024), <= R3D_TEX_MAX_DIM (128) de côté. Les tampons de
+     * génération sont `static` (pile 16 Ko). Note PS2 : PSMCT32 d'abord ; PSMT8 + CLUT
+     * possible plus tard côté backend sans changer ce contrat. */
+    r3d_mesh_t mesh_fighter_torso;
+    r3d_mesh_t mesh_fighter_head;
+    r3d_mesh_t mesh_fighter_visor;
+    r3d_mesh_t mesh_fighter_limb;
+    r3d_mesh_t mesh_fighter_pack;
+    r3d_mesh_t mesh_pillar;
+    r3d_mesh_t mesh_dome;
+    r3d_mesh_t mesh_crate;
+
+    r3d_tex_t  tex_fighter_suit;   /* niveaux de gris, teinté par la couleur joueur */
+    r3d_tex_t  tex_fighter_visor;
+    r3d_tex_t  tex_metal;
+    r3d_tex_t  tex_stone;
+    r3d_tex_t  tex_ice;
+    r3d_tex_t  tex_sky;
 
     r3d_tex_t  tex_checker;
     r3d_tex_t  tex_grid;

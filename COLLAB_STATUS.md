@@ -52,6 +52,7 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - `types.h` : `DCG_MAX_PLAYERS` étendu de `4` à **`8`**, palette `DCG_PLAYER_COLORS[8]`, `DCG_FIXED_DT=1/60`, `DCG_VIRTUAL_W=640`, `DCG_VIRTUAL_H=480`.
 - `minigame.h` : ajout de `dcg_minigame_ctx_t.player_count` (`2..DCG_MAX_PLAYERS`) et de `dcg_compute_rankings_count()` ; `dcg_compute_rankings_from_scores()` conservé pour la rétrocompatibilité.
 - `render3d.h` : ajout de `r3d_get_hud_slot(int player_idx, int player_count, float *out_x, float *out_y, float *out_w)` pour le HUD adaptatif 2..8 joueurs (1 ligne `<= 4J`, 2 lignes `5..8J`).
+- `render3d.h` (#80, `contract-change`) : `R3D_TEX_MAX_DIM=128` ; `r3d_assets_t` gagne 8 maillages (`mesh_fighter_{torso,head,visor,limb,pack}`, `mesh_pillar`, `mesh_dome`, `mesh_crate`) et 6 textures (`tex_fighter_suit`, `tex_fighter_visor`, `tex_metal`, `tex_stone`, `tex_ice`, `tex_sky`), vides (`vertex_count==0` / `R3D_TEX_NONE`) tant que les PR core ne les remplissent pas. Aucune signature modifiée.
 - `game.h` / `game.c` : `active_player_count` (défaut `4`, réglable `2..8` sur l'écran titre via Gauche/Droite), `menu_scroll`, `game_set_player_count()`, `DCG_AWARD_TABLE[8] = {15,12,9,7,5,3,2,1}`.
 
 ---
@@ -137,3 +138,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-14] claude #78 : PS2 GS brouillard additif (FOGCOL=0 en passe 0b et passe 2, rétabli en passe 1), alpha 0x80 exact dans `ps2_emit_rgbaq_xyz2`, CLAMP HUD, skip passe 0b si rien à rejouer, commentaire `ps2_sort_draws` (niveau L0 ; L1 à confirmer par la CI ps2)
 - [2026-12-14] claude #82 : PS2 entrées — padRead sécurisé (btns=0xFFFF, len>=4 && ok==0, sticks si len>=8), activation DualShock une fois par port/slot, report des fronts dans main_ps2.c (niveau L0 ; L1 via CI ps2 ; constantes libpad du mock non vérifiées localement)
 - [2026-12-14] Antigravity #79 : rendu DC/PC & correctifs — DC brouillard additif via atténuation alpha LUT + SQ alignement 32 o + VMU LCD 2 lignes/8 écrans, PC cache d'états GL + brouillard noir additif, `sw_pipeline` `inv_s`, 5 doubles ombres supprimées (116→108 meshes), `cyber_dodge` ombres/grâce `0.55s`/HUD 8J, podium 3J & ombres piédestaux (niveau L0 local ; L1 CI attendu)
+- [2026-12-14] claude #80 : contract-change `render3d.h` (slots maillages/textures vides + plafond 128x128, aucune signature modifiée) (niveau L0 ; L1 via CI)
