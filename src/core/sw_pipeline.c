@@ -54,6 +54,7 @@ typedef struct sw_light_ctx_t {
     vec3_t          spec_h;      /* demi-vecteur en espace vue (chemin general) */
     vec3_t          spec_h_obj;  /* demi-vecteur en espace objet */
     vec3_t          inv_s2;      /* (1/sx^2, 1/sy^2, 1/sz^2) pour SW_LIGHT_ORTHO */
+    float           inv_s;       /* 1/s en cache pour SW_LIGHT_OBJ_UNIFORM_UNIT */
     const mat4_t   *mv;
 } sw_light_ctx_t;
 
@@ -325,6 +326,7 @@ static void prepare_light_ctx(const mat4_t *model,
             if (unit_normals && (smax - smin) <= tol) {
                 float inv_s = sw_rsqrtf(sx2);
                 lc->kind = SW_LIGHT_OBJ_UNIFORM_UNIT;
+                lc->inv_s = inv_s;
                 lc->l_obj.x = vec3_dot(c0, lc->light_dir) * inv_s;
                 lc->l_obj.y = vec3_dot(c1, lc->light_dir) * inv_s;
                 lc->l_obj.z = vec3_dot(c2, lc->light_dir) * inv_s;
@@ -564,7 +566,7 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
             vec3_t c1 = vec3_make(model->m[4], model->m[5], model->m[6]);
             vec3_t c2 = vec3_make(model->m[8], model->m[9], model->m[10]);
             if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-                float inv_s = sw_rsqrtf(vec3_dot(c0, c0));
+                float inv_s = lc.inv_s;
                 lc.spec_h_obj.x = vec3_dot(c0, hw) * inv_s;
                 lc.spec_h_obj.y = vec3_dot(c1, hw) * inv_s;
                 lc.spec_h_obj.z = vec3_dot(c2, hw) * inv_s;

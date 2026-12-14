@@ -91,6 +91,9 @@ static void cd_spawn_orb(cd_state_t *st, dcg_minigame_ctx_t *ctx, int idx) {
     o->owner = -1;
     o->pos = vec3_make(cosf(angle) * 2.4f, CD_ORB_R + 0.05f, sinf(angle) * 2.4f);
     o->vel = vec3_make(cosf(dir_a) * spd, 0.0f, sinf(dir_a) * spd);
+    for (int p = 0; p < DCG_MAX_PLAYERS; ++p) {
+        o->deflect_lock[p] = 0.55f;
+    }
     cd_spawn_fx(st, vec3_make(o->pos.x, 0.08f, o->pos.z), 2.2f, 0.45f,
                 r3d_rgba(90, 235, 255, 230));
 }
@@ -601,6 +604,11 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
             core_c = r3d_rgb(255, 72, 180);
             halo_c = r3d_rgba(120, 230, 255, 190);
         }
+        m = mat4_trs(vec3_make(o->pos.x, 0.025f, o->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(CD_ORB_R * 1.1f, 1.0f, CD_ORB_R * 1.1f));
+        r3d_draw_mesh(&assets->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+
         m = mat4_trs(o->pos, vec3_make(0.0f, o->spin, 0.0f),
                      vec3_make(CD_ORB_R * 2.0f, CD_ORB_R * 2.0f, CD_ORB_R * 2.0f));
         r3d_draw_mesh(&assets->mesh_sphere, &m, core_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
@@ -668,17 +676,18 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_text_centered_2d(320.0f, 52.0f, 1.0f, R3D_COLOR_CYAN, buf);
 
         for (i = 0; i < n; ++i) {
-            float sx, sy, sw, sh;
+            float sx, sy, sw, sh, row2_y;
             const cd_player_t *pl = &st->players[i];
             r3d_get_hud_slot(i, n, &sx, &sy, &sw, &sh);
+            row2_y = (sh > 36.0f) ? (sy + 20.0f) : (sy + 18.0f);
             r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(12, 16, 36, 185));
             r3d_draw_rect_outline_2d(sx, sy, sw, sh, 2.0f, ctx->players[i].color);
             r3d_draw_text_2d(sx + 6.0f, sy + 5.0f, 1.1f, ctx->players[i].color, ctx->players[i].name);
             if (pl->alive) {
                 snprintf(buf, sizeof(buf), "V:%d DEV:%d", pl->lives, pl->deflects);
-                r3d_draw_text_2d(sx + 6.0f, sy + 20.0f, 1.0f, R3D_COLOR_WHITE, buf);
+                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, R3D_COLOR_WHITE, buf);
             } else {
-                r3d_draw_text_2d(sx + 6.0f, sy + 20.0f, 1.0f, r3d_rgb(255, 90, 100), "ELIMINE!");
+                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, r3d_rgb(255, 90, 100), "ELIMINE!");
             }
         }
     }

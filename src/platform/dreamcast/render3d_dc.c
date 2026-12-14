@@ -2,6 +2,7 @@
 #include "core/sw_pipeline.h"
 
 #include <dc/pvr.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,7 @@ typedef struct dc_emit_ctx_t {
     bool           hdr_sent;
     bool           spec;      /* R3D_FLAG_SPECULAR */
     bool           textured;  /* oargb n'agit que sur les polys texturés */
+    bool           additive;  /* R3D_FLAG_ADDITIVE : extinction vers 0 sans couleur de ciel */
 } dc_emit_ctx_t;
 
 static dc_tex_t      g_textures[DC_MAX_TEXTURES];
@@ -58,6 +60,40 @@ static void dc_report_overflow(unsigned kind, const char *what) {
     if (g_overflow_reported & kind) return;
     g_overflow_reported |= kind;
     printf("[render3d_dc] capacite depassee (%s) : elements ignores\n", what);
+}
+
+#define DC_FOG_DENSITY  0.018f
+#define DC_FOG_LUT_N    128
+#define DC_FOG_DIST_MAX 256.0f
+static float         g_dc_fog_lut[DC_FOG_LUT_N + 1];
+
+static void dc_fog_init(void) {
+    int i;
+    for (i = 0; i <= DC_FOG_LUT_N; ++i) {
+        float d = DC_FOG_DIST_MAX * (float)i / (float)DC_FOG_LUT_N;
+        float x = DC_FOG_DENSITY * d;
+        g_dc_fog_lut[i] = expf(-x * x);
+    }
+}
+
+static uint8_t dc_fog_scale_a(uint8_t a, float inv_w) {
+    float d, t, f;
+    int i, out;
+    if (inv_w <= 0.0f || a == 0u) return 0u;
+    d = 1.0f / inv_w;
+    if (d >= DC_FOG_DIST_MAX) {
+        f = g_dc_fog_lut[DC_FOG_LUT_N];
+    } else {
+        t = d * ((float)DC_FOG_LUT_N / DC_FOG_DIST_MAX);
+        i = (int)t;
+        f = g_dc_fog_lut[i] + (g_dc_fog_lut[i + 1] - g_dc_fog_lut[i]) * (t - (float)i);
+        if (f < 0.0f) f = 0.0f;
+        if (f > 1.0f) f = 1.0f;
+    }
+    out = (int)((float)a * f + 0.5f);
+    if (out < 0) out = 0;
+    if (out > 255) out = 255;
+    return (uint8_t)out;
 }
 
 static r3d_camera_t  g_cam;
@@ -100,8 +136,9 @@ bool r3d_init(void) {
         return false;
     }
     memset(g_textures, 0, sizeof(g_textures));
+    dc_fog_init();
     pvr_fog_table_color(1.0f, 0.08f, 0.10f, 0.22f);
-    pvr_fog_table_exp2(0.018f);
+    pvr_fog_table_exp2(DC_FOG_DENSITY);
     g_view = mat4_identity();
     g_proj = mat4_perspective(DCG_DEG2RAD(50.0f), 640.0f / 480.0f, 0.3f, 100.0f);
     g_cam.znear = 0.3f;
@@ -156,118 +193,124 @@ r3d_tex_t r3d_create_texture(int width, int height, const uint8_t *rgba8888) {
 
             use_mip = all_opaque && can_twiddle && (width == height) && (width <= 1024);
             total_words = use_mip ? (dc_mipmap_word_offset(width) + px_count) : px_count;
+            {
+                /* pvr_txr_load() transfere par Store Queue de 32 octets (16 mots uint16_t) :
+                 * un maillage mipmap 64x64 fait 5464 mots = 10928 octets (non multiple de 32). */
+                size_t alloc_words = (total_words + 15u) & ~(size_t)15u;
+                size_t load_words  = (px_count + 15u) & ~(size_t)15u;
 
-            vram = pvr_mem_malloc(total_words * 2u);
-            if (!vram) return R3D_TEX_NONE;
-            tex16 = (uint16_t *)malloc(total_words * sizeof(uint16_t));
-            if (!tex16) {
-                pvr_mem_free(vram);
-                return R3D_TEX_NONE;
-            }
+                vram = pvr_mem_malloc(alloc_words * 2u);
+                if (!vram) return R3D_TEX_NONE;
+                tex16 = (uint16_t *)calloc(alloc_words, sizeof(uint16_t));
+                if (!tex16) {
+                    pvr_mem_free(vram);
+                    return R3D_TEX_NONE;
+                }
 
-            if (all_opaque) {
-                pvr_fmt = PVR_TXRFMT_RGB565;
-                filter = PVR_FILTER_BILINEAR;
-                clamp_uv = false;
-            } else if (binary_alpha) {
-                /* 1-bit alpha font atlas: 5-5-5 RGB precision + crisp point sampling */
-                pvr_fmt = PVR_TXRFMT_ARGB1555;
-                filter = PVR_FILTER_NONE;
-                clamp_uv = true;
-            } else {
-                pvr_fmt = PVR_TXRFMT_ARGB4444;
-                filter = PVR_FILTER_BILINEAR;
-                clamp_uv = true;
-            }
-            pvr_fmt |= can_twiddle ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
+                if (all_opaque) {
+                    pvr_fmt = PVR_TXRFMT_RGB565;
+                    filter = PVR_FILTER_BILINEAR;
+                    clamp_uv = false;
+                } else if (binary_alpha) {
+                    /* 1-bit alpha font atlas: 5-5-5 RGB precision + crisp point sampling */
+                    pvr_fmt = PVR_TXRFMT_ARGB1555;
+                    filter = PVR_FILTER_NONE;
+                    clamp_uv = true;
+                } else {
+                    pvr_fmt = PVR_TXRFMT_ARGB4444;
+                    filter = PVR_FILTER_BILINEAR;
+                    clamp_uv = true;
+                }
+                pvr_fmt |= can_twiddle ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
 
-            if (use_mip) {
-                uint8_t *cur_buf = (uint8_t *)malloc(px_count * 4u);
-                uint8_t *nxt_buf = (uint8_t *)malloc((px_count > 4u ? px_count : 4u));
-                if (cur_buf && nxt_buf) {
-                    int mw = width;
-                    memcpy(cur_buf, rgba8888, px_count * 4u);
-                    tex16[0] = 0u;
-                    tex16[1] = 0u;
-                    tex16[2] = 0u;
-                    while (mw >= 1) {
-                        size_t ofs = dc_mipmap_word_offset(mw);
-                        int y, x;
-                        for (y = 0; y < mw; ++y) {
-                            for (x = 0; x < mw; ++x) {
-                                int src_i = (y * mw + x) * 4;
-                                uint8_t r = cur_buf[src_i + 0];
-                                uint8_t g = cur_buf[src_i + 1];
-                                uint8_t b = cur_buf[src_i + 2];
-                                uint16_t packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-                                uint32_t dst_idx = dc_twiddle_index((uint32_t)x, (uint32_t)y,
-                                                                    (uint32_t)mw, (uint32_t)mw);
-                                tex16[ofs + dst_idx] = packed;
-                            }
-                        }
-                        if (mw == 1) break;
-                        {
-                            int nw = mw >> 1;
-                            for (y = 0; y < nw; ++y) {
-                                for (x = 0; x < nw; ++x) {
-                                    const uint8_t *p00 = &cur_buf[((y * 2) * mw + (x * 2)) * 4];
-                                    const uint8_t *p10 = &cur_buf[((y * 2) * mw + (x * 2 + 1)) * 4];
-                                    const uint8_t *p01 = &cur_buf[((y * 2 + 1) * mw + (x * 2)) * 4];
-                                    const uint8_t *p11 = &cur_buf[((y * 2 + 1) * mw + (x * 2 + 1)) * 4];
-                                    uint8_t *dst = &nxt_buf[(y * nw + x) * 4];
-                                    dst[0] = (uint8_t)(((unsigned)p00[0] + p10[0] + p01[0] + p11[0] + 2u) >> 2);
-                                    dst[1] = (uint8_t)(((unsigned)p00[1] + p10[1] + p01[1] + p11[1] + 2u) >> 2);
-                                    dst[2] = (uint8_t)(((unsigned)p00[2] + p10[2] + p01[2] + p11[2] + 2u) >> 2);
-                                    dst[3] = 255u;
+                if (use_mip) {
+                    uint8_t *cur_buf = (uint8_t *)malloc(px_count * 4u);
+                    uint8_t *nxt_buf = (uint8_t *)malloc((px_count > 4u ? px_count : 4u));
+                    if (cur_buf && nxt_buf) {
+                        int mw = width;
+                        memcpy(cur_buf, rgba8888, px_count * 4u);
+                        tex16[0] = 0u;
+                        tex16[1] = 0u;
+                        tex16[2] = 0u;
+                        while (mw >= 1) {
+                            size_t ofs = dc_mipmap_word_offset(mw);
+                            int y, x;
+                            for (y = 0; y < mw; ++y) {
+                                for (x = 0; x < mw; ++x) {
+                                    int src_i = (y * mw + x) * 4;
+                                    uint8_t r = cur_buf[src_i + 0];
+                                    uint8_t g = cur_buf[src_i + 1];
+                                    uint8_t b = cur_buf[src_i + 2];
+                                    uint16_t packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                                    uint32_t dst_idx = dc_twiddle_index((uint32_t)x, (uint32_t)y,
+                                                                        (uint32_t)mw, (uint32_t)mw);
+                                    tex16[ofs + dst_idx] = packed;
                                 }
                             }
+                            if (mw == 1) break;
                             {
-                                uint8_t *tmp = cur_buf;
-                                cur_buf = nxt_buf;
-                                nxt_buf = tmp;
+                                int nw = mw >> 1;
+                                for (y = 0; y < nw; ++y) {
+                                    for (x = 0; x < nw; ++x) {
+                                        const uint8_t *p00 = &cur_buf[((y * 2) * mw + (x * 2)) * 4];
+                                        const uint8_t *p10 = &cur_buf[((y * 2) * mw + (x * 2 + 1)) * 4];
+                                        const uint8_t *p01 = &cur_buf[((y * 2 + 1) * mw + (x * 2)) * 4];
+                                        const uint8_t *p11 = &cur_buf[((y * 2 + 1) * mw + (x * 2 + 1)) * 4];
+                                        uint8_t *dst = &nxt_buf[(y * nw + x) * 4];
+                                        dst[0] = (uint8_t)(((unsigned)p00[0] + p10[0] + p01[0] + p11[0] + 2u) >> 2);
+                                        dst[1] = (uint8_t)(((unsigned)p00[1] + p10[1] + p01[1] + p11[1] + 2u) >> 2);
+                                        dst[2] = (uint8_t)(((unsigned)p00[2] + p10[2] + p01[2] + p11[2] + 2u) >> 2);
+                                        dst[3] = 255u;
+                                    }
+                                }
+                                {
+                                    uint8_t *tmp = cur_buf;
+                                    cur_buf = nxt_buf;
+                                    nxt_buf = tmp;
+                                }
+                                mw = nw;
                             }
-                            mw = nw;
                         }
-                    }
-                    pvr_txr_load(tex16, vram, (uint32_t)(total_words * 2u));
-                } else {
-                    use_mip = false;
-                }
-                free(cur_buf);
-                free(nxt_buf);
-            }
-
-            if (!use_mip) {
-                for (p = 0; p < (int)px_count; ++p) {
-                    uint8_t r = rgba8888[p * 4 + 0];
-                    uint8_t g = rgba8888[p * 4 + 1];
-                    uint8_t b = rgba8888[p * 4 + 2];
-                    uint8_t a = rgba8888[p * 4 + 3];
-                    uint16_t packed;
-                    uint32_t dst_idx;
-
-                    if (all_opaque) {
-                        packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-                    } else if (binary_alpha) {
-                        packed = (uint16_t)(((a ? 1u : 0u) << 15) |
-                                            ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+                        pvr_txr_load(tex16, vram, (uint32_t)(alloc_words * 2u));
                     } else {
-                        packed = (uint16_t)(((a >> 4) << 12) |
-                                            ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                        use_mip = false;
                     }
-
-                    if (can_twiddle) {
-                        uint32_t x = (uint32_t)(p % width);
-                        uint32_t y = (uint32_t)(p / width);
-                        dst_idx = dc_twiddle_index(x, y, (uint32_t)width, (uint32_t)height);
-                    } else {
-                        dst_idx = (uint32_t)p;
-                    }
-                    tex16[dst_idx] = packed;
+                    free(cur_buf);
+                    free(nxt_buf);
                 }
-                pvr_txr_load(tex16, vram, (uint32_t)(px_count * 2u));
+
+                if (!use_mip) {
+                    for (p = 0; p < (int)px_count; ++p) {
+                        uint8_t r = rgba8888[p * 4 + 0];
+                        uint8_t g = rgba8888[p * 4 + 1];
+                        uint8_t b = rgba8888[p * 4 + 2];
+                        uint8_t a = rgba8888[p * 4 + 3];
+                        uint16_t packed;
+                        uint32_t dst_idx;
+
+                        if (all_opaque) {
+                            packed = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                        } else if (binary_alpha) {
+                            packed = (uint16_t)(((a ? 1u : 0u) << 15) |
+                                                ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+                        } else {
+                            packed = (uint16_t)(((a >> 4) << 12) |
+                                                ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                        }
+
+                        if (can_twiddle) {
+                            uint32_t x = (uint32_t)(p % width);
+                            uint32_t y = (uint32_t)(p / width);
+                            dst_idx = dc_twiddle_index(x, y, (uint32_t)width, (uint32_t)height);
+                        } else {
+                            dst_idx = (uint32_t)p;
+                        }
+                        tex16[dst_idx] = packed;
+                    }
+                    pvr_txr_load(tex16, vram, (uint32_t)(load_words * 2u));
+                }
+                free(tex16);
             }
-            free(tex16);
 
             g_textures[i].used      = true;
             g_textures[i].vram      = vram;
@@ -369,6 +412,9 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
 
     for (k = 0; k < 3; ++k) {
         pvr_vertex_t *pv = (pvr_vertex_t *)pvr_dr_target();
+        uint8_t a = ctx->additive
+                        ? dc_fog_scale_a(tri->v[k].a, tri->v[k].inv_w)
+                        : tri->v[k].a;
         pv->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         pv->x = tri->v[k].sx;
         pv->y = tri->v[k].sy;
@@ -381,11 +427,11 @@ static void dc_emit_tri(const sw_tri_t *tri, void *user) {
             uint32_t r = tri->v[k].r + ((s >> 16) & 0xFFu);
             uint32_t g = tri->v[k].g + ((s >> 8) & 0xFFu);
             uint32_t b = tri->v[k].b + (s & 0xFFu);
-            pv->argb = pack_argb(tri->v[k].a, (uint8_t)(r > 255u ? 255u : r),
+            pv->argb = pack_argb(a, (uint8_t)(r > 255u ? 255u : r),
                                  (uint8_t)(g > 255u ? 255u : g), (uint8_t)(b > 255u ? 255u : b));
             pv->oargb = 0u;
         } else {
-            pv->argb = pack_argb(tri->v[k].a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
+            pv->argb = pack_argb(a, tri->v[k].r, tri->v[k].g, tri->v[k].b);
             pv->oargb = ctx->spec ? tri->v[k].spec : 0u;
         }
         pvr_dr_commit(pv);
@@ -493,6 +539,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
         memset(&ctx, 0, sizeof(ctx));
         ctx.spec = spec;
         ctx.textured = (eff_tex != R3D_TEX_NONE);
+        ctx.additive = additive;
         if (eff_tex == active_tex && no_dw == active_no_dw && additive == active_add && spec == active_spec) {
             ctx.hdr_sent = true;
         } else {
@@ -512,7 +559,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
                 pvr_poly_cxt_col(&cxt, list_type);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
-            cxt.gen.fog_type = PVR_FOG_TABLE;
+            cxt.gen.fog_type = additive ? PVR_FOG_DISABLE : PVR_FOG_TABLE;
             cxt.gen.specular = (spec && eff_tex != R3D_TEX_NONE) ? PVR_SPECULAR_ENABLE : PVR_SPECULAR_DISABLE;
             if (no_dw) {
                 cxt.depth.write = PVR_DEPTHWRITE_DISABLE;

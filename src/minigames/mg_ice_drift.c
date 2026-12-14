@@ -563,7 +563,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                               vec3_make(0.0f, 0.0f, 0.0f),
                               vec3_make(0.66f, 1.0f, 0.66f));
         r3d_draw_mesh(&a->mesh_disc, &msh, r3d_rgba(160, 40, 210, 95),
-                      R3D_TEX_NONE, R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
     }
     mat4_t m_aura = mat4_trs(vec3_make(0.0f, 0.14f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.45f, 0.0f),

@@ -562,6 +562,15 @@ static void render_podium_3d(const dcg_game_t *game) {
                          vec3_make(1.75f, h, 1.75f));
             r3d_draw_mesh(&a->mesh_cube, &m, ped_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
+            {
+                float sh = dcg_clampf(0.55f - jump * 0.25f, 0.30f, 0.55f);
+                m = mat4_trs(vec3_make(px, h + 0.02f, pz),
+                             vec3_make(0.0f, 0.0f, 0.0f),
+                             vec3_make(sh, 1.0f, sh));
+                r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(10, 12, 24, 130),
+                              R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+            }
+
             r3d_draw_fighter_pawn(vec3_make(px, h, pz), sinf(t * 1.4f + (float)i) * 0.25f,
                                   jump, 0.0f, game->players[p].color, (i == 0), false);
         } else {
@@ -889,6 +898,11 @@ void game_render(const dcg_game_t *game) {
                      game->players[order[1]].name, (int)game->players[order[1]].total_score,
                      game->players[order[2]].name, (int)game->players[order[2]].total_score,
                      game->players[order[3]].name, (int)game->players[order[3]].total_score);
+        } else if (game->active_player_count == 3) {
+            snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)  3.%s(%d)",
+                     game->players[order[0]].name, (int)game->players[order[0]].total_score,
+                     game->players[order[1]].name, (int)game->players[order[1]].total_score,
+                     game->players[order[2]].name, (int)game->players[order[2]].total_score);
         } else {
             snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)",
                      game->players[order[0]].name, (int)game->players[order[0]].total_score,
