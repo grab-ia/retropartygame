@@ -125,18 +125,30 @@ static bool pc_gl_at_least(const char *ver, int want_maj, int want_min) {
 
 static void apply_gl_light(void) {
     vec3_t ld = vec3_norm(g_light.dir);
+    vec3_t fd;
     GLfloat pos[4];
     GLfloat amb[4];
     GLfloat dif[4];
     GLfloat spec[4] = { 0.88f, 0.90f, 0.96f, 1.0f };
+    GLfloat fpos[4];
+    GLfloat famb[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    GLfloat fdif[4] = { 0.14f, 0.20f, 0.30f, 1.0f };
+    GLfloat fspec[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 
     if (vec3_len_sq(ld) < 1e-6f) {
         ld = vec3_make(0.3f, 0.9f, 0.3f);
     }
+    fd = vec3_norm(vec3_make(-ld.x, 0.35f, -ld.z));
+
     pos[0] = ld.x;
     pos[1] = ld.y;
     pos[2] = ld.z;
     pos[3] = 0.0f;
+
+    fpos[0] = fd.x;
+    fpos[1] = fd.y;
+    fpos[2] = fd.z;
+    fpos[3] = 0.0f;
 
     amb[0] = (float)g_light.ambient.r / 255.0f;
     amb[1] = (float)g_light.ambient.g / 255.0f;
@@ -154,6 +166,10 @@ static void apply_gl_light(void) {
     glLightfv(GL_LIGHT0, GL_AMBIENT, amb);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, dif);
     glLightfv(GL_LIGHT0, GL_SPECULAR, spec);
+    glLightfv(GL_LIGHT1, GL_POSITION, fpos);
+    glLightfv(GL_LIGHT1, GL_AMBIENT, famb);
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, fdif);
+    glLightfv(GL_LIGHT1, GL_SPECULAR, fspec);
 }
 
 bool r3d_init(void) {
@@ -190,6 +206,7 @@ bool r3d_init(void) {
     glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
 
     glEnable(GL_LIGHT0);
+    glEnable(GL_LIGHT1);
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, zero_amb);
     if (g_pc_gl12) {
         glLightModeli(DCG_GL_LIGHT_MODEL_COLOR_CONTROL, DCG_GL_SEPARATE_SPECULAR_COLOR);

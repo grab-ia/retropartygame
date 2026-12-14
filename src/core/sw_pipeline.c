@@ -14,7 +14,7 @@ static float sw_rsqrtf(float x) {
 }
 
 #define SW_VCACHE_MAX     512u
-#define SW_META_CACHE_MAX 16u
+#define SW_META_CACHE_MAX 32u
 
 #define SW_OUT_NEAR   (1u << 0)
 #define SW_OUT_FAR    (1u << 1)
@@ -45,7 +45,9 @@ typedef enum sw_light_kind_t {
 typedef struct sw_light_ctx_t {
     sw_light_kind_t kind;
     vec3_t          light_dir;
+    vec3_t          fill_dir;
     vec3_t          l_obj;
+    vec3_t          fill_obj;
     vec3_t          s2;
     float           amb_r, amb_g, amb_b;
     float           dif_r, dif_g, dif_b;
@@ -306,6 +308,7 @@ static void prepare_light_ctx(const mat4_t *model,
         lc->amb_r = lc->amb_g = lc->amb_b = 0.45f;
         lc->dif_r = lc->dif_g = lc->dif_b = 0.65f;
     }
+    lc->fill_dir = vec3_norm(vec3_make(-lc->light_dir.x, 0.35f, -lc->light_dir.z));
 
     {
         vec3_t c0 = vec3_make(model->m[0], model->m[1], model->m[2]);
@@ -330,12 +333,18 @@ static void prepare_light_ctx(const mat4_t *model,
                 lc->l_obj.x = vec3_dot(c0, lc->light_dir) * inv_s;
                 lc->l_obj.y = vec3_dot(c1, lc->light_dir) * inv_s;
                 lc->l_obj.z = vec3_dot(c2, lc->light_dir) * inv_s;
+                lc->fill_obj.x = vec3_dot(c0, lc->fill_dir) * inv_s;
+                lc->fill_obj.y = vec3_dot(c1, lc->fill_dir) * inv_s;
+                lc->fill_obj.z = vec3_dot(c2, lc->fill_dir) * inv_s;
                 return;
             }
             lc->kind = SW_LIGHT_ORTHO;
             lc->l_obj.x = vec3_dot(c0, lc->light_dir);
             lc->l_obj.y = vec3_dot(c1, lc->light_dir);
             lc->l_obj.z = vec3_dot(c2, lc->light_dir);
+            lc->fill_obj.x = vec3_dot(c0, lc->fill_dir);
+            lc->fill_obj.y = vec3_dot(c1, lc->fill_dir);
+            lc->fill_obj.z = vec3_dot(c2, lc->fill_dir);
             lc->s2.x = sx2;
             lc->s2.y = sy2;
             lc->s2.z = sz2;
@@ -371,35 +380,44 @@ static void transform_one_vertex(const r3d_vertex_t *v,
 
     if (lc->kind != SW_LIGHT_UNLIT) {
         float ndotl = 0.0f;
+        float ndotf = 0.0f;
         float lr, lg, lb;
 
         if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
             ndotl = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
+            ndotf = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
             if (ndotl < 0.0f) ndotl = 0.0f;
+            if (ndotf < 0.0f) ndotf = 0.0f;
         } else if (lc->kind == SW_LIGHT_ORTHO) {
             float dot_l = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
-            if (dot_l > 0.0f) {
+            float dot_f = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            if (dot_l > 0.0f || dot_f > 0.0f) {
                 float len2 = v->nx * v->nx * lc->s2.x +
                              v->ny * v->ny * lc->s2.y +
                              v->nz * v->nz * lc->s2.z;
                 if (len2 > 1e-12f) {
-                    ndotl = dot_l * sw_rsqrtf(len2);
+                    float inv_len = sw_rsqrtf(len2);
+                    if (dot_l > 0.0f) ndotl = dot_l * inv_len;
+                    if (dot_f > 0.0f) ndotf = dot_f * inv_len;
                 }
             }
         } else {
             vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
             float dot_l = wn.x * lc->light_dir.x + wn.y * lc->light_dir.y + wn.z * lc->light_dir.z;
-            if (dot_l > 0.0f) {
+            float dot_f = wn.x * lc->fill_dir.x + wn.y * lc->fill_dir.y + wn.z * lc->fill_dir.z;
+            if (dot_l > 0.0f || dot_f > 0.0f) {
                 float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
                 if (len2 > 1e-12f) {
-                    ndotl = dot_l * sw_rsqrtf(len2);
+                    float inv_len = sw_rsqrtf(len2);
+                    if (dot_l > 0.0f) ndotl = dot_l * inv_len;
+                    if (dot_f > 0.0f) ndotf = dot_f * inv_len;
                 }
             }
         }
 
-        lr = lc->amb_r + lc->dif_r * ndotl; if (lr > 1.0f) lr = 1.0f;
-        lg = lc->amb_g + lc->dif_g * ndotl; if (lg > 1.0f) lg = 1.0f;
-        lb = lc->amb_b + lc->dif_b * ndotl; if (lb > 1.0f) lb = 1.0f;
+        lr = lc->amb_r + lc->dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
+        lg = lc->amb_g + lc->dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
+        lb = lc->amb_b + lc->dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
         base_r *= lr;
         base_g *= lg;
         base_b *= lb;
