@@ -16,12 +16,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <tamtypes.h>
+#ifdef DCG_PS2_PROFILE
+#include <timer.h>
+#endif
 
 #define PS2_FB_W         640
 #define PS2_FB_H         448
 #define PS2_MAX_TEXTURES 32
 #define PS2_MAX_DRAWS    512
-/* Pire cas mesuré à 8 joueurs par make test : ~100 meshes et ~750 quads 2D par frame (#13). */
+/* Pire cas à 8 joueurs : ~100 meshes avant #80, ~155 depuis les combattants articulés et ~750 quads 2D par frame (#13). */
 #define PS2_MAX_QUADS    1024
 #define PS2_PACKET_QWS   65536
 /* GS User's Manual §2.5.4 : framebuffer et Z-buffer doivent être du même groupe.
@@ -946,7 +949,22 @@ static qword_t *emit_font_glyph_2d(qword_t *q, qword_t *q_limit, ps2_sprite_batc
     return q;
 }
 
+#ifdef DCG_PS2_PROFILE
+/* Profilage opt-in (-DDCG_PS2_PROFILE) : temps EE (µs) construction paquet / attente DMA GIF /
+ * attente vsync, moyennés sur PS2_PROF_FRAMES frames, imprimés sur la console série/PCSX2.
+ * Horloge GetTimerSystemTime() : 147,456 MHz (cf. platform_ps2.c). Aucun contrat core modifié. */
+#define PS2_PROF_FRAMES 120
+#define PS2_PROF_US(t)  ((unsigned long)(((t) * 1000ULL) / 147456ULL))
+static u64 g_prof_build, g_prof_dma, g_prof_vsync;
+static unsigned long g_prof_spec, g_prof_qw, g_prof_draws;
+static int g_prof_n;
+#endif
+
 void r3d_end_frame(void) {
+#ifdef DCG_PS2_PROFILE
+    u64 prof_t0 = GetTimerSystemTime(), prof_t1, prof_t2;
+    int prof_spec_tris;
+#endif
     packet_t *pkt = g_packets[g_ctx];
     qword_t *q;
     qword_t *q_limit;
@@ -1135,10 +1153,35 @@ void r3d_end_frame(void) {
      * PACKET_UCAB (#33) a été retiré : l'adresse 0x30000000|phys atteignait le DMAC avec le bit 28
      * conservé (MADR 0x101a7980 observé sous PCSX2 : "DMA error", "NULL GIFchain", aucune image). */
     FlushCache(WRITEBACK_DCACHE);
+#ifdef DCG_PS2_PROFILE
+    prof_t1 = GetTimerSystemTime();
+#endif
     dma_channel_send_normal(DMA_CHANNEL_GIF, pkt->data, (int)(q - pkt->data), 0, 0);
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
+#ifdef DCG_PS2_PROFILE
+    prof_t2 = GetTimerSystemTime();
+#endif
 
     graph_wait_vsync();
+#ifdef DCG_PS2_PROFILE
+    prof_spec_tris = g_spec_cache_n;
+    g_prof_build += prof_t1 - prof_t0;
+    g_prof_dma   += prof_t2 - prof_t1;
+    g_prof_vsync += GetTimerSystemTime() - prof_t2;
+    g_prof_spec  += (unsigned long)prof_spec_tris;
+    g_prof_qw    += (unsigned long)(q - pkt->data);
+    g_prof_draws += (unsigned long)g_draw_count;
+    if (++g_prof_n >= PS2_PROF_FRAMES) {
+        printf("[ps2prof] %d frames, moy/frame: build=%luus dma=%luus vsync=%luus "
+               "| draws=%lu spec_tris=%lu paquet=%luqw\n", g_prof_n,
+               PS2_PROF_US(g_prof_build / (u64)g_prof_n), PS2_PROF_US(g_prof_dma / (u64)g_prof_n),
+               PS2_PROF_US(g_prof_vsync / (u64)g_prof_n), g_prof_draws / (unsigned long)g_prof_n,
+               g_prof_spec / (unsigned long)g_prof_n, g_prof_qw / (unsigned long)g_prof_n);
+        g_prof_build = g_prof_dma = g_prof_vsync = 0;
+        g_prof_spec = g_prof_qw = g_prof_draws = 0;
+        g_prof_n = 0;
+    }
+#endif
     graph_set_framebuffer_filtered(g_fb[g_ctx].address, g_fb[g_ctx].width,
                                    g_fb[g_ctx].psm, 0, 0);
     g_ctx ^= 1;
