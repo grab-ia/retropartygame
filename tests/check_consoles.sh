@@ -34,3 +34,16 @@ for src in src/platform/ps2/*.c; do
         -Isrc -Itests/mock_sdk/ps2 -DDCG_PLATFORM_PS2 "$src"
 done
 echo "=== [check-consoles] Stack frames OK ==="
+
+echo "=== [check-consoles] Checking C99 vs DCG_PLATFORM_DC equivalence ==="
+TMP_DC_EQUIV="$(mktemp -d)"
+trap 'rm -rf "$TMP_DC_EQUIV"' EXIT
+gcc -std=c99 -Wall -Wextra -Werror -O2 -Isrc \
+    src/core/math3d.c src/core/mesh.c src/core/sw_pipeline.c tests/test_dc_equiv.c \
+    -o "$TMP_DC_EQUIV/dc_equiv_c99" -lm
+gcc -std=c99 -Wall -Wextra -Werror -O2 -Isrc -Itests/mock_sdk/dc -DDCG_PLATFORM_DC \
+    src/core/math3d.c src/core/mesh.c src/core/sw_pipeline.c tests/test_dc_equiv.c \
+    -o "$TMP_DC_EQUIV/dc_equiv_dc" -lm
+"$TMP_DC_EQUIV/dc_equiv_c99" --dump "$TMP_DC_EQUIV/ref.bin"
+"$TMP_DC_EQUIV/dc_equiv_dc" --verify "$TMP_DC_EQUIV/ref.bin"
+echo "=== [check-consoles] DC equivalence OK ==="

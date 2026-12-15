@@ -609,7 +609,8 @@ static void submit_2d_quads(void) {
         r3d_tex_t eff_tex = (q->tex >= 0 && q->tex < DC_MAX_TEXTURES && g_textures[q->tex].used)
                                 ? q->tex : R3D_TEX_NONE;
         uint32_t col = pack_argb(q->color.a, q->color.r, q->color.g, q->color.b);
-        float z = 5.0f + (float)i * 0.001f;
+        /* 1/znear max vaut 3.33 pour znear >= 0.3f (écrans et mini-jeux) : z=8.0 laisse une marge nette devant toute géométrie 3D TR. */
+        float z = 8.0f + (float)i * 0.001f;
 
         if (eff_tex != last_tex) {
             pvr_poly_cxt_t cxt;
