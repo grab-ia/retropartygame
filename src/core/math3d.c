@@ -84,7 +84,11 @@ vec3_t vec3_scale(vec3_t v, float s) {
 }
 
 float vec3_dot(vec3_t a, vec3_t b) {
+#ifdef DCG_PLATFORM_DC
+    return fipr(a.x, a.y, a.z, 0.0f, b.x, b.y, b.z, 0.0f);
+#else
     return a.x * b.x + a.y * b.y + a.z * b.z;
+#endif
 }
 
 vec3_t vec3_cross(vec3_t a, vec3_t b) {
@@ -96,7 +100,11 @@ vec3_t vec3_cross(vec3_t a, vec3_t b) {
 }
 
 float vec3_len_sq(vec3_t v) {
+#ifdef DCG_PLATFORM_DC
+    return fipr_magnitude_sqr(v.x, v.y, v.z, 0.0f);
+#else
     return vec3_dot(v, v);
+#endif
 }
 
 float vec3_len(vec3_t v) {

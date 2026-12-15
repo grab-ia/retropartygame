@@ -559,6 +559,7 @@ static void submit_3d_list(int list_type, bool translucent_pass) {
                 pvr_poly_cxt_col(&cxt, list_type);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
+            cxt.gen.color_clamp = PVR_CLRCLAMP_ENABLE;
             cxt.gen.fog_type = additive ? PVR_FOG_DISABLE : PVR_FOG_TABLE;
             cxt.gen.specular = (spec && eff_tex != R3D_TEX_NONE) ? PVR_SPECULAR_ENABLE : PVR_SPECULAR_DISABLE;
             if (no_dw) {
@@ -629,6 +630,7 @@ static void submit_2d_quads(void) {
                 pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
             }
             cxt.gen.culling = PVR_CULLING_NONE;
+            cxt.gen.color_clamp = PVR_CLRCLAMP_ENABLE;
             cxt.gen.fog_type = PVR_FOG_DISABLE;
             cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
             cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
