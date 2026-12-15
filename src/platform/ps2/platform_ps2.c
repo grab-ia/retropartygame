@@ -192,6 +192,12 @@ void platform_poll_input(dcg_input_t *input) {
         ax = dcg_clampf(ax, -1.0f, 1.0f);
         ay = dcg_clampf(ay, -1.0f, 1.0f);
         input_update_pad(&input->pads[i], ax, ay, btns, connected);
+        /* L1 + R1 + Carré : bascule du HUD debug (équivalent de F9 sur PC). */
+        if ((input->pads[i].held & (DCG_BTN_L | DCG_BTN_R | DCG_BTN_X)) ==
+                (DCG_BTN_L | DCG_BTN_R | DCG_BTN_X) &&
+            (input->pads[i].pressed & (DCG_BTN_L | DCG_BTN_R | DCG_BTN_X)) != 0u) {
+            input->toggle_debug = true;
+        }
     }
 }
 
