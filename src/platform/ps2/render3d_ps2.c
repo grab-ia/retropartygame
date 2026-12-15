@@ -65,6 +65,12 @@ typedef struct ps2_emit_ctx_t {
     bool     split_spec; /* spéculaire retiré de la couleur sommet (rendu en passe 0b) */
     bool     spec_only;  /* passe 0b : couleur = spéculaire seul, alpha 255 (>>1 dans ps2_emit_rgbaq_xyz2 -> GS 0x7F), TME=0 */
     bool     cache_full; /* passe 0 : le cache de triangles spéculaires a débordé pendant le maillage courant */
+    /* Lot de triangles sous un seul GIFtag REGLIST (#93). Ouvert par le 1er triangle d'un maillage,
+     * fermé par ps2_batch_close() avant toute autre écriture dans le paquet (q n'est valide que lot fermé). */
+    qword_t *tag;      /* NULL = aucun lot ouvert */
+    u64     *d;        /* prochain dword libre du lot */
+    int      nverts;   /* sommets du lot = NLOOP */
+    bool     tag_tme;  /* mode (texturé ou non) du lot ouvert */
 } ps2_emit_ctx_t;
 
 /* Cache statique (zéro malloc) des triangles écran portant un spéculaire non nul, remplis en
@@ -405,6 +411,32 @@ static int ps2_clip_edge(const ps2_clip_vert_t *in, int n, ps2_clip_vert_t *out,
     return m;
 }
 
+#define PS2_BATCH_MAX_VERTS 32760 /* NLOOP tient sur 15 bits (32767) */
+
+/* Complète le tag du lot (NLOOP, REGS) et avance q après les données (padding au qword pair si besoin). */
+static void ps2_batch_close(ps2_emit_ctx_t *ctx) {
+    u64 *end;
+    if (!ctx->tag) return;
+    if (ctx->tag_tme) {
+        ctx->tag->dw[0] = GIF_SET_TAG(ctx->nverts, 0, 0, 0, GIF_FLG_REGLIST, 3);
+        ctx->tag->dw[1] = (u64)PS2_GSREG_ST | ((u64)GIF_REG_RGBAQ << 4) | ((u64)PS2_GSREG_XYZF2 << 8);
+    } else {
+        ctx->tag->dw[0] = GIF_SET_TAG(ctx->nverts, 0, 0, 0, GIF_FLG_REGLIST, 2);
+        ctx->tag->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)PS2_GSREG_XYZF2 << 4);
+    }
+    end = ctx->d;
+    if ((((uintptr_t)end - (uintptr_t)(ctx->tag + 1)) / sizeof(u64)) & 1u) *end++ = 0u; /* padding GIF */
+    ctx->q = (qword_t *)end;
+    ctx->tag = NULL;
+    ctx->nverts = 0;
+}
+
+/* Fin courante des données (en qwords, sans padding) : lot ouvert ou q. */
+static qword_t *ps2_batch_end(const ps2_emit_ctx_t *ctx) {
+    if (!ctx->tag) return ctx->q;
+    return (qword_t *)(((uintptr_t)ctx->d + 15u) & ~(uintptr_t)15u);
+}
+
 static u32 ps2_z24(float inv_w) {
     float z = inv_w * 1677721.0f;
     if (z < 1.0f) return 1u;
@@ -426,7 +458,6 @@ static void ps2_emit_tri_cache(const sw_tri_t *tri, void *user) {
 
 static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
     ps2_emit_ctx_t *ctx = (ps2_emit_ctx_t *)user;
-    qword_t *q = ctx->q;
     ps2_clip_vert_t poly_a[8], poly_b[8];
     const float min_x = -PS2_GUARD_BAND, max_x = (float)PS2_FB_W + PS2_GUARD_BAND;
     const float min_y = -PS2_GUARD_BAND, max_y = (float)PS2_FB_H + PS2_GUARD_BAND;
@@ -478,55 +509,51 @@ static void ps2_emit_tri(const sw_tri_t *tri, void *user) {
         if (n < 3) return;
     }
 
-    /* Éventail de n-2 triangles. */
-    if (q + qw_per_tri * (n - 2) + 2 >= ctx->q_limit) {
+    /* Éventail de n-2 triangles, ajoutés au lot courant (1 seul GIFtag par maillage, #93). */
+    if (ps2_batch_end(ctx) + qw_per_tri * (n - 2) + 4 >= ctx->q_limit) {
         ps2_report_overflow(PS2_OVF_PACKET, "PS2_PACKET_QWS");
         return;
     }
+    if (ctx->tag && (ctx->tag_tme != ctx->tme || ctx->nverts + 3 * (n - 2) > PS2_BATCH_MAX_VERTS))
+        ps2_batch_close(ctx);
+    if (!ctx->tag) {
+        ctx->tag = ctx->q; /* tag complété par ps2_batch_close() */
+        ctx->d = (u64 *)(ctx->q + 1);
+        ctx->nverts = 0;
+        ctx->tag_tme = ctx->tme;
+    }
     for (k = 1; k + 1 < n; ++k) {
         const ps2_clip_vert_t *fan[3];
+        u64 *d = ctx->d;
         int j;
         fan[0] = &poly_a[0];
         fan[1] = &poly_a[k];
         fan[2] = &poly_a[k + 1];
-        if (ctx->tme) {
-            /* REGLIST ST -> RGBAQ -> XYZ2 (cf. DRAW_STQ2_REGLIST, ps2sdk draw3d.h) :
-             * S = u/w, T = v/w, Q = 1/w. 3 dwords par sommet, 9 dwords + padding = 5 qwords après le tag. */
-            u64 *d;
-            q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 3);
-            q->dw[1] = (u64)PS2_GSREG_ST | ((u64)GIF_REG_RGBAQ << 4) | ((u64)PS2_GSREG_XYZF2 << 8);
-            ++q;
-            d = (u64 *)q;
-            for (j = 0; j < 3; ++j) {
-                const ps2_clip_vert_t *c = fan[j];
-                int ix = ps2_ftoi4(PS2_GS_ORIGIN + c->sx);
-                int iy = ps2_ftoi4(PS2_GS_ORIGIN + c->sy);
-                /* Modulation GS : 0x80 = 1.0 -> couleurs sommet ramenées sur [0..128]. */
+        for (j = 0; j < 3; ++j) {
+            const ps2_clip_vert_t *c = fan[j];
+            int ix = ps2_ftoi4(PS2_GS_ORIGIN + c->sx);
+            int iy = ps2_ftoi4(PS2_GS_ORIGIN + c->sy);
+            u64 xyzf = GS_SET_XYZ(ix, iy, ps2_z24(c->inv_w)) | (ps2_fog_f(c->inv_w) << 56);
+            if (ctx->tme) {
+                /* ST -> RGBAQ -> XYZF2 : S = u/w, T = v/w, Q = 1/w ; couleurs sur [0..128] (0x80 = 1.0). */
                 u32 r = ((u32)(c->r + 0.5f) + 1u) >> 1;
                 u32 g = ((u32)(c->g + 0.5f) + 1u) >> 1;
                 u32 b = ((u32)(c->b + 0.5f) + 1u) >> 1;
                 u32 a = ((u32)(c->a + 0.5f) + 1u) >> 1;
                 *d++ = (u64)ps2_f2u(c->s) | ((u64)ps2_f2u(c->t) << 32);
                 *d++ = GS_SET_RGBAQ(r, g, b, a, ps2_f2u(c->inv_w));
-                *d++ = GS_SET_XYZ(ix, iy, ps2_z24(c->inv_w)) | (ps2_fog_f(c->inv_w) << 56);
+            } else {
+                u32 r = (u32)(uint8_t)(c->r + 0.5f);
+                u32 g = (u32)(uint8_t)(c->g + 0.5f);
+                u32 b = (u32)(uint8_t)(c->b + 0.5f);
+                u32 a = (((u32)(uint8_t)(c->a + 0.5f)) + 1u) >> 1; /* 255 -> 0x80 */
+                *d++ = GS_SET_RGBAQ(r, g, b, a, 0x3F800000u);
             }
-            *d = 0u; /* padding du dernier qword */
-            q += 5;
-            continue;
+            *d++ = xyzf;
         }
-        q->dw[0] = GIF_SET_TAG(3, 0, 0, 0, GIF_FLG_REGLIST, 2);
-        q->dw[1] = (u64)GIF_REG_RGBAQ | ((u64)PS2_GSREG_XYZF2 << 4);
-        ++q;
-        for (j = 0; j < 3; ++j) {
-            const ps2_clip_vert_t *c = fan[j];
-            q = ps2_emit_rgbaq_xyz2(q,
-                                    (uint8_t)(c->r + 0.5f), (uint8_t)(c->g + 0.5f),
-                                    (uint8_t)(c->b + 0.5f), (uint8_t)(c->a + 0.5f),
-                                    c->sx, c->sy, ps2_z24(c->inv_w));
-            (q - 1)->dw[1] |= ps2_fog_f(c->inv_w) << 56; /* F de XYZF2, calculé après découpage */
-        }
+        ctx->d = d;
+        ctx->nverts += 3;
     }
-    ctx->q = q;
 }
 
 bool r3d_init(void) {
@@ -1004,6 +1031,7 @@ void r3d_end_frame(void) {
 
     emit.q = q;
     emit.q_limit = q_limit;
+    emit.tag = NULL; emit.d = NULL; emit.nverts = 0; emit.tag_tme = false;
     emit.split_spec = false;
     emit.spec_only = false;
 
@@ -1068,6 +1096,7 @@ void r3d_end_frame(void) {
                                            (float)PS2_FB_W, (float)PS2_FB_H,
                                            ps2_emit_tri, &emit);
             }
+            ps2_batch_close(&emit); /* avant tout changement d'état (texture, ZMSK) */
         }
         /* Restaure ZMSK=0 avant la passe suivante / le HUD (Z toujours écrit par défaut). */
         if (emit.no_dw) {
@@ -1093,6 +1122,7 @@ void r3d_end_frame(void) {
                 emit.spec_only = true;
                 /* Rejeu des triangles mémorisés en passe 0 (aucune retransformation). */
                 for (j = 0; j < g_spec_cache_n; ++j) ps2_emit_tri(&g_spec_cache[j], &emit);
+                ps2_batch_close(&emit);
                 /* Repli : maillages non mémorisés (cap dépassé) recalculés. */
                 for (j = spec_replay_from; j < n_iter; ++j) {
                     const ps2_draw_cmd_t *cmd = &g_draws[g_opaque_order[j]];
@@ -1101,6 +1131,7 @@ void r3d_end_frame(void) {
                                                g_cam.znear, &g_light, cmd->tint, cmd->flags,
                                                (float)PS2_FB_W, (float)PS2_FB_H,
                                                ps2_emit_tri, &emit);
+                    ps2_batch_close(&emit);
                 }
                 emit.spec_only = false;
                 emit.q = ps2_set_zmask(emit.q, false);
