@@ -123,6 +123,24 @@ static void test_math_and_collisions(void) {
         for (k = 0; k < 16; ++k) {
             assert(approx(fast_m.m[k], ref_m.m[k], 1e-5f));
         }
+        {
+            vec3_t rots[3];
+            int ri;
+            rots[0] = vec3_make(0.52f, 0.0f, 0.0f);
+            rots[1] = vec3_make(0.0f, -0.94f, 0.0f);
+            rots[2] = vec3_make(0.0f, 0.0f, 0.77f);
+            for (ri = 0; ri < 3; ++ri) {
+                mat4_t axis_fast = mat4_trs(pos, rots[ri], scl);
+                mat4_t axis_ref  = mat4_mul(mat4_translate(pos.x, pos.y, pos.z),
+                                            mat4_mul(mat4_rotate_y(rots[ri].y),
+                                                     mat4_mul(mat4_rotate_x(rots[ri].x),
+                                                              mat4_mul(mat4_rotate_z(rots[ri].z),
+                                                                       mat4_scale(scl.x, scl.y, scl.z)))));
+                for (k = 0; k < 16; ++k) {
+                    assert(approx(axis_fast.m[k], axis_ref.m[k], 1e-5f));
+                }
+            }
+        }
         assert(approx(zero_m.m[0], scl.x, 1e-6f) && approx(zero_m.m[5], scl.y, 1e-6f) &&
                approx(zero_m.m[10], scl.z, 1e-6f) && approx(zero_m.m[12], pos.x, 1e-6f) &&
                approx(zero_m.m[13], pos.y, 1e-6f) && approx(zero_m.m[14], pos.z, 1e-6f));
@@ -366,6 +384,45 @@ static void test_sw_pipeline(void) {
             assert(rc.count > 0 && fabsf(rc.tris[0].v[0].sx - ra.tris[0].v[0].sx) > 1.0f);
         }
 
+        /* Verify > SW_VCACHE_MAX fallback matches <= SW_VCACHE_MAX (all_inside & clipped) */
+        {
+            static r3d_vertex_t big_verts[520];
+            r3d_mesh_t big_cube = cube;
+            mat4_t m_clip = mat4_translate(0.0f, 2.0f, 4.7f);
+            static sw_tri_rec_t r_small, r_big;
+            int idx_i;
+
+            memcpy(big_verts, cube.vertices, 24u * sizeof(r3d_vertex_t));
+            for (idx_i = 24; idx_i < 520; ++idx_i) {
+                big_verts[idx_i] = big_verts[0];
+            }
+            big_cube.vertices = big_verts;
+            big_cube.vertex_count = 520u;
+
+            r_small.count = r_big.count = 0;
+            sw_pipeline_transform_mesh(&cube, &model, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_SPECULAR, 640.0f, 480.0f, rec_tri_cb, &r_small);
+            sw_pipeline_transform_mesh(&big_cube, &model, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_SPECULAR, 640.0f, 480.0f, rec_tri_cb, &r_big);
+            assert(r_small.count > 0 && r_small.count == r_big.count);
+            for (idx_i = 0; idx_i < r_small.count; ++idx_i) {
+                int vk;
+                for (vk = 0; vk < 3; ++vk) {
+                    assert(fabsf(r_small.tris[idx_i].v[vk].sx - r_big.tris[idx_i].v[vk].sx) < 1e-4f);
+                    assert(fabsf(r_small.tris[idx_i].v[vk].sy - r_big.tris[idx_i].v[vk].sy) < 1e-4f);
+                    assert(r_small.tris[idx_i].v[vk].r == r_big.tris[idx_i].v[vk].r &&
+                           r_small.tris[idx_i].v[vk].spec == r_big.tris[idx_i].v[vk].spec);
+                }
+            }
+
+            r_small.count = r_big.count = 0;
+            sw_pipeline_transform_mesh(&cube, &m_clip, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_DOUBLE_SIDED, 640.0f, 480.0f, rec_tri_cb, &r_small);
+            sw_pipeline_transform_mesh(&big_cube, &m_clip, &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_DOUBLE_SIDED, 640.0f, 480.0f, rec_tri_cb, &r_big);
+            assert(r_small.count > 0 && r_small.count == r_big.count);
+        }
+
         mesh_destroy(&sphere);
         mesh_destroy(&cube);
     }
@@ -439,6 +496,40 @@ static void test_meshes_textures_audio(void) {
     }
     assert(nonzero > 200);
     audio_synth_shutdown();
+
+    /* Verify SFX_MENU_CONFIRM pitch 1.08f preserves ACTION track whereas 1.0f resets to MENU */
+    {
+        static int16_t pcm_stay[2048];
+        static int16_t pcm_ref[2048];
+        static int16_t pcm_menu[2048];
+        static int16_t pcm_fresh[2048];
+
+        assert(audio_synth_init());
+        audio_mixer_render(pcm_fresh, 2048);
+        audio_synth_shutdown();
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.0f);
+        audio_mixer_play(SFX_MENU_CONFIRM, 0.0f, 1.0f);
+        audio_mixer_render(pcm_menu, 2048);
+        audio_synth_shutdown();
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.0f);
+        audio_mixer_render(pcm_ref, 2048);
+        audio_mixer_play(SFX_MENU_CONFIRM, 0.0f, 1.08f);
+        audio_mixer_render(pcm_stay, 2048);
+        audio_synth_shutdown();
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.0f);
+        audio_mixer_render(pcm_ref, 2048);
+        audio_mixer_render(pcm_ref, 2048);
+        audio_synth_shutdown();
+
+        assert(memcmp(pcm_stay, pcm_ref, sizeof(pcm_stay)) == 0);
+        assert(memcmp(pcm_menu, pcm_fresh, sizeof(pcm_menu)) == 0);
+    }
     printf("[PASS] procedural meshes, textures & fixed-point audio/chiptune\n");
 }
 
@@ -560,6 +651,17 @@ static void test_minigame_and_party_tour_sim(void) {
     game.screen = SCREEN_PODIUM;
     game_render(&game);
     printf("[PASS] 3-player podium render verified cleanly\n");
+
+    /* Verify 8-player SCREEN_PODIUM renders cleanly with second rank row (5..8) */
+    game_init(&game, 0x8888u);
+    game_set_player_count(&game, 8);
+    for (i = 0; i < 8; ++i) {
+        game.players[i].total_score = 100 - i * 10;
+    }
+    game.screen = SCREEN_PODIUM;
+    game_render(&game);
+    assert(g_stub_meshes <= TEST_MAX_DRAWS_PER_FRAME && g_stub_quads <= TEST_MAX_QUADS_PER_FRAME);
+    printf("[PASS] 8-player podium render verified cleanly\n");
 
     /* Verify cyber_dodge orb spawn deflect_lock grace window (0.55s) */
     {

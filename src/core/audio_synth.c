@@ -451,7 +451,8 @@ void audio_mixer_play(dcg_sfx_id_t id, float volume, float pitch) {
         bgm_reset(BGM_TRACK_ACTION);
     } else if (id == SFX_WIN_FANFARE) {
         bgm_reset(BGM_TRACK_VICTORY);
-    } else if (id == SFX_MENU_CONFIRM && g_bgm.track == BGM_TRACK_VICTORY) {
+    } else if (id == SFX_MENU_CONFIRM && g_bgm.track != BGM_TRACK_MENU &&
+               pitch >= 0.95f && pitch <= 1.05f) {
         bgm_reset(BGM_TRACK_MENU);
     }
 

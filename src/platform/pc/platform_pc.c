@@ -162,13 +162,15 @@ void platform_poll_input(dcg_input_t *input) {
                 case SDL_SCANCODE_ESCAPE: tap_p1 |= DCG_BTN_START; break;
                 case SDL_SCANCODE_I: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_UP; break;
                 case SDL_SCANCODE_K: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_DOWN; break;
-                case SDL_SCANCODE_L: tap_p2 |= DCG_BTN_RIGHT; break;
+                case SDL_SCANCODE_L: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_RIGHT; break;
                 case SDL_SCANCODE_U: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_A; break;
                 case SDL_SCANCODE_O: g_p2_kbd_active = true; tap_p2 |= DCG_BTN_B; break;
+                case SDL_SCANCODE_RCTRL:
                 case SDL_SCANCODE_KP_0:
                     g_p3_kbd_active = true;
                     tap_p3 |= DCG_BTN_A;
                     break;
+                case SDL_SCANCODE_RSHIFT:
                 case SDL_SCANCODE_KP_PERIOD:
                     g_p3_kbd_active = true;
                     tap_p3 |= DCG_BTN_B;
@@ -206,11 +208,12 @@ void platform_poll_input(dcg_input_t *input) {
     }
 
     keys = SDL_GetKeyboardState(NULL);
-    if (keys[SDL_SCANCODE_I] || keys[SDL_SCANCODE_K] ||
+    if (keys[SDL_SCANCODE_I] || keys[SDL_SCANCODE_K] || keys[SDL_SCANCODE_L] ||
         keys[SDL_SCANCODE_U] || keys[SDL_SCANCODE_O]) {
         g_p2_kbd_active = true;
     }
-    if (keys[SDL_SCANCODE_KP_0] || keys[SDL_SCANCODE_KP_PERIOD]) {
+    if (keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_RSHIFT] ||
+        keys[SDL_SCANCODE_KP_0] || keys[SDL_SCANCODE_KP_PERIOD]) {
         g_p3_kbd_active = true;
     }
 

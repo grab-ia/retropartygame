@@ -364,7 +364,7 @@ bool r3d_assets_init(void) {
     static const float pil_v[6]    = {  2.00f,  1.75f,  1.50f, 0.50f, 0.25f, 0.00f };
     static const float dome_y[5]   = { -0.12f,  0.20f,  0.56f, 0.84f, 1.00f };
     static const float dome_r[5]   = {  0.99f,  0.97f,  0.82f, 0.52f, 0.02f };
-    static const float dome_v[5]   = {  1.00f,  0.78f,  0.48f, 0.20f, 0.00f };
+    static const float dome_v[5]   = {  0.97f,  0.78f,  0.48f, 0.20f, 0.03f };
 
     if (g_assets.initialized) {
         return true;

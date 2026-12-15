@@ -262,9 +262,9 @@ mat4_t mat4_trs(vec3_t pos, vec3_t rot_euler, vec3_t scale) {
 
     {
         float sx, cx, sy, cy, sz, cz;
-        dcg_sincosf(rot_euler.x, &sx, &cx);
-        dcg_sincosf(rot_euler.y, &sy, &cy);
-        dcg_sincosf(rot_euler.z, &sz, &cz);
+        if (rot_euler.x == 0.0f) { sx = 0.0f; cx = 1.0f; } else { dcg_sincosf(rot_euler.x, &sx, &cx); }
+        if (rot_euler.y == 0.0f) { sy = 0.0f; cy = 1.0f; } else { dcg_sincosf(rot_euler.y, &sy, &cy); }
+        if (rot_euler.z == 0.0f) { sz = 0.0f; cz = 1.0f; } else { dcg_sincosf(rot_euler.z, &sz, &cz); }
 
         /* Exact equivalent of T(pos) * Ry(y) * Rx(x) * Rz(z) * S(scale) */
         r.m[0]  = ( cy * cz + sy * sx * sz) * scale.x;
