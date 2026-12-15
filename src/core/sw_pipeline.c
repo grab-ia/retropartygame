@@ -7,6 +7,10 @@
 #include <dc/matrix.h>
 #endif
 
+#define SW_FILL_R 0.14f
+#define SW_FILL_G 0.20f
+#define SW_FILL_B 0.30f
+
 static float sw_rsqrtf(float x) {
 #ifdef DCG_PLATFORM_DC
     return frsqrt(x);
@@ -467,9 +471,9 @@ static void transform_one_vertex(const r3d_vertex_t *v,
             }
         }
 
-        lr = lc->amb_r + lc->dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
-        lg = lc->amb_g + lc->dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
-        lb = lc->amb_b + lc->dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
+        lr = lc->amb_r + lc->dif_r * ndotl + SW_FILL_R * ndotf; if (lr > 1.0f) lr = 1.0f;
+        lg = lc->amb_g + lc->dif_g * ndotl + SW_FILL_G * ndotf; if (lg > 1.0f) lg = 1.0f;
+        lb = lc->amb_b + lc->dif_b * ndotl + SW_FILL_B * ndotf; if (lb > 1.0f) lb = 1.0f;
         base_r *= lr;
         base_g *= lg;
         base_b *= lb;
@@ -585,9 +589,9 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
             }
         }
 
-        lr = lc->amb_r + lc->dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
-        lg = lc->amb_g + lc->dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
-        lb = lc->amb_b + lc->dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
+        lr = lc->amb_r + lc->dif_r * ndotl + SW_FILL_R * ndotf; if (lr > 1.0f) lr = 1.0f;
+        lg = lc->amb_g + lc->dif_g * ndotl + SW_FILL_G * ndotf; if (lg > 1.0f) lg = 1.0f;
+        lb = lc->amb_b + lc->dif_b * ndotl + SW_FILL_B * ndotf; if (lb > 1.0f) lb = 1.0f;
         base_r *= lr;
         base_g *= lg;
         base_b *= lb;
@@ -874,9 +878,9 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                     ndotf = sw_dot3(v->nx, v->ny, v->nz, fx, fy, fz);
                     if (ndotl < 0.0f) ndotl = 0.0f;
                     if (ndotf < 0.0f) ndotf = 0.0f;
-                    lr = amb_r + dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
-                    lg = amb_g + dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
-                    lb = amb_b + dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
+                    lr = amb_r + dif_r * ndotl + SW_FILL_R * ndotf; if (lr > 1.0f) lr = 1.0f;
+                    lg = amb_g + dif_g * ndotl + SW_FILL_G * ndotf; if (lg > 1.0f) lg = 1.0f;
+                    lb = amb_b + dif_b * ndotl + SW_FILL_B * ndotf; if (lb > 1.0f) lb = 1.0f;
                     sv->sx = (cx * inv_w + 1.0f) * half_w;
                     sv->sy = (1.0f - cy * inv_w) * half_h;
                     sv->inv_w = inv_w;

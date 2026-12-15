@@ -33,7 +33,7 @@
 ### Spécificités consoles
 - **Dreamcast (`render3d_dc.c`)** :
   - Textures converties en `PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED`.
-  - Listes séparées `PVR_LIST_OP_POLY` (3D opaque, `z = inv_w`) et `PVR_LIST_TR_POLY` (3D translucide puis quads HUD 2D avec `z = 5.0f + idx * 0.001f`).
+  - Listes séparées `PVR_LIST_OP_POLY` (3D opaque, `z = inv_w`) et `PVR_LIST_TR_POLY` (3D translucide puis quads HUD 2D avec `z = 8.0f + idx * 0.001f`, supérieur à `1 / znear` max pour `znear >= 0.3f`).
 - **PlayStation 2 (`render3d_ps2.c`)** :
   - Double-buffering `640x448` `GS_PSM_16S` + Z-buffer `GS_ZBUF_24` (même groupe de formats, GS manual §2.5.4), paquets GIF envoyés via `DMA_CHANNEL_GIF` (`GIF_FLG_PACKED` pour les registres `AD`, `GIF_FLG_REGLIST` 1 qword/sommet `RGBAQ+XYZ2` pour la géométrie).
   - Alpha GS normalisé sur `[0..128]` (`a >> 1`).
