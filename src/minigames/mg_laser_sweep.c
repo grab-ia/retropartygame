@@ -718,7 +718,8 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
                                  r3d_rgba(14, 18, 38, 210),
                                  r3d_rgb(255, 72, 160),
                                  R3D_COLOR_WHITE);
-        snprintf(buf, sizeof(buf), "SAUT LASER  %.1fs", (double)rem);
+        int rem_t = (int)(rem * 10.0f + 0.5f);
+        snprintf(buf, sizeof(buf), "SAUT LASER  %d.%01ds", rem_t / 10, rem_t % 10);
         r3d_draw_text_centered_2d(320.0f, 34.0f, 1.3f, R3D_COLOR_WHITE, buf);
 
         if (st->beams[0].warn_timer > 0.0f) {

@@ -581,8 +581,9 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     /* 2D HUD overlay */
     r3d_begin_2d();
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
+    int rem_t = (int)(rem * 10.0f + 0.5f);
     char tbuf[24];
-    snprintf(tbuf, sizeof(tbuf), "%.1f", (double)rem);
+    snprintf(tbuf, sizeof(tbuf), "%d.%01d", rem_t / 10, rem_t % 10);
     r3d_draw_rect_2d(272.0f, 8.0f, 96.0f, 28.0f, r3d_rgba(8, 22, 48, 200));
     r3d_draw_rect_outline_2d(272.0f, 8.0f, 96.0f, 28.0f, 2.0f, r3d_rgb(135, 235, 255));
     r3d_draw_text_centered_2d(320.0f, 14.0f, 2.0f, rem < 8.0f ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, tbuf);

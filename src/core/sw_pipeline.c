@@ -1,6 +1,7 @@
 #include "core/sw_pipeline.h"
 
 #include <math.h>
+#include <string.h>
 #ifdef DCG_PLATFORM_DC
 #include <dc/fmath.h>
 #endif
@@ -66,6 +67,19 @@ static sw_screen_vert_t g_vscreen[SW_VCACHE_MAX];
 static uint8_t          g_vout[SW_VCACHE_MAX];
 static sw_mesh_meta_t   g_meta_cache[SW_META_CACHE_MAX];
 static uint32_t         g_meta_cursor = 0u;
+
+static mat4_t g_cached_view;
+static mat4_t g_cached_proj;
+static mat4_t g_cached_vp;
+static vec3_t g_cached_vw;
+static bool   g_cached_vp_valid = false;
+
+static vec3_t g_cached_raw_ldir;
+static vec3_t g_cached_light_dir;
+static vec3_t g_cached_fill_dir;
+static bool   g_cached_ldir_valid = false;
+static vec3_t g_default_fill_dir;
+static bool   g_default_fill_valid = false;
 
 static uint8_t compute_outcode(const sw_clip_vert_t *v, float eps_near) {
     uint8_t oc = 0u;
@@ -296,7 +310,17 @@ static void prepare_light_ctx(const mat4_t *model,
     }
 
     if (light) {
-        lc->light_dir = vec3_norm(light->dir);
+        if (!g_cached_ldir_valid ||
+            light->dir.x != g_cached_raw_ldir.x ||
+            light->dir.y != g_cached_raw_ldir.y ||
+            light->dir.z != g_cached_raw_ldir.z) {
+            g_cached_raw_ldir = light->dir;
+            g_cached_light_dir = vec3_norm(light->dir);
+            g_cached_fill_dir = vec3_norm(vec3_make(-g_cached_light_dir.x, 0.35f, -g_cached_light_dir.z));
+            g_cached_ldir_valid = true;
+        }
+        lc->light_dir = g_cached_light_dir;
+        lc->fill_dir = g_cached_fill_dir;
         lc->amb_r = (float)light->ambient.r * (1.0f / 255.0f);
         lc->amb_g = (float)light->ambient.g * (1.0f / 255.0f);
         lc->amb_b = (float)light->ambient.b * (1.0f / 255.0f);
@@ -305,10 +329,14 @@ static void prepare_light_ctx(const mat4_t *model,
         lc->dif_b = (float)light->diffuse.b * (1.0f / 255.0f);
     } else {
         lc->light_dir = vec3_make(0.3f, 0.9f, 0.3f);
+        if (!g_default_fill_valid) {
+            g_default_fill_dir = vec3_norm(vec3_make(-lc->light_dir.x, 0.35f, -lc->light_dir.z));
+            g_default_fill_valid = true;
+        }
+        lc->fill_dir = g_default_fill_dir;
         lc->amb_r = lc->amb_g = lc->amb_b = 0.45f;
         lc->dif_r = lc->dif_g = lc->dif_b = 0.65f;
     }
-    lc->fill_dir = vec3_norm(vec3_make(-lc->light_dir.x, 0.35f, -lc->light_dir.z));
 
     {
         vec3_t c0 = vec3_make(model->m[0], model->m[1], model->m[2]);
@@ -464,6 +492,111 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     *out_oc = check_outcode ? compute_outcode(out_cv, eps_near) : 0u;
 }
 
+static void transform_one_screen_vertex(const r3d_vertex_t *v,
+                                        const mat4_t *mvp,
+                                        const mat4_t *model,
+                                        const sw_light_ctx_t *lc,
+                                        float half_w,
+                                        float half_h,
+                                        sw_screen_vert_t *sv) {
+    const float *m = mvp->m;
+    float vx = v->x, vy = v->y, vz = v->z;
+    float cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+    float cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+    float cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+    float inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+    float base_r = (float)v->color.r * lc->tint_r;
+    float base_g = (float)v->color.g * lc->tint_g;
+    float base_b = (float)v->color.b * lc->tint_b;
+    float base_a = (float)v->color.a * lc->tint_a;
+
+    if (lc->kind != SW_LIGHT_UNLIT) {
+        float ndotl = 0.0f;
+        float ndotf = 0.0f;
+        float lr, lg, lb;
+
+        if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+            ndotl = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
+            ndotf = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            if (ndotl < 0.0f) ndotl = 0.0f;
+            if (ndotf < 0.0f) ndotf = 0.0f;
+        } else if (lc->kind == SW_LIGHT_ORTHO) {
+            float dot_l = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
+            float dot_f = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            if (dot_l > 0.0f || dot_f > 0.0f) {
+                float len2 = v->nx * v->nx * lc->s2.x +
+                             v->ny * v->ny * lc->s2.y +
+                             v->nz * v->nz * lc->s2.z;
+                if (len2 > 1e-12f) {
+                    float inv_len = sw_rsqrtf(len2);
+                    if (dot_l > 0.0f) ndotl = dot_l * inv_len;
+                    if (dot_f > 0.0f) ndotf = dot_f * inv_len;
+                }
+            }
+        } else {
+            vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
+            float dot_l = wn.x * lc->light_dir.x + wn.y * lc->light_dir.y + wn.z * lc->light_dir.z;
+            float dot_f = wn.x * lc->fill_dir.x + wn.y * lc->fill_dir.y + wn.z * lc->fill_dir.z;
+            if (dot_l > 0.0f || dot_f > 0.0f) {
+                float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
+                if (len2 > 1e-12f) {
+                    float inv_len = sw_rsqrtf(len2);
+                    if (dot_l > 0.0f) ndotl = dot_l * inv_len;
+                    if (dot_f > 0.0f) ndotf = dot_f * inv_len;
+                }
+            }
+        }
+
+        lr = lc->amb_r + lc->dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
+        lg = lc->amb_g + lc->dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
+        lb = lc->amb_b + lc->dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
+        base_r *= lr;
+        base_g *= lg;
+        base_b *= lb;
+    }
+
+    sv->sx = (cx * inv_w + 1.0f) * half_w;
+    sv->sy = (1.0f - cy * inv_w) * half_h;
+    sv->inv_w = inv_w;
+    sv->u = v->u;
+    sv->v = v->v;
+    sv->r = clamp_u8(base_r);
+    sv->g = clamp_u8(base_g);
+    sv->b = clamp_u8(base_b);
+    sv->a = clamp_u8(base_a);
+    if (lc->spec_on) {
+        float nh = 0.0f;
+        if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+            nh = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+        } else if (lc->kind == SW_LIGHT_ORTHO) {
+            float dot_h = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            if (dot_h > 0.0f) {
+                float len2 = v->nx * v->nx * lc->inv_s2.x +
+                             v->ny * v->ny * lc->inv_s2.y +
+                             v->nz * v->nz * lc->inv_s2.z;
+                if (len2 > 1e-12f) {
+                    nh = dot_h * sw_rsqrtf(len2);
+                }
+            }
+        } else {
+            vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
+            float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
+            if (len2 > 1e-12f) {
+                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) * sw_rsqrtf(len2);
+            }
+        }
+        if (nh > 0.0f) {
+            float n2 = nh * nh;
+            uint32_t sp = (uint32_t)clamp_u8(n2 * n2 * 160.0f);
+            sv->spec = (sp << 16) | (sp << 8) | sp;
+        } else {
+            sv->spec = 0u;
+        }
+    } else {
+        sv->spec = 0u;
+    }
+}
+
 static bool project_and_emit_tri(const sw_clip_vert_t *v0,
                                  const sw_clip_vert_t *v1,
                                  const sw_clip_vert_t *v2,
@@ -562,8 +695,16 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
         return 0;
     }
 
-    mv  = mat4_mul(*view, *model);
-    mvp = mat4_mul(*proj, mv);
+    if (!g_cached_vp_valid ||
+        memcmp(&g_cached_view, view, sizeof(mat4_t)) != 0 ||
+        memcmp(&g_cached_proj, proj, sizeof(mat4_t)) != 0) {
+        g_cached_view = *view;
+        g_cached_proj = *proj;
+        g_cached_vp   = mat4_mul(*proj, *view);
+        g_cached_vw   = vec3_norm(vec3_make(view->m[2], view->m[6], view->m[10]));
+        g_cached_vp_valid = true;
+    }
+    mvp = mat4_mul(g_cached_vp, *model);
 
     meta = get_mesh_meta(mesh);
     pre_cull_aabb(&mvp, meta->bmin, meta->bmax, eps_near, &aabb_and, &aabb_or);
@@ -574,10 +715,9 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
 
     prepare_light_ctx(model, light, tint, unlit, meta->unit_normals, &lc);
     lc.spec_on = false;
-    lc.mv = &mv;
+    lc.mv = NULL;
     if ((flags & R3D_FLAG_SPECULAR) != 0u && lc.kind != SW_LIGHT_UNLIT) {
-        vec3_t vw = vec3_norm(vec3_make(view->m[2], view->m[6], view->m[10]));
-        vec3_t hw = vec3_norm(vec3_add(lc.light_dir, vw));
+        vec3_t hw = vec3_norm(vec3_add(lc.light_dir, g_cached_vw));
         lc.spec_on = true;
         if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT || lc.kind == SW_LIGHT_ORTHO) {
             vec3_t c0 = vec3_make(model->m[0], model->m[1], model->m[2]);
@@ -598,6 +738,8 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
             }
         } else {
             vec3_t lv = vec3_norm(mat4_transform_dir(view, lc.light_dir));
+            mv = mat4_mul(*view, *model);
+            lc.mv = &mv;
             lc.spec_h = vec3_norm(vec3_make(lv.x, lv.y, lv.z + 1.0f));
         }
     }
@@ -606,23 +748,8 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
         uint16_t vi;
         if (all_inside) {
             for (vi = 0; vi < mesh->vertex_count; ++vi) {
-                sw_clip_vert_t *cv = &g_vcache[vi];
-                uint8_t oc = 0u;
-                float inv_w;
-                sw_screen_vert_t *sv = &g_vscreen[vi];
-                transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
-                                     eps_near, false, cv, &oc);
-                inv_w = 1.0f / ((cv->w > 1e-5f) ? cv->w : 1e-5f);
-                sv->sx = (cv->x * inv_w + 1.0f) * half_w;
-                sv->sy = (1.0f - cv->y * inv_w) * half_h;
-                sv->inv_w = inv_w;
-                sv->u = cv->u;
-                sv->v = cv->v;
-                sv->r = clamp_u8(cv->r);
-                sv->g = clamp_u8(cv->g);
-                sv->b = clamp_u8(cv->b);
-                sv->a = clamp_u8(cv->a);
-                sv->spec = pack_spec(cv->sr, cv->sg, cv->sb);
+                transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                            half_w, half_h, &g_vscreen[vi]);
             }
             for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
                 uint16_t i0 = mesh->indices[idx + 0u];

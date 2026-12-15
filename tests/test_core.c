@@ -170,6 +170,18 @@ static void fill_blue_cb(const sw_tri_t *tri, void *user) {
     }
 }
 
+typedef struct sw_tri_rec_t {
+    sw_tri_t tris[64];
+    int      count;
+} sw_tri_rec_t;
+
+static void rec_tri_cb(const sw_tri_t *tri, void *user) {
+    sw_tri_rec_t *rec = (sw_tri_rec_t *)user;
+    if (rec->count < 64) {
+        rec->tris[rec->count++] = *tri;
+    }
+}
+
 static void test_sw_pipeline(void) {
     sw_clip_vert_t in_1in[3] = {
         { 0.0f, 0.0f,  0.0f,  2.0f, 0.5f, 0.5f, 255, 255, 255, 255, 0, 0, 0 },
@@ -298,6 +310,62 @@ static void test_sw_pipeline(void) {
             assert(max_b >= 20);
         }
 
+        /* Verify all_inside direct-screen path matches fallback path across all light kinds & VP cache updates */
+        {
+            static sw_tri_rec_t ra, rb, rc;
+            static r3d_vertex_t ext_verts[25];
+            r3d_mesh_t cube_ext = cube;
+            mat4_t m_nonuni2 = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
+                                        vec3_make(0.0f, 0.4f, 0.0f),
+                                        vec3_make(1.4f, 0.6f, 0.9f));
+            mat4_t m_shear2 = mat4_identity();
+            mat4_t view_shift = mat4_look_at(vec3_make(1.2f, 1.5f, 5.0f),
+                                             vec3_make(0.0f, 0.0f, 0.0f),
+                                             vec3_make(0.0f, 1.0f, 0.0f));
+            const mat4_t *models[3];
+            uint32_t flags_list[3] = { R3D_FLAG_NONE, R3D_FLAG_SPECULAR, R3D_FLAG_UNLIT };
+            int mi, pass, ti, k;
+
+            m_shear2.m[4] = 0.35f;
+            models[0] = &model;
+            models[1] = &m_nonuni2;
+            models[2] = &m_shear2;
+
+            assert(cube.vertex_count == 24u);
+            memcpy(ext_verts, cube.vertices, 24u * sizeof(r3d_vertex_t));
+            ext_verts[24] = ext_verts[0];
+            ext_verts[24].z = 12.0f; /* unreferenced vertex behind camera forces all_inside == false */
+            cube_ext.vertices = ext_verts;
+            cube_ext.vertex_count = 25u;
+
+            for (mi = 0; mi < 3; ++mi) {
+                for (pass = 0; pass < 3; ++pass) {
+                    ra.count = rb.count = 0;
+                    sw_pipeline_transform_mesh(&cube, models[mi], &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                               flags_list[pass], 640.0f, 480.0f, rec_tri_cb, &ra);
+                    sw_pipeline_transform_mesh(&cube_ext, models[mi], &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                               flags_list[pass], 640.0f, 480.0f, rec_tri_cb, &rb);
+                    assert(ra.count > 0 && ra.count == rb.count);
+                    for (ti = 0; ti < ra.count; ++ti) {
+                        for (k = 0; k < 3; ++k) {
+                            assert(fabsf(ra.tris[ti].v[k].sx - rb.tris[ti].v[k].sx) < 1e-4f);
+                            assert(fabsf(ra.tris[ti].v[k].sy - rb.tris[ti].v[k].sy) < 1e-4f);
+                            assert(fabsf(ra.tris[ti].v[k].inv_w - rb.tris[ti].v[k].inv_w) < 1e-6f);
+                            assert(ra.tris[ti].v[k].r == rb.tris[ti].v[k].r &&
+                                   ra.tris[ti].v[k].g == rb.tris[ti].v[k].g &&
+                                   ra.tris[ti].v[k].b == rb.tris[ti].v[k].b &&
+                                   ra.tris[ti].v[k].a == rb.tris[ti].v[k].a &&
+                                   ra.tris[ti].v[k].spec == rb.tris[ti].v[k].spec);
+                        }
+                    }
+                }
+            }
+            rc.count = 0;
+            sw_pipeline_transform_mesh(&cube, &model, &view_shift, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                       R3D_FLAG_NONE, 640.0f, 480.0f, rec_tri_cb, &rc);
+            assert(rc.count > 0 && fabsf(rc.tris[0].v[0].sx - ra.tris[0].v[0].sx) > 1.0f);
+        }
+
         mesh_destroy(&sphere);
         mesh_destroy(&cube);
     }
@@ -327,8 +395,8 @@ static void test_meshes_textures_audio(void) {
     r3d_mesh_t m5 = mesh_create_disc(16); check_mesh_valid(&m5);
     r3d_mesh_t m6 = mesh_create_ring(16, 0.7f, 1.0f); check_mesh_valid(&m6);
     r3d_mesh_t m7 = mesh_create_star(); check_mesh_valid(&m7);
-    r3d_mesh_t m8 = mesh_create_ship(); check_mesh_valid(&m8);
-    r3d_mesh_t m9 = mesh_create_trophy(); check_mesh_valid(&m9);
+    r3d_mesh_t m8 = mesh_create_ship(); assert(m8.vertex_count <= 160u); check_mesh_valid(&m8);
+    r3d_mesh_t m9 = mesh_create_trophy(); assert(m9.vertex_count <= 320u); check_mesh_valid(&m9);
 
     tex_gen_checker_64(tex64, R3D_COLOR_WHITE, R3D_COLOR_BLACK, 8);
     tex_gen_grid_64(tex64, R3D_COLOR_BLACK, R3D_COLOR_CYAN);
