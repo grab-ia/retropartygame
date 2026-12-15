@@ -531,6 +531,8 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
     cy = v->y;
     cw = 1.0f;
     mat_trans_nodiv(cx, cy, cz, cw);
+    /* cz is unused on all_inside: pre_cull_aabb already proved -cw <= cz <= cw
+     * and cw >= eps_near, and PowerVR2 sorts depth directly via inv_w = 1/cw. */
     (void)cz;
 #else
     {
@@ -748,6 +750,9 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
     mat_apply(&g_dc_model);
     mat_store(&g_dc_mvp);
     memcpy(mvp.m, g_dc_mvp, sizeof(mvp.m));
+    /* Invariant: XMTRX holds g_dc_mvp from here through the vertex loops.
+     * pre_cull_aabb, prepare_light_ctx, and specular setup only touch CPU floats,
+     * and <= SW_VCACHE_MAX finishes all vertex transforms before emit() runs. */
 #else
     mvp = mat4_mul(g_cached_vp, *model);
 #endif
@@ -793,9 +798,101 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
     if (mesh->vertex_count <= SW_VCACHE_MAX) {
         uint16_t vi;
         if (all_inside) {
-            for (vi = 0; vi < mesh->vertex_count; ++vi) {
-                transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
-                                            half_w, half_h, &g_vscreen[vi]);
+            if (lc.kind == SW_LIGHT_UNLIT) {
+                const float tint_r = lc.tint_r;
+                const float tint_g = lc.tint_g;
+                const float tint_b = lc.tint_b;
+                const float tint_a = lc.tint_a;
+#ifndef DCG_PLATFORM_DC
+                const float *m = mvp.m;
+#endif
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    const r3d_vertex_t *v = &mesh->vertices[vi];
+                    sw_screen_vert_t *sv = &g_vscreen[vi];
+                    float cx, cy, cw, inv_w;
+#ifdef DCG_PLATFORM_DC
+                    float cz = v->z;
+                    cx = v->x;
+                    cy = v->y;
+                    cw = 1.0f;
+                    mat_trans_nodiv(cx, cy, cz, cw);
+                    (void)cz;
+#else
+                    float vx = v->x, vy = v->y, vz = v->z;
+                    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+                    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+                    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+                    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+                    sv->sx = (cx * inv_w + 1.0f) * half_w;
+                    sv->sy = (1.0f - cy * inv_w) * half_h;
+                    sv->inv_w = inv_w;
+                    sv->u = v->u;
+                    sv->v = v->v;
+                    sv->r = clamp_u8((float)v->color.r * tint_r);
+                    sv->g = clamp_u8((float)v->color.g * tint_g);
+                    sv->b = clamp_u8((float)v->color.b * tint_b);
+                    sv->a = clamp_u8((float)v->color.a * tint_a);
+                    sv->spec = 0u;
+                }
+            } else if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT && !lc.spec_on) {
+                const float tint_r = lc.tint_r;
+                const float tint_g = lc.tint_g;
+                const float tint_b = lc.tint_b;
+                const float tint_a = lc.tint_a;
+                const float amb_r = lc.amb_r;
+                const float amb_g = lc.amb_g;
+                const float amb_b = lc.amb_b;
+                const float dif_r = lc.dif_r;
+                const float dif_g = lc.dif_g;
+                const float dif_b = lc.dif_b;
+                const float lx = lc.l_obj.x, ly = lc.l_obj.y, lz = lc.l_obj.z;
+                const float fx = lc.fill_obj.x, fy = lc.fill_obj.y, fz = lc.fill_obj.z;
+#ifndef DCG_PLATFORM_DC
+                const float *m = mvp.m;
+#endif
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    const r3d_vertex_t *v = &mesh->vertices[vi];
+                    sw_screen_vert_t *sv = &g_vscreen[vi];
+                    float cx, cy, cw, inv_w;
+                    float ndotl, ndotf, lr, lg, lb;
+#ifdef DCG_PLATFORM_DC
+                    float cz = v->z;
+                    cx = v->x;
+                    cy = v->y;
+                    cw = 1.0f;
+                    mat_trans_nodiv(cx, cy, cz, cw);
+                    (void)cz;
+#else
+                    float vx = v->x, vy = v->y, vz = v->z;
+                    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+                    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+                    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+                    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+                    ndotl = sw_dot3(v->nx, v->ny, v->nz, lx, ly, lz);
+                    ndotf = sw_dot3(v->nx, v->ny, v->nz, fx, fy, fz);
+                    if (ndotl < 0.0f) ndotl = 0.0f;
+                    if (ndotf < 0.0f) ndotf = 0.0f;
+                    lr = amb_r + dif_r * ndotl + 0.14f * ndotf; if (lr > 1.0f) lr = 1.0f;
+                    lg = amb_g + dif_g * ndotl + 0.20f * ndotf; if (lg > 1.0f) lg = 1.0f;
+                    lb = amb_b + dif_b * ndotl + 0.30f * ndotf; if (lb > 1.0f) lb = 1.0f;
+                    sv->sx = (cx * inv_w + 1.0f) * half_w;
+                    sv->sy = (1.0f - cy * inv_w) * half_h;
+                    sv->inv_w = inv_w;
+                    sv->u = v->u;
+                    sv->v = v->v;
+                    sv->r = clamp_u8(((float)v->color.r * tint_r) * lr);
+                    sv->g = clamp_u8(((float)v->color.g * tint_g) * lg);
+                    sv->b = clamp_u8(((float)v->color.b * tint_b) * lb);
+                    sv->a = clamp_u8((float)v->color.a * tint_a);
+                    sv->spec = 0u;
+                }
+            } else {
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                                half_w, half_h, &g_vscreen[vi]);
+                }
             }
             for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
                 uint16_t i0 = mesh->indices[idx + 0u];
@@ -881,11 +978,21 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
         sw_clip_vert_t tri_in[3];
         sw_clip_vert_t clipped[2][3];
         uint8_t ocs[3];
+        uint16_t i0 = mesh->indices[idx + 0u];
+        uint16_t i1 = mesh->indices[idx + 1u];
+        uint16_t i2 = mesh->indices[idx + 2u];
+        uint16_t vis[3];
         int n_tris, t, k;
 
+        if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
+            continue;
+        }
+        vis[0] = i0;
+        vis[1] = i1;
+        vis[2] = i2;
+
         for (k = 0; k < 3; ++k) {
-            uint16_t vi = mesh->indices[idx + (uint32_t)k];
-            transform_one_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+            transform_one_vertex(&mesh->vertices[vis[k]], &mvp, model, &lc,
                                  eps_near, !all_inside, &tri_in[k], &ocs[k]);
         }
 
@@ -897,6 +1004,10 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
             if (project_and_emit_tri(&tri_in[0], &tri_in[1], &tri_in[2],
                                      half_w, half_h, double_sided, emit, user)) {
                 ++emitted;
+#ifdef DCG_PLATFORM_DC
+                /* Preserve XMTRX in case emit() touches SH-4 matrix registers. */
+                mat_load(&g_dc_mvp);
+#endif
             }
         } else {
             n_tris = sw_pipeline_clip_triangle(tri_in, eps_near, clipped);
@@ -904,6 +1015,9 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                 if (project_and_emit_tri(&clipped[t][0], &clipped[t][1], &clipped[t][2],
                                          half_w, half_h, double_sided, emit, user)) {
                     ++emitted;
+#ifdef DCG_PLATFORM_DC
+                    mat_load(&g_dc_mvp);
+#endif
                 }
             }
         }

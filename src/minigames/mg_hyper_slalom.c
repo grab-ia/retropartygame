@@ -424,7 +424,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(r->pos,
                      vec3_make(0.0f, steer_yaw, bank),
                      vec3_make(0.65f, 0.65f, 0.65f));
-        r3d_draw_mesh(&a->mesh_ship, &m, col, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_ship, &m, col, a->tex_metal, R3D_FLAG_SPECULAR);
 
         if (r->turbo_active > 0.0f) {
             float fl = 0.45f + 0.14f * sinf(ctx->elapsed_time * 36.0f + (float)i);

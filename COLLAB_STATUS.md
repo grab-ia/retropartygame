@@ -6,11 +6,11 @@ Ce fichier coordonne le travail parallèle entre **Google Antigravity** (`agent:
 ---
 
 ## 1. État global & Branches actives
-- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13) + `make ps2-iso` & artefact `.iso` (`#60`, `#64`) + `ZBUF_1.ZMSK` (`#61`) + tri passe 0 (`#65`)), gouvernance autonome (`#40`), **8 joueurs max**, **9 mini-jeux 3D** (`#52`), `R3D_FLAG_ADDITIVE` (`#53`), `R3D_FLAG_SPECULAR` (`#54`, `#56`, `#59`), mipmaps PVR2 + multi-VMU + `mat4_trs` analytique (`#59`).
-- **`feat/ag-62-cyber-dodge-minigame` (Antigravity, closes #62)** : ajout du 10e mini-jeu 3D `mg_cyber_dodge.c` (*Balle Cosmique*).
-- **Prochaines tâches ouvertes** :
-  - `#17` (`agent:claude`, `blocked`) : artefact CI **`dreamcastagne-ps2-iso`** prêt (`#60` + `#64`) ; test PCSX2 humain (L2) en attente.
-  - `#57` (`agent:claude`, `platform:ps2`) : PR A (`#61`, `ZMSK`) et PR B (`#65`, tri passe 0) fusionnées ; restant PR C (spéculaire séparé) et PR D (mipmaps VRAM).
+- **`main`** : Socle multi-plateforme C99 (`core`, PC SDL2/GL, Dreamcast KOS **L2** (Flycast, test de Clem du 2026-12-13, après #44) + artefact `.cdi`, PS2 ps2sdk **L2** (PCSX2, test de Clem du 2026-12-13) + `make ps2-iso` & artefact `.iso` (`#60`, `#64`) + `ZBUF_1.ZMSK` (`#61`) + tri/spéculaire/mipmaps (`#65`, `#66`, `#63`, `#72`, `#77`, `#78`, `#82`)), gouvernance autonome (`#40`), **8 joueurs max** (défaut 8), **10 mini-jeux 3D** (`#52`, `#62`), `R3D_FLAG_ADDITIVE` (`#53`), `R3D_FLAG_SPECULAR` (`#54`, `#56`, `#59`), mipmaps PVR2 + multi-VMU + `mat4_trs` analytique (`#59`), rendu texturé #80 (étapes 1–5) et optimisations #93 (`#97`, `#98`).
+- **Tâches ouvertes** :
+  - `#17` (`agent:claude`, `blocked`, `platform:ps2`) : artefact CI **`dreamcastagne-ps2-iso`** prêt ; test PCSX2 humain (L2) en attente.
+  - `#80` (`graphisme`) : captures L2 Flycast/PCSX2 en attente (plus suite `test_dc_equiv` / finitions #80).
+  - `#93` (`performance PS2`) : profilage `-DDCG_PS2_PROFILE` (`#97`), suite côté `render3d_ps2.c` (regroupement GIFtags) côté Claude et spécialisations `sw_pipeline.c`/`math3d.c` côté Antigravity.
 
 ---
 
@@ -26,12 +26,12 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 |---|---|---|---|
 | `ARCHITECTURE.md`, `COLLAB_STATUS.md`, `README.md`, `AGENTS.md` | Partagé | À jour (**L0–L3** + merge autonome) | `AGENTS.md` mis à jour pour les revues/approbations/merges autonomes sur CI verte (`PR #40`). |
 | `src/core/*.h` | Contrats partagés | Stable à `DCG_MAX_PLAYERS=8` (**L0**) | `types.h`, `minigame.h`, `render3d.h`, `game.h` (rétrocompatible 4J). |
-| `src/core/*.c` | Antigravity | Implémenté — **L0** | `math3d.c` (`#58` : `mat4_trs` analytique), `sw_pipeline.c` (`#20`, `#32`, `#48`, `#54`, `#56`, `#79`, `#80` : AABB + cache 32 + `all_inside` + `(mv)^{-T}` + `inv_s` + fill light hémisphérique), `audio_synth.c` (`#24`), `textures.c` (`#28`, `#48`), `mesh.c` (`#80` : vaisseau & trophée enrichis), `render3d_common.c` (`#79`, `#80` : combattant articulé texturé + 8 maillages / 6 textures), `game.c` (`#29`, `#48`, `#56`, `#58`, `#79`, `#80` : dôme ciel, colonnes & podium). |
-| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28`, `#34`, `#48`, `#53`, `#54`, `#58`, `#79`, `#80` : batching 2D, cache d'états GL, brouillard noir additif, `GL_LIGHT1` fill light, `GL_SEPARATE_SPECULAR_COLOR` calibré, `GL_CLAMP_TO_EDGE`, anisotropie 4×, mipmaps alpha, `GL_MULTISAMPLE`), 8 manettes USB, 3 claviers (`#46`, `#48`), `F1..F8`, Makefile + CMake + Smoke GL. |
-| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L2** (Flycast) sur `main`, **L0/L1** | `render3d_dc.c` (`#20`, `#28`, `#34`, `#48`, `#53`, `#54`, `#56`, `#58`, `#74`, `#79`, `#80`) : DR Store Queue SH-4, tri opaque `(tex, no_dw, spec)`, `TR_POLY` + atténuation alpha fog additif, alignement SQ 32 octets mipmaps + twiddling Morton, `PVR_CLRCLAMP_ENABLE`, `PVR_FOG_TABLE`, multi-VMU LCD 2 lignes (`#58`, `#79`), `main_dc.c` report fronts ; SH-4 `XMTRX`/`ftrv`/`fipr` dans `sw_pipeline.c`/`math3d.c`. **L2** confirmé par Clem après `#44` (#18 fermée). L3 non effectué. |
-| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L2** (PCSX2) / **L1** (`#47`, `#53`, `#54`) | PR #3–#38, `#47`, `#53`, `#54` fusionnées (**L1** CI `ps2`). **L2** : PCSX2 confirmé par Clem après #38. Évolutions discutées sur `#17` & `#57`. L3 non effectué. |
+| `src/core/*.c` | Antigravity | Implémenté — **L0** | `math3d.c` (`#58` : `mat4_trs` analytique + skip `sincosf` si angle nul), `sw_pipeline.c` (`#20`, `#32`, `#48`, `#54`, `#56`, `#79`, `#80`, `#93` : AABB + cache 32 + `all_inside` spécialisé `UNLIT`/`UNIFORM_UNIT` + invariant `XMTRX` + repli bounds-checké + fill light hémisphérique), `audio_synth.c` (`#24` + retour `BGM_TRACK_MENU` depuis pause), `textures.c` (`#28`, `#48`), `mesh.c` (`#80`, `#93`), `render3d_common.c` (`#79`, `#80`, `#93` : `dome_v` sans couture), `game.c` (`#29`, `#48`, `#56`, `#58`, `#79`, `#80` : podium 8J + VMU/BGM). |
+| `src/platform/pc/*` | Antigravity | Implémenté — **L0** | SDL2 + OpenGL 1.1/2.1 (`#28`, `#34`, `#48`, `#53`, `#54`, `#58`, `#79`, `#80` : batching 2D, cache d'états GL, brouillard noir additif, `GL_LIGHT1` fill light, `GL_SEPARATE_SPECULAR_COLOR` calibré, `GL_CLAMP_TO_EDGE`, anisotropie 4×, mipmaps alpha, `GL_MULTISAMPLE`), 8 manettes USB, 3 claviers (`L` J2 + `RCTRL`/`RSHIFT` J3), `F1..F8`, Makefile + CMake + Smoke GL. |
+| `src/platform/dreamcast/*` | Antigravity | Implémenté — **L2** (Flycast) sur `main`, **L0/L1** | `render3d_dc.c` (`#20`, `#28`, `#34`, `#48`, `#53`, `#54`, `#56`, `#58`, `#74`, `#79`, `#80`) : DR Store Queue SH-4, tri opaque `(tex, no_dw, spec)`, `TR_POLY` + atténuation alpha fog additif, quad HUD `z=8.0`, alignement SQ 32 octets mipmaps + twiddling Morton, `PVR_CLRCLAMP_ENABLE`, `PVR_FOG_TABLE`, multi-VMU LCD 2 lignes (`#58`, `#79`), `main_dc.c` (`last_fps` live 500 ms + report fronts), `platform_dc.c` (combo debug `L+R+X`); SH-4 `XMTRX`/`ftrv`/`fipr` dans `sw_pipeline.c`/`math3d.c`. **L2** confirmé par Clem après `#44` (#18 fermée). L3 non effectué. |
+| `src/platform/ps2/*` | Claude Opus (`platform:ps2`) | Implémenté — **L2** (PCSX2) / **L1** (`#47`, `#53`, `#54`, `#66`, `#72`, `#77`, `#78`, `#82`, `#97`) | PR #3–#97 fusionnées (**L1** CI `ps2`). **L2** : PCSX2 confirmé par Clem après #38. Profilage `-DDCG_PS2_PROFILE` (`#97`), évolutions discutées sur `#17` & `#93`. L3 non effectué. |
 | `src/minigames/mg_arena_brawl.c` | Antigravity | Implémenté — **L0** | `Castagne Royale` (2 à 8 joueurs), dôme ciel + dalles `tex_stone` + pylônes/caisses (`#80`), simulé 8p + smoke GL. |
-| `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), dôme mobile + portiques/pylônes `tex_metal` + caisses `tex_hazard` (`#80`), simulé 8p + smoke GL. |
+| `src/minigames/mg_hyper_slalom.c` | Antigravity | Implémenté — **L0** | `Turbo Slalom` (2 à 8 joueurs), dôme mobile + vaisseaux `tex_metal` + portiques/pylônes `tex_metal` + caisses `tex_hazard` (`#80`), simulé 8p + smoke GL. |
 | `src/minigames/mg_star_rush.c` | Antigravity | Implémenté — **L0** | `Pluie d'Etoiles` (2 à 8 joueurs), dôme ciel + dalles `tex_stone` + bumpers/murs `tex_metal` + pylônes (`#80`), simulé 8p + smoke GL. |
 | `src/minigames/mg_space_duel.c` | Antigravity | Implémenté — **L0** | `Duel Cosmique` (2 à 8 joueurs), dôme ciel + vaisseaux `tex_metal` + astéroïdes/satellites (`#80`), simulé 8p + smoke GL. |
 | `src/minigames/mg_bomb_tag.c` | Antigravity | Implémenté — **L0** | `Patate Chaude` (2 à 8 joueurs), dôme ciel + `tex_stone` + caisses `tex_metal` + piliers (`#80`), simulé 8p + smoke GL. |
@@ -40,12 +40,12 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 | `src/minigames/mg_laser_sweep.c` | Antigravity | Implémenté — **L0** | `Saut Laser` (2 à 8 joueurs), dôme ciel + pont/pylônes/tourelle `tex_metal` (`#29`, `#80`) + smoke GL. |
 | `src/minigames/mg_ice_drift.c` | Antigravity | Implémenté — **L0** | `Glissade Cosmique` (2 à 8 joueurs), dôme polaire + `tex_ice` + colonnes de glace + base `tex_stone` (`#51`, `#80`). |
 | `src/minigames/mg_cyber_dodge.c` | Antigravity | Implémenté — **L0** | `Balle Cosmique` (2 à 8 joueurs), dôme cyber + pylônes/cible `tex_metal` (`#62`, `#80`), bots IA, smoke GL. |
-| `tests/test_core.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | Tests audio Q16.16/chiptune, frustum/AABB/cache, 10 mini-jeux 8p, shuffle Party Tour, budget `<= 512 meshes / 1024 quads 2D` ; mocks KOS `60229d9` (`#7`) et ps2sdk `f59ffda`. |
+| `tests/test_core.c`, `tests/test_dc_equiv.c`, `tests/check_consoles.sh`, `tests/mock_sdk/*` | Partagé (`dc`: Gemini, `ps2`: Claude) | Implémenté — **L0** | Tests audio Q16.16/chiptune, frustum/AABB/cache/`>SW_VCACHE_MAX`, 10 mini-jeux 8p, shuffle Party Tour, parité numérique C99 vs `DCG_PLATFORM_DC`, budget `<= 512 meshes / 1024 quads 2D` ; mocks KOS `60229d9` (`#7`, `#80`) et ps2sdk `f59ffda`. |
 
 ---
 
 ## 3. Répartition des dossiers & Contrats récents
-- **Zone Antigravity (`agent:gemini`, `feat/ag-*`)** : `src/core/`, `src/minigames/*`, `src/platform/pc/`, `src/platform/dreamcast/`, `tests/mock_sdk/dc/`, `tests/test_core.c`.
+- **Zone Antigravity (`agent:gemini`, `feat/ag-*`)** : `src/core/`, `src/minigames/*`, `src/platform/pc/`, `src/platform/dreamcast/`, `tests/mock_sdk/dc/`, `tests/test_core.c`, `tests/test_dc_equiv.c`.
 - **Zone Claude Opus (`agent:claude`, `feat/opus-*`)** : `src/platform/ps2/`, `tests/mock_sdk/ps2/`.
 
 ### Évolutions de contrats (`src/core/*.h`)
@@ -53,26 +53,26 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - `minigame.h` : ajout de `dcg_minigame_ctx_t.player_count` (`2..DCG_MAX_PLAYERS`) et de `dcg_compute_rankings_count()` ; `dcg_compute_rankings_from_scores()` conservé pour la rétrocompatibilité.
 - `render3d.h` : ajout de `r3d_get_hud_slot(int player_idx, int player_count, float *out_x, float *out_y, float *out_w)` pour le HUD adaptatif 2..8 joueurs (1 ligne `<= 4J`, 2 lignes `5..8J`).
 - `render3d.h` (#80, `contract-change`) : `R3D_TEX_MAX_DIM=128` ; `r3d_assets_t` gagne 8 maillages (`mesh_fighter_{torso,head,visor,limb,pack}`, `mesh_pillar`, `mesh_dome`, `mesh_crate`) et 6 textures (`tex_fighter_suit`, `tex_fighter_visor`, `tex_metal`, `tex_stone`, `tex_ice`, `tex_sky`), vides (`vertex_count==0` / `R3D_TEX_NONE`) tant que les PR core ne les remplissent pas. Aucune signature modifiée.
-- `game.h` / `game.c` : `active_player_count` (défaut `4`, réglable `2..8` sur l'écran titre via Gauche/Droite), `menu_scroll`, `game_set_player_count()`, `DCG_AWARD_TABLE[8] = {15,12,9,7,5,3,2,1}`.
+- `game.h` / `game.c` : `active_player_count` (défaut `8` = `DCG_MAX_PLAYERS`, réglable `2..8` sur l'écran titre via Gauche/Droite), `menu_scroll`, `game_set_player_count()`, `DCG_AWARD_TABLE[8] = {15,12,9,7,5,3,2,1}`.
 
 ---
 
 ## 4. Matrice de vérification locale (L0) & CI (L1)
 | Cible / Suite | Commande / Job | Niveau | Résultat |
 |---|---|---|---|
-| PC (Makefile `-Werror`) | `make clean && make pc` | **L0** | Vert (0 warning) |
-| PC (CMake) | `cmake -B build-cmake && cmake --build build-cmake` | **L0** | Vert |
-| Tests unitaires & simulation | `make test` | **L0** | Vert (audio Q16.16/chiptune + AABB/frustum + 8 mini-jeux 8p + shuffle + budget `512 / 1024`) |
-| Smoke-test 3D OpenGL live | `make smoke` (`--smoke-test 360`) | **L0** | Vert (`GL_NO_ERROR`, Title + 8 mini-jeux + Podium) |
-| Dreamcast & PS2 (mocks `-Werror`) | `make check-consoles` | **L0** | Vert (KOS `60229d9` + ps2sdk `f59ffda` mocks) |
-| Dreamcast ELF + CDI & PS2 ELF | CI GitHub (`dreamcast`, `dreamcast-cdi`, `ps2`) | **L1** | Vert sur `main` (#3–#39) |
+| PC (Makefile `-Werror`) | `make clean && make pc` | **L0** | Vert en CI (`pc`) |
+| PC (CMake) | `cmake -B build-cmake && cmake --build build-cmake` | **L0** | Vert en CI |
+| Tests unitaires & simulation | `make test` | **L0** | Vert (`test_core` 10 mini-jeux 8p + parité `dc_equiv_c99` vs `dc_equiv_dc`) |
+| Smoke-test 3D OpenGL live | `make smoke` (`--smoke-test 360`) | **L0** | Vert en CI (`pc` : `GL_NO_ERROR`, Title + mini-jeux + Podium) |
+| Dreamcast & PS2 (mocks `-Werror`) | `make check-consoles` | **L0** | Vert (KOS `60229d9` + ps2sdk `f59ffda` mocks + pile `<= 16 Ko` + parité DC) |
+| Dreamcast ELF + CDI & PS2 ELF + ISO | CI GitHub (`dreamcast`, `dreamcast-cdi`, `ps2`, `ps2-iso`) | **L1** | Vert sur `main` |
 
 ---
 
 ## 5. Points d'attention & Partage des tâches
-1. **Issue `#33` (`agent:claude`, `platform:ps2`)** : Passage de `g_packets` en `PACKET_UCAB` (`0x30000000`) dans `render3d_ps2.c` pour préserver le D-cache EE de 8 Ko (après `#27`/`#30`/`#38` désormais fusionnées).
-2. **Issue `#34` (`agent:gemini`, `platform:dc`)** : Dreamcast Direct Rendering Store Queue (`pvr_dr_target`/`pvr_dr_commit`) + mipmapping CPU OpenGL 1.1 PC.
-3. **Issues `#17` & `#18` (`blocked` L2)** : Validations **PCSX2** (`#17`, requiert dump BIOS PS2 humain) et **Flycast** (`#18`, avec artefact CDI du job `dreamcast-cdi` `#39`).
+1. **Issue `#17` (`agent:claude`, `blocked` L2)** : Validation humaine **PCSX2** (requiert dump BIOS PS2) avec l'artefact `dreamcastagne-ps2-iso`.
+2. **Issue `#80` (`graphisme`)** : Rendu texturé, éclairage hémisphérique, `XMTRX` SH-4 et `PVR_CLRCLAMP_ENABLE` à vérifier visuellement en L2 (Flycast & PCSX2).
+3. **Issue `#93` (`performance PS2`)** : Côté Claude sur `render3d_ps2.c` (regroupement GIFtags, cache `ps2_fog_f`, mesures `-DDCG_PS2_PROFILE`) ; côté Antigravity sur `src/core/` (`sw_pipeline.c`, `math3d.c`).
 4. **Infra CI (`claude.yml`)** : `CLAUDE_CODE_OAUTH_TOKEN` requis côté repo GitHub pour les réactions automatiques `@claude` / `review-gemini`.
 
 ---
@@ -148,3 +148,4 @@ Convention d'honnêteté (`AGENTS.md §4`) — ne jamais écrire « validé » s
 - [2026-12-15] Claude #93 : `-fno-math-errno` dans `EE_CFLAGS` (`Makefile.ps2`) pour que `sqrtf` ne passe plus par libm/errno ; asm non vérifié, aucune mesure de gain (niveau L0 ; L1 CI #97)
 - [2026-12-15] Antigravity #93 : optimisation `src/core/` (`sw_pipeline.c` cache `vp`/`vw`/lumière + chemin direct `all_inside` sans `g_vcache` + `mv` paresseux, `render3d_common.c` échelles uniformes des 32 membres `SW_LIGHT_OBJ_UNIFORM_UNIT` sans `rsqrtf` + tessellation allégée, `mesh.c` quads indexés 4 sommets sur `ship`/`trophy`, suppression `snprintf %.1f` double dans 3 mini-jeux) (niveau L0 local ; L1 CI #98 ; L2 PCSX2 à mesurer)
 - [2026-12-15] Antigravity #80 (étape 5) : accélération Dreamcast SH-4 `XMTRX`/`ftrv` (`mat_load`/`mat_apply`/`mat_store`/`mat_trans_nodiv` alignés 32 o dans `sw_pipeline.c`) et `fipr`/`fipr_magnitude_sqr` (`math3d.c`/`sw_pipeline.c`) + `PVR_CLRCLAMP_ENABLE` PVR2 (`render3d_dc.c`) + mocks `dc/matrix.h`/`dc/fmath.h`/`dc/pvr.h` KOS `60229d9` (niveau L0 local ; L1 CI attendu ; L2 Flycast à confirmer)
+- [2026-12-15] Antigravity #80/#93 : suite `test_dc_equiv.c` (1146 tris C99 vs `DCG_PLATFORM_DC` sans écart), boucles spécialisées `all_inside` (`UNLIT` / `UNIFORM_UNIT`), invariant `XMTRX` + repli `>SW_VCACHE_MAX` bounds-checké, skip `sincosf` si angle nul, couture `dome_v`, podium 8J + VMU/BGM pause, `tex_metal` Turbo Slalom, Dreamcast `last_fps` live + `L+R+X` debug + quad `z=8`, clavier PC `L`/`RCTRL`/`RSHIFT` (niveau L0 local : `make test` & `make check-consoles` verts ; L1 CI attendu)

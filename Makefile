@@ -22,6 +22,10 @@ PC_SRCS := \
 PC_BUILD := build/pc
 PC_BIN := $(PC_BUILD)/dreamcastagne
 TEST_BIN := $(PC_BUILD)/test_core
+DC_EQUIV_SRCS := src/core/math3d.c src/core/mesh.c src/core/sw_pipeline.c tests/test_dc_equiv.c
+DC_EQUIV_C99 := $(PC_BUILD)/dc_equiv_c99
+DC_EQUIV_DC := $(PC_BUILD)/dc_equiv_dc
+DC_EQUIV_REF := $(PC_BUILD)/dc_equiv_c99.bin
 
 SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || echo "")
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null || echo "-lSDL2")
@@ -40,8 +44,18 @@ $(TEST_BIN): $(CORE_SRCS) $(MG_SRCS) tests/test_core.c
 	@mkdir -p $(PC_BUILD)
 	$(CC) $(CFLAGS) $^ -o $@ -lm
 
-test: $(TEST_BIN)
+$(DC_EQUIV_C99): $(DC_EQUIV_SRCS)
+	@mkdir -p $(PC_BUILD)
+	$(CC) $(CFLAGS) $^ -o $@ -lm
+
+$(DC_EQUIV_DC): $(DC_EQUIV_SRCS)
+	@mkdir -p $(PC_BUILD)
+	$(CC) $(CFLAGS) -Itests/mock_sdk/dc -DDCG_PLATFORM_DC $^ -o $@ -lm
+
+test: $(TEST_BIN) $(DC_EQUIV_C99) $(DC_EQUIV_DC)
 	./$(TEST_BIN)
+	./$(DC_EQUIV_C99) --dump $(DC_EQUIV_REF)
+	./$(DC_EQUIV_DC) --verify $(DC_EQUIV_REF)
 
 smoke: $(PC_BIN)
 	LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy xvfb-run -a ./$(PC_BIN) --smoke-test 360
