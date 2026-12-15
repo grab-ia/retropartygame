@@ -12,6 +12,8 @@ int main(int argc, char **argv) {
     static dcg_game_t game;
     dcg_input_t input;
     uint64_t prev_ms;
+    uint64_t fps_timer_ms;
+    int fps_frames = 0;
     float accum = 0.0f;
     int i;
 
@@ -38,6 +40,7 @@ int main(int argc, char **argv) {
     input_init(&input);
 
     prev_ms = platform_get_time_ms();
+    fps_timer_ms = prev_ms;
     game.last_fps = 60;
 
     while (!input.quit_requested) {
@@ -82,6 +85,17 @@ int main(int argc, char **argv) {
         audio_update();
         game_render(&game);
         r3d_end_frame();
+
+        /* FPS réels toutes les 500 ms (même calcul que main_dc.c). */
+        ++fps_frames;
+        if (now_ms >= fps_timer_ms + 500u) {
+            uint64_t elapsed_ms = now_ms - fps_timer_ms;
+            if (elapsed_ms > 0u) {
+                game.last_fps = (int)(((uint64_t)fps_frames * 1000u + elapsed_ms / 2u) / elapsed_ms);
+            }
+            fps_frames = 0;
+            fps_timer_ms = now_ms;
+        }
     }
 
     game_shutdown(&game);
