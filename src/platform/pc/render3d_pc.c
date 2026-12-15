@@ -46,6 +46,35 @@ static int           g_pc_cull_state = -1;
 static int           g_pc_depth_mask = -1;
 static int           g_pc_tex_enabled = -1;
 static GLuint        g_pc_bound_tex = 0u;
+static bool          g_pc_va_active = false;
+static bool          g_pc_va_tex = false;
+
+static void pc_set_va(bool active, bool tex_coords) {
+    if (active != g_pc_va_active) {
+        if (active) {
+            glEnableClientState(GL_VERTEX_ARRAY);
+            glEnableClientState(GL_NORMAL_ARRAY);
+            glEnableClientState(GL_COLOR_ARRAY);
+        } else {
+            if (g_pc_va_tex) {
+                glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+                g_pc_va_tex = false;
+            }
+            glDisableClientState(GL_COLOR_ARRAY);
+            glDisableClientState(GL_NORMAL_ARRAY);
+            glDisableClientState(GL_VERTEX_ARRAY);
+        }
+        g_pc_va_active = active;
+    }
+    if (active && tex_coords != g_pc_va_tex) {
+        if (tex_coords) {
+            glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        } else {
+            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        }
+        g_pc_va_tex = tex_coords;
+    }
+}
 
 static void pc_set_lit(bool on) {
     int want = on ? 1 : 0;
@@ -195,6 +224,8 @@ bool r3d_init(void) {
     g_pc_depth_mask = 1;
     g_pc_tex_enabled = 0;
     g_pc_bound_tex = 0u;
+    g_pc_va_active = false;
+    g_pc_va_tex = false;
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -221,7 +252,7 @@ bool r3d_init(void) {
     if (gl_exts && strstr(gl_exts, "GL_EXT_texture_filter_anisotropic") != NULL) {
         GLfloat max_a = 1.0f;
         glGetFloatv(DCG_GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_a);
-        g_pc_aniso = (max_a > 4.0f) ? 4.0f : max_a;
+        g_pc_aniso = (max_a > 8.0f) ? 8.0f : max_a;
     }
 
     glEnable(GL_COLOR_MATERIAL);
@@ -483,26 +514,17 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
             color_stride = (GLsizei)sizeof(r3d_color_t);
         }
 
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_NORMAL_ARRAY);
-        glEnableClientState(GL_COLOR_ARRAY);
+        pc_set_va(true, has_tex);
         glVertexPointer(3, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].x);
         glNormalPointer(GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].nx);
         glColorPointer(4, GL_UNSIGNED_BYTE, color_stride, color_ptr);
         if (has_tex) {
-            glEnableClientState(GL_TEXTURE_COORD_ARRAY);
             glTexCoordPointer(2, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].u);
         }
 
         glDrawElements(GL_TRIANGLES, (GLsizei)mesh->index_count, GL_UNSIGNED_SHORT, mesh->indices);
-
-        if (has_tex) {
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-        }
-        glDisableClientState(GL_COLOR_ARRAY);
-        glDisableClientState(GL_NORMAL_ARRAY);
-        glDisableClientState(GL_VERTEX_ARRAY);
     } else {
+        pc_set_va(false, false);
         glBegin(GL_TRIANGLES);
         for (i = 0; i < mesh->index_count; ++i) {
             const r3d_vertex_t *v = &mesh->vertices[mesh->indices[i]];
@@ -522,6 +544,7 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
 }
 
 void r3d_begin_2d(void) {
+    pc_set_va(false, false);
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
