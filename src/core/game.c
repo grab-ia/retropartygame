@@ -93,6 +93,23 @@ static int menu_item_count(void) {
     return mg_registry_count() + 3;
 }
 
+static int cycle_party_rounds(int cur, int max_r, int dir) {
+    int opts[3];
+    int n = 0;
+    int i, idx = -1;
+    if (max_r >= 3) opts[n++] = 3;
+    if (max_r >= 5 && (n == 0 || opts[n - 1] != 5)) opts[n++] = 5;
+    if (n == 0 || opts[n - 1] != max_r) opts[n++] = max_r;
+    for (i = 0; i < n; ++i) {
+        if (opts[i] == cur) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) return max_r;
+    return opts[(idx + dir + n) % n];
+}
+
 static int count_human_players(const dcg_game_t *game) {
     int i, count = 0;
     int n = game->active_player_count;
@@ -173,11 +190,13 @@ static void start_minigame_index(dcg_game_t *game, int mg_idx, bool skip_intro) 
 
 void game_init(dcg_game_t *game, uint32_t seed) {
     int i;
+    int cnt = mg_registry_count();
     memset(game, 0, sizeof(*game));
     s_prev_stick_dir = 0u;
     s_stick_rep_timer = 0.0f;
     game->screen = SCREEN_TITLE;
     game->seed_counter = (seed != 0u) ? seed : 1u;
+    game->party_total_rounds = (cnt <= 16) ? cnt : 16;
 
     for (i = 0; i < DCG_MAX_PLAYERS; ++i) {
         game->players[i].index = (uint8_t)i;
@@ -212,21 +231,25 @@ bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intr
 
 void game_start_party_tour(dcg_game_t *game) {
     int cnt = mg_registry_count();
+    int max_rounds;
     int i;
     if (cnt <= 0) return;
 
+    max_rounds = (cnt <= 16) ? cnt : 16;
     reset_party_scores(game);
     game->party_mode = true;
     game->party_round = 0;
-    game->party_total_rounds = (cnt <= 16) ? cnt : 16;
-    for (i = 0; i < game->party_total_rounds; ++i) {
+    if (game->party_total_rounds < 1 || game->party_total_rounds > max_rounds) {
+        game->party_total_rounds = max_rounds;
+    }
+    for (i = 0; i < max_rounds; ++i) {
         game->party_order[i] = i;
     }
     {
         dcg_rng_t shuffle_rng;
         uint32_t seed = 0x9E3779B9u ^ ((++game->seed_counter) * 7919u);
         dcg_rng_seed(&shuffle_rng, seed ? seed : 1u);
-        for (i = game->party_total_rounds - 1; i > 0; --i) {
+        for (i = max_rounds - 1; i > 0; --i) {
             int j = dcg_rng_int(&shuffle_rng, 0, i);
             int tmp = game->party_order[i];
             game->party_order[i] = game->party_order[j];
@@ -321,7 +344,14 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
         if (game->menu_scroll > max_scroll) game->menu_scroll = max_scroll;
         if (game->menu_scroll < 0) game->menu_scroll = 0;
 
-        if (game->menu_cursor == mg_cnt + 1) {
+        if (game->menu_cursor == 0 && (nav & (DCG_BTN_LEFT | DCG_BTN_RIGHT))) {
+            int max_r = (mg_cnt <= 16) ? mg_cnt : 16;
+            int dir = (nav & DCG_BTN_LEFT) ? -1 : 1;
+            int cur_r = (game->party_total_rounds >= 1 && game->party_total_rounds <= max_r)
+                            ? game->party_total_rounds : max_r;
+            game->party_total_rounds = cycle_party_rounds(cur_r, max_r, dir);
+            audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.15f);
+        } else if (game->menu_cursor == mg_cnt + 1) {
             int cnt = game->active_player_count;
             if (nav & DCG_BTN_LEFT) {
                 game_set_player_count(game, (cnt > 2) ? (cnt - 1) : DCG_MAX_PLAYERS);
@@ -349,7 +379,8 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
                 game->party_mode = false;
                 start_minigame_index(game, game->menu_cursor - 1, false);
             }
-        } else if (pressed & DCG_BTN_B) {
+        }
+        if (pressed & DCG_BTN_B) {
             audio_play_sfx(SFX_MENU_MOVE, 0.5f, 0.8f);
             game->screen = SCREEN_TITLE;
             game->screen_timer = 0.0f;
@@ -370,6 +401,10 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
         }
         if (game->screen_timer >= 2.45f ||
             (game->screen_timer >= 0.45f && (pressed & (DCG_BTN_A | DCG_BTN_START)))) {
+            if (game->intro_countdown_stage < 3) {
+                game->intro_countdown_stage = 3;
+                audio_play_sfx(SFX_COUNTDOWN_GO, 0.9f, 1.0f);
+            }
             game->screen = SCREEN_MINIGAME_PLAY;
             game->screen_timer = 0.0f;
         }
@@ -717,11 +752,14 @@ void game_render(const dcg_game_t *game) {
         {
             float y = 84.0f;
             bool sel = (game->menu_cursor == 0);
+            int max_r = (mg_cnt <= 16) ? mg_cnt : 16;
+            int cur_r = (game->party_total_rounds >= 1 && game->party_total_rounds <= max_r)
+                            ? game->party_total_rounds : max_r;
             r3d_draw_rect_2d(54.0f, y, 532.0f, 40.0f,
                              sel ? r3d_rgba(255, 198, 40, 230) : r3d_rgba(18, 24, 52, 210));
             r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 40.0f, 2.0f,
                                      sel ? R3D_COLOR_WHITE : r3d_rgb(90, 120, 180));
-            snprintf(line, sizeof(line), "TOURNOI PARTY (%d MINI-JEUX)", mg_cnt);
+            snprintf(line, sizeof(line), "< TOURNOI PARTY (%d MANCHES) >", cur_r);
             r3d_draw_text_2d(74.0f, y + 12.0f, 1.75f,
                              sel ? R3D_COLOR_BLACK : R3D_COLOR_GOLD, line);
         }

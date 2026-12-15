@@ -328,11 +328,13 @@ static void test_sw_pipeline(void) {
             assert(max_b >= 20);
         }
 
-        /* Verify all_inside direct-screen path matches fallback path across all light kinds & VP cache updates */
+        /* Verify all_inside, no_near_clip, and full g_vcache fallback paths match across light kinds & VP cache */
         {
-            static sw_tri_rec_t ra, rb, rc;
+            static sw_tri_rec_t ra, rb, rc, r_edge;
             static r3d_vertex_t ext_verts[25];
+            static r3d_vertex_t edge_verts[25];
             r3d_mesh_t cube_ext = cube;
+            r3d_mesh_t cube_edge = cube;
             mat4_t m_nonuni2 = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
                                         vec3_make(0.0f, 0.4f, 0.0f),
                                         vec3_make(1.4f, 0.6f, 0.9f));
@@ -352,18 +354,27 @@ static void test_sw_pipeline(void) {
             assert(cube.vertex_count == 24u);
             memcpy(ext_verts, cube.vertices, 24u * sizeof(r3d_vertex_t));
             ext_verts[24] = ext_verts[0];
-            ext_verts[24].z = 12.0f; /* unreferenced vertex behind camera forces all_inside == false */
+            ext_verts[24].z = 12.0f; /* unreferenced vertex behind camera forces full g_vcache fallback */
             cube_ext.vertices = ext_verts;
             cube_ext.vertex_count = 25u;
 
+            memcpy(edge_verts, cube.vertices, 24u * sizeof(r3d_vertex_t));
+            edge_verts[24] = edge_verts[0];
+            edge_verts[24].x = -12.0f;
+            edge_verts[24].z = 0.0f; /* SW_OUT_LEFT set, SW_OUT_NEAR clear -> exercises no_near_clip */
+            cube_edge.vertices = edge_verts;
+            cube_edge.vertex_count = 25u;
+
             for (mi = 0; mi < 3; ++mi) {
                 for (pass = 0; pass < 3; ++pass) {
-                    ra.count = rb.count = 0;
+                    ra.count = rb.count = r_edge.count = 0;
                     sw_pipeline_transform_mesh(&cube, models[mi], &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
                                                flags_list[pass], 640.0f, 480.0f, rec_tri_cb, &ra);
+                    sw_pipeline_transform_mesh(&cube_edge, models[mi], &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
+                                               flags_list[pass], 640.0f, 480.0f, rec_tri_cb, &r_edge);
                     sw_pipeline_transform_mesh(&cube_ext, models[mi], &view, &proj, 0.2f, &light, R3D_COLOR_WHITE,
                                                flags_list[pass], 640.0f, 480.0f, rec_tri_cb, &rb);
-                    assert(ra.count > 0 && ra.count == rb.count);
+                    assert(ra.count > 0 && ra.count == rb.count && ra.count == r_edge.count);
                     for (ti = 0; ti < ra.count; ++ti) {
                         for (k = 0; k < 3; ++k) {
                             assert(fabsf(ra.tris[ti].v[k].sx - rb.tris[ti].v[k].sx) < 1e-4f);
@@ -374,6 +385,14 @@ static void test_sw_pipeline(void) {
                                    ra.tris[ti].v[k].b == rb.tris[ti].v[k].b &&
                                    ra.tris[ti].v[k].a == rb.tris[ti].v[k].a &&
                                    ra.tris[ti].v[k].spec == rb.tris[ti].v[k].spec);
+                            assert(fabsf(ra.tris[ti].v[k].sx - r_edge.tris[ti].v[k].sx) < 1e-4f);
+                            assert(fabsf(ra.tris[ti].v[k].sy - r_edge.tris[ti].v[k].sy) < 1e-4f);
+                            assert(fabsf(ra.tris[ti].v[k].inv_w - r_edge.tris[ti].v[k].inv_w) < 1e-6f);
+                            assert(r_edge.tris[ti].v[k].r == rb.tris[ti].v[k].r &&
+                                   r_edge.tris[ti].v[k].g == rb.tris[ti].v[k].g &&
+                                   r_edge.tris[ti].v[k].b == rb.tris[ti].v[k].b &&
+                                   r_edge.tris[ti].v[k].a == rb.tris[ti].v[k].a &&
+                                   r_edge.tris[ti].v[k].spec == rb.tris[ti].v[k].spec);
                         }
                     }
                 }
@@ -786,7 +805,53 @@ static void test_minigame_and_party_tour_sim(void) {
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.active_player_count == 7);
         game_render(&game);
-        printf("[PASS] analog stick menu navigation verified\n");
+
+        /* Pressing B on player-count row returns cleanly to SCREEN_TITLE */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_B, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_TITLE);
+
+        /* Re-enter menu on fresh state (cursor 0) and cycle Party Tour rounds: max -> 3 -> 5 -> 3 */
+        game_init(&game, 0x778899ABu);
+        input_init(&in);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MENU && game.menu_cursor == 0 && game.party_total_rounds == ((cnt <= 16) ? cnt : 16));
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_RIGHT, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.party_total_rounds == 3);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_RIGHT, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.party_total_rounds == 5);
+        game_render(&game);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_LEFT, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.party_total_rounds == 3);
+
+        /* Launch 3-round Party Tour: early skip in intro sets countdown_stage == 3, 3 rounds reach SCREEN_PODIUM */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MINIGAME_INTRO && game.party_mode && game.party_total_rounds == 3);
+        assert(game.party_order[0] != game.party_order[1] && game.party_order[1] != game.party_order[2] &&
+               game.party_order[0] != game.party_order[2]);
+        for (tick = 0; tick < 30; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        assert(game.screen == SCREEN_MINIGAME_INTRO && game.intro_countdown_stage < 3);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MINIGAME_PLAY && game.intro_countdown_stage == 3);
+        for (tick = 0; tick < 12000; ++tick) {
+            uint32_t btn = (tick & 1) ? 0u : DCG_BTN_A;
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            if (game.screen == SCREEN_PODIUM) break;
+        }
+        assert(game.screen == SCREEN_PODIUM && game.party_round == 3);
+        printf("[PASS] analog stick menu, selectable 3/5/10-round Party Tour & B/skip fixes verified\n");
     }
 
     /* #90: verify grounded walking in laser_sweep and cyber_dodge never levitates fighters */

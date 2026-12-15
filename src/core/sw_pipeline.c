@@ -525,7 +525,9 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
                                         const sw_light_ctx_t *lc,
                                         float half_w,
                                         float half_h,
-                                        sw_screen_vert_t *sv) {
+                                        bool check_far,
+                                        sw_screen_vert_t *sv,
+                                        uint8_t *out_oc) {
     float cx, cy, cw, inv_w;
     float base_r, base_g, base_b, base_a;
 #ifdef DCG_PLATFORM_DC
@@ -535,17 +537,32 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
     cy = v->y;
     cw = 1.0f;
     mat_trans_nodiv(cx, cy, cz, cw);
-    /* cz is unused on all_inside: pre_cull_aabb already proved -cw <= cz <= cw
-     * and cw >= eps_near, and PowerVR2 sorts depth directly via inv_w = 1/cw. */
+#else
+    const float *m = mvp->m;
+    float vx = v->x, vy = v->y, vz = v->z;
+    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+    if (out_oc) {
+        uint8_t oc = 0u;
+        if (cx < -cw) oc |= SW_OUT_LEFT;
+        if (cx >  cw) oc |= SW_OUT_RIGHT;
+        if (cy < -cw) oc |= SW_OUT_BOTTOM;
+        if (cy >  cw) oc |= SW_OUT_TOP;
+        if (check_far) {
+#ifndef DCG_PLATFORM_DC
+            float cz = m[2] * vx + m[6] * vy + m[10] * vz + m[14];
+#endif
+            if (cz > cw) oc |= SW_OUT_FAR;
+        }
+        *out_oc = oc;
+    }
+#ifdef DCG_PLATFORM_DC
+    /* cz is unused on all_inside and when !check_far: PowerVR2 sorts via inv_w = 1/cw. */
     (void)cz;
 #else
-    {
-        const float *m = mvp->m;
-        float vx = v->x, vy = v->y, vz = v->z;
-        cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
-        cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
-        cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
-    }
+    (void)check_far;
 #endif
     inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
     base_r = (float)v->color.r * lc->tint_r;
@@ -672,10 +689,9 @@ static bool project_and_emit_tri(const sw_clip_vert_t *v0,
     /* Screen space has Y pointing down, so CCW front faces in NDC have area2 < 0 */
     area2 = (st.v[1].sx - st.v[0].sx) * (st.v[2].sy - st.v[0].sy) -
             (st.v[1].sy - st.v[0].sy) * (st.v[2].sx - st.v[0].sx);
-    if (dcg_absf(area2) < 0.05f) {
-        return false;
-    }
-    if (!double_sided && area2 > 0.0f) {
+    if (!double_sided) {
+        if (area2 > -0.05f) return false;
+    } else if (area2 > -0.05f && area2 < 0.05f) {
         return false;
     }
 
@@ -693,10 +709,9 @@ static bool emit_cached_screen_tri(const sw_screen_vert_t *s0,
                   (s1->sy - s0->sy) * (s2->sx - s0->sx);
     sw_tri_t st;
 
-    if (dcg_absf(area2) < 0.05f) {
-        return false;
-    }
-    if (!double_sided && area2 > 0.0f) {
+    if (!double_sided) {
+        if (area2 > -0.05f) return false;
+    } else if (area2 > -0.05f && area2 < 0.05f) {
         return false;
     }
     st.v[0] = *s0;
@@ -892,10 +907,71 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                     sv->a = clamp_u8((float)v->color.a * tint_a);
                     sv->spec = 0u;
                 }
+            } else if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
+                const float tint_r = lc.tint_r;
+                const float tint_g = lc.tint_g;
+                const float tint_b = lc.tint_b;
+                const float tint_a = lc.tint_a;
+                const float amb_r = lc.amb_r;
+                const float amb_g = lc.amb_g;
+                const float amb_b = lc.amb_b;
+                const float dif_r = lc.dif_r;
+                const float dif_g = lc.dif_g;
+                const float dif_b = lc.dif_b;
+                const float lx = lc.l_obj.x, ly = lc.l_obj.y, lz = lc.l_obj.z;
+                const float fx = lc.fill_obj.x, fy = lc.fill_obj.y, fz = lc.fill_obj.z;
+                const float hx = lc.spec_h_obj.x, hy = lc.spec_h_obj.y, hz = lc.spec_h_obj.z;
+#ifndef DCG_PLATFORM_DC
+                const float *m = mvp.m;
+#endif
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    const r3d_vertex_t *v = &mesh->vertices[vi];
+                    sw_screen_vert_t *sv = &g_vscreen[vi];
+                    float cx, cy, cw, inv_w;
+                    float ndotl, ndotf, lr, lg, lb, nh;
+#ifdef DCG_PLATFORM_DC
+                    float cz = v->z;
+                    cx = v->x;
+                    cy = v->y;
+                    cw = 1.0f;
+                    mat_trans_nodiv(cx, cy, cz, cw);
+                    (void)cz;
+#else
+                    float vx = v->x, vy = v->y, vz = v->z;
+                    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+                    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+                    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+                    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+                    ndotl = sw_dot3(v->nx, v->ny, v->nz, lx, ly, lz);
+                    ndotf = sw_dot3(v->nx, v->ny, v->nz, fx, fy, fz);
+                    if (ndotl < 0.0f) ndotl = 0.0f;
+                    if (ndotf < 0.0f) ndotf = 0.0f;
+                    lr = amb_r + dif_r * ndotl + SW_FILL_R * ndotf; if (lr > 1.0f) lr = 1.0f;
+                    lg = amb_g + dif_g * ndotl + SW_FILL_G * ndotf; if (lg > 1.0f) lg = 1.0f;
+                    lb = amb_b + dif_b * ndotl + SW_FILL_B * ndotf; if (lb > 1.0f) lb = 1.0f;
+                    sv->sx = (cx * inv_w + 1.0f) * half_w;
+                    sv->sy = (1.0f - cy * inv_w) * half_h;
+                    sv->inv_w = inv_w;
+                    sv->u = v->u;
+                    sv->v = v->v;
+                    sv->r = clamp_u8(((float)v->color.r * tint_r) * lr);
+                    sv->g = clamp_u8(((float)v->color.g * tint_g) * lg);
+                    sv->b = clamp_u8(((float)v->color.b * tint_b) * lb);
+                    sv->a = clamp_u8((float)v->color.a * tint_a);
+                    nh = sw_dot3(v->nx, v->ny, v->nz, hx, hy, hz);
+                    if (nh > 0.0f) {
+                        float n2 = nh * nh;
+                        uint32_t sp = (uint32_t)clamp_u8(n2 * n2 * 160.0f);
+                        sv->spec = (sp << 16) | (sp << 8) | sp;
+                    } else {
+                        sv->spec = 0u;
+                    }
+                }
             } else {
                 for (vi = 0; vi < mesh->vertex_count; ++vi) {
                     transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
-                                                half_w, half_h, &g_vscreen[vi]);
+                                                half_w, half_h, false, &g_vscreen[vi], NULL);
                 }
             }
             for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
@@ -903,6 +979,31 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
                 uint16_t i1 = mesh->indices[idx + 1u];
                 uint16_t i2 = mesh->indices[idx + 2u];
                 if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
+                    continue;
+                }
+                if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
+                                           double_sided, emit, user)) {
+                    ++emitted;
+                }
+            }
+            return emitted;
+        }
+
+        if ((aabb_or & SW_OUT_NEAR) == 0u) {
+            bool check_far = (aabb_or & SW_OUT_FAR) != 0u;
+            for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                            half_w, half_h, check_far,
+                                            &g_vscreen[vi], &g_vout[vi]);
+            }
+            for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
+                uint16_t i0 = mesh->indices[idx + 0u];
+                uint16_t i1 = mesh->indices[idx + 1u];
+                uint16_t i2 = mesh->indices[idx + 2u];
+                if (i0 >= mesh->vertex_count || i1 >= mesh->vertex_count || i2 >= mesh->vertex_count) {
+                    continue;
+                }
+                if ((g_vout[i0] & g_vout[i1] & g_vout[i2]) != 0u) {
                     continue;
                 }
                 if (emit_cached_screen_tri(&g_vscreen[i0], &g_vscreen[i1], &g_vscreen[i2],
