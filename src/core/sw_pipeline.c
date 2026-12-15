@@ -4,6 +4,7 @@
 #include <string.h>
 #ifdef DCG_PLATFORM_DC
 #include <dc/fmath.h>
+#include <dc/matrix.h>
 #endif
 
 static float sw_rsqrtf(float x) {
@@ -11,6 +12,14 @@ static float sw_rsqrtf(float x) {
     return frsqrt(x);
 #else
     return 1.0f / sqrtf(x);
+#endif
+}
+
+static float sw_dot3(float ax, float ay, float az, float bx, float by, float bz) {
+#ifdef DCG_PLATFORM_DC
+    return fipr(ax, ay, az, 0.0f, bx, by, bz, 0.0f);
+#else
+    return ax * bx + ay * by + az * bz;
 #endif
 }
 
@@ -73,6 +82,11 @@ static mat4_t g_cached_proj;
 static mat4_t g_cached_vp;
 static vec3_t g_cached_vw;
 static bool   g_cached_vp_valid = false;
+#ifdef DCG_PLATFORM_DC
+static matrix_t g_dc_vp    __attribute__((aligned(32)));
+static matrix_t g_dc_model __attribute__((aligned(32)));
+static matrix_t g_dc_mvp   __attribute__((aligned(32)));
+#endif
 
 static vec3_t g_cached_raw_ldir;
 static vec3_t g_cached_light_dir;
@@ -391,15 +405,26 @@ static void transform_one_vertex(const r3d_vertex_t *v,
                                  bool check_outcode,
                                  sw_clip_vert_t *out_cv,
                                  uint8_t *out_oc) {
-    vec4_t pos4;
     vec4_t clip;
     float base_r, base_g, base_b, base_a;
 
-    pos4.x = v->x;
-    pos4.y = v->y;
-    pos4.z = v->z;
-    pos4.w = 1.0f;
-    clip = mat4_mul_vec4(mvp, pos4);
+#ifdef DCG_PLATFORM_DC
+    (void)mvp;
+    clip.x = v->x;
+    clip.y = v->y;
+    clip.z = v->z;
+    clip.w = 1.0f;
+    mat_trans_nodiv(clip.x, clip.y, clip.z, clip.w);
+#else
+    {
+        vec4_t pos4;
+        pos4.x = v->x;
+        pos4.y = v->y;
+        pos4.z = v->z;
+        pos4.w = 1.0f;
+        clip = mat4_mul_vec4(mvp, pos4);
+    }
+#endif
 
     base_r = (float)v->color.r * lc->tint_r;
     base_g = (float)v->color.g * lc->tint_g;
@@ -412,17 +437,16 @@ static void transform_one_vertex(const r3d_vertex_t *v,
         float lr, lg, lb;
 
         if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-            ndotl = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
-            ndotf = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            ndotl = sw_dot3(v->nx, v->ny, v->nz, lc->l_obj.x, lc->l_obj.y, lc->l_obj.z);
+            ndotf = sw_dot3(v->nx, v->ny, v->nz, lc->fill_obj.x, lc->fill_obj.y, lc->fill_obj.z);
             if (ndotl < 0.0f) ndotl = 0.0f;
             if (ndotf < 0.0f) ndotf = 0.0f;
         } else if (lc->kind == SW_LIGHT_ORTHO) {
-            float dot_l = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
-            float dot_f = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            float dot_l = sw_dot3(v->nx, v->ny, v->nz, lc->l_obj.x, lc->l_obj.y, lc->l_obj.z);
+            float dot_f = sw_dot3(v->nx, v->ny, v->nz, lc->fill_obj.x, lc->fill_obj.y, lc->fill_obj.z);
             if (dot_l > 0.0f || dot_f > 0.0f) {
-                float len2 = v->nx * v->nx * lc->s2.x +
-                             v->ny * v->ny * lc->s2.y +
-                             v->nz * v->nz * lc->s2.z;
+                float len2 = sw_dot3(v->nx * v->nx, v->ny * v->ny, v->nz * v->nz,
+                                     lc->s2.x, lc->s2.y, lc->s2.z);
                 if (len2 > 1e-12f) {
                     float inv_len = sw_rsqrtf(len2);
                     if (dot_l > 0.0f) ndotl = dot_l * inv_len;
@@ -431,10 +455,10 @@ static void transform_one_vertex(const r3d_vertex_t *v,
             }
         } else {
             vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
-            float dot_l = wn.x * lc->light_dir.x + wn.y * lc->light_dir.y + wn.z * lc->light_dir.z;
-            float dot_f = wn.x * lc->fill_dir.x + wn.y * lc->fill_dir.y + wn.z * lc->fill_dir.z;
+            float dot_l = sw_dot3(wn.x, wn.y, wn.z, lc->light_dir.x, lc->light_dir.y, lc->light_dir.z);
+            float dot_f = sw_dot3(wn.x, wn.y, wn.z, lc->fill_dir.x, lc->fill_dir.y, lc->fill_dir.z);
             if (dot_l > 0.0f || dot_f > 0.0f) {
-                float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
+                float len2 = sw_dot3(wn.x, wn.y, wn.z, wn.x, wn.y, wn.z);
                 if (len2 > 1e-12f) {
                     float inv_len = sw_rsqrtf(len2);
                     if (dot_l > 0.0f) ndotl = dot_l * inv_len;
@@ -465,22 +489,21 @@ static void transform_one_vertex(const r3d_vertex_t *v,
     if (lc->spec_on) {
         float nh = 0.0f;
         if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-            nh = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            nh = sw_dot3(v->nx, v->ny, v->nz, lc->spec_h_obj.x, lc->spec_h_obj.y, lc->spec_h_obj.z);
         } else if (lc->kind == SW_LIGHT_ORTHO) {
-            float dot_h = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            float dot_h = sw_dot3(v->nx, v->ny, v->nz, lc->spec_h_obj.x, lc->spec_h_obj.y, lc->spec_h_obj.z);
             if (dot_h > 0.0f) {
-                float len2 = v->nx * v->nx * lc->inv_s2.x +
-                             v->ny * v->ny * lc->inv_s2.y +
-                             v->nz * v->nz * lc->inv_s2.z;
+                float len2 = sw_dot3(v->nx * v->nx, v->ny * v->ny, v->nz * v->nz,
+                                     lc->inv_s2.x, lc->inv_s2.y, lc->inv_s2.z);
                 if (len2 > 1e-12f) {
                     nh = dot_h * sw_rsqrtf(len2);
                 }
             }
         } else {
             vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
-            float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
+            float len2 = sw_dot3(nv.x, nv.y, nv.z, nv.x, nv.y, nv.z);
             if (len2 > 1e-12f) {
-                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) * sw_rsqrtf(len2);
+                nh = sw_dot3(nv.x, nv.y, nv.z, lc->spec_h.x, lc->spec_h.y, lc->spec_h.z) * sw_rsqrtf(len2);
             }
         }
         if (nh > 0.0f) {
@@ -499,16 +522,30 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
                                         float half_w,
                                         float half_h,
                                         sw_screen_vert_t *sv) {
-    const float *m = mvp->m;
-    float vx = v->x, vy = v->y, vz = v->z;
-    float cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
-    float cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
-    float cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
-    float inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
-    float base_r = (float)v->color.r * lc->tint_r;
-    float base_g = (float)v->color.g * lc->tint_g;
-    float base_b = (float)v->color.b * lc->tint_b;
-    float base_a = (float)v->color.a * lc->tint_a;
+    float cx, cy, cw, inv_w;
+    float base_r, base_g, base_b, base_a;
+#ifdef DCG_PLATFORM_DC
+    float cz = v->z;
+    (void)mvp;
+    cx = v->x;
+    cy = v->y;
+    cw = 1.0f;
+    mat_trans_nodiv(cx, cy, cz, cw);
+    (void)cz;
+#else
+    {
+        const float *m = mvp->m;
+        float vx = v->x, vy = v->y, vz = v->z;
+        cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+        cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+        cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+    }
+#endif
+    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+    base_r = (float)v->color.r * lc->tint_r;
+    base_g = (float)v->color.g * lc->tint_g;
+    base_b = (float)v->color.b * lc->tint_b;
+    base_a = (float)v->color.a * lc->tint_a;
 
     if (lc->kind != SW_LIGHT_UNLIT) {
         float ndotl = 0.0f;
@@ -516,17 +553,16 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
         float lr, lg, lb;
 
         if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-            ndotl = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
-            ndotf = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            ndotl = sw_dot3(v->nx, v->ny, v->nz, lc->l_obj.x, lc->l_obj.y, lc->l_obj.z);
+            ndotf = sw_dot3(v->nx, v->ny, v->nz, lc->fill_obj.x, lc->fill_obj.y, lc->fill_obj.z);
             if (ndotl < 0.0f) ndotl = 0.0f;
             if (ndotf < 0.0f) ndotf = 0.0f;
         } else if (lc->kind == SW_LIGHT_ORTHO) {
-            float dot_l = v->nx * lc->l_obj.x + v->ny * lc->l_obj.y + v->nz * lc->l_obj.z;
-            float dot_f = v->nx * lc->fill_obj.x + v->ny * lc->fill_obj.y + v->nz * lc->fill_obj.z;
+            float dot_l = sw_dot3(v->nx, v->ny, v->nz, lc->l_obj.x, lc->l_obj.y, lc->l_obj.z);
+            float dot_f = sw_dot3(v->nx, v->ny, v->nz, lc->fill_obj.x, lc->fill_obj.y, lc->fill_obj.z);
             if (dot_l > 0.0f || dot_f > 0.0f) {
-                float len2 = v->nx * v->nx * lc->s2.x +
-                             v->ny * v->ny * lc->s2.y +
-                             v->nz * v->nz * lc->s2.z;
+                float len2 = sw_dot3(v->nx * v->nx, v->ny * v->ny, v->nz * v->nz,
+                                     lc->s2.x, lc->s2.y, lc->s2.z);
                 if (len2 > 1e-12f) {
                     float inv_len = sw_rsqrtf(len2);
                     if (dot_l > 0.0f) ndotl = dot_l * inv_len;
@@ -535,10 +571,10 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
             }
         } else {
             vec3_t wn = mat4_transform_dir(model, vec3_make(v->nx, v->ny, v->nz));
-            float dot_l = wn.x * lc->light_dir.x + wn.y * lc->light_dir.y + wn.z * lc->light_dir.z;
-            float dot_f = wn.x * lc->fill_dir.x + wn.y * lc->fill_dir.y + wn.z * lc->fill_dir.z;
+            float dot_l = sw_dot3(wn.x, wn.y, wn.z, lc->light_dir.x, lc->light_dir.y, lc->light_dir.z);
+            float dot_f = sw_dot3(wn.x, wn.y, wn.z, lc->fill_dir.x, lc->fill_dir.y, lc->fill_dir.z);
             if (dot_l > 0.0f || dot_f > 0.0f) {
-                float len2 = wn.x * wn.x + wn.y * wn.y + wn.z * wn.z;
+                float len2 = sw_dot3(wn.x, wn.y, wn.z, wn.x, wn.y, wn.z);
                 if (len2 > 1e-12f) {
                     float inv_len = sw_rsqrtf(len2);
                     if (dot_l > 0.0f) ndotl = dot_l * inv_len;
@@ -567,22 +603,21 @@ static void transform_one_screen_vertex(const r3d_vertex_t *v,
     if (lc->spec_on) {
         float nh = 0.0f;
         if (lc->kind == SW_LIGHT_OBJ_UNIFORM_UNIT) {
-            nh = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            nh = sw_dot3(v->nx, v->ny, v->nz, lc->spec_h_obj.x, lc->spec_h_obj.y, lc->spec_h_obj.z);
         } else if (lc->kind == SW_LIGHT_ORTHO) {
-            float dot_h = v->nx * lc->spec_h_obj.x + v->ny * lc->spec_h_obj.y + v->nz * lc->spec_h_obj.z;
+            float dot_h = sw_dot3(v->nx, v->ny, v->nz, lc->spec_h_obj.x, lc->spec_h_obj.y, lc->spec_h_obj.z);
             if (dot_h > 0.0f) {
-                float len2 = v->nx * v->nx * lc->inv_s2.x +
-                             v->ny * v->ny * lc->inv_s2.y +
-                             v->nz * v->nz * lc->inv_s2.z;
+                float len2 = sw_dot3(v->nx * v->nx, v->ny * v->ny, v->nz * v->nz,
+                                     lc->inv_s2.x, lc->inv_s2.y, lc->inv_s2.z);
                 if (len2 > 1e-12f) {
                     nh = dot_h * sw_rsqrtf(len2);
                 }
             }
         } else {
             vec3_t nv = mat4_transform_dir(lc->mv, vec3_make(v->nx, v->ny, v->nz));
-            float len2 = nv.x * nv.x + nv.y * nv.y + nv.z * nv.z;
+            float len2 = sw_dot3(nv.x, nv.y, nv.z, nv.x, nv.y, nv.z);
             if (len2 > 1e-12f) {
-                nh = (nv.x * lc->spec_h.x + nv.y * lc->spec_h.y + nv.z * lc->spec_h.z) * sw_rsqrtf(len2);
+                nh = sw_dot3(nv.x, nv.y, nv.z, lc->spec_h.x, lc->spec_h.y, lc->spec_h.z) * sw_rsqrtf(len2);
             }
         }
         if (nh > 0.0f) {
@@ -702,9 +737,20 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
         g_cached_proj = *proj;
         g_cached_vp   = mat4_mul(*proj, *view);
         g_cached_vw   = vec3_norm(vec3_make(view->m[2], view->m[6], view->m[10]));
+#ifdef DCG_PLATFORM_DC
+        memcpy(g_dc_vp, g_cached_vp.m, sizeof(g_dc_vp));
+#endif
         g_cached_vp_valid = true;
     }
+#ifdef DCG_PLATFORM_DC
+    memcpy(g_dc_model, model->m, sizeof(g_dc_model));
+    mat_load(&g_dc_vp);
+    mat_apply(&g_dc_model);
+    mat_store(&g_dc_mvp);
+    memcpy(mvp.m, g_dc_mvp, sizeof(mvp.m));
+#else
     mvp = mat4_mul(g_cached_vp, *model);
+#endif
 
     meta = get_mesh_meta(mesh);
     pre_cull_aabb(&mvp, meta->bmin, meta->bmax, eps_near, &aabb_and, &aabb_or);

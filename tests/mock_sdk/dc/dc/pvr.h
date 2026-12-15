@@ -61,8 +61,11 @@ typedef void *pvr_ptr_t;
 #define PVR_DEPTHWRITE_DISABLE 1
 
 /* Source : KallistiOS master, kernel/arch/dreamcast/include/dc/pvr/pvr_legacy.h
- * (inclus via dc/pvr.h : #define PVR_SPECULAR_DISABLE 0, #define PVR_SPECULAR_ENABLE 1 ;
- * confirmé en CI dreamcast run 49167887833). */
+ * (inclus via dc/pvr.h : #define PVR_SPECULAR_DISABLE 0, #define PVR_SPECULAR_ENABLE 1,
+ * #define PVR_CLRCLAMP_DISABLE 0, #define PVR_CLRCLAMP_ENABLE 1 ;
+ * confirmé en CI dreamcast run 49167887833 & docs KOS). */
+#define PVR_CLRCLAMP_DISABLE   0
+#define PVR_CLRCLAMP_ENABLE    1
 #define PVR_SPECULAR_DISABLE   0
 #define PVR_SPECULAR_ENABLE    1
 
