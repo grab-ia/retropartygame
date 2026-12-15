@@ -279,7 +279,7 @@ static r3d_mesh_t create_lathe_mesh(int segs, int rings,
 }
 
 static r3d_mesh_t create_fighter_head_mesh(void) {
-    const int sl = 10, st = 4;
+    const int sl = 8, st = 4;
     r3d_mesh_t m = alloc_mesh_exact((uint16_t)((sl + 1) * (st + 1)), (uint16_t)(sl * st * 6));
     uint16_t vi = 0, ii = 0;
     int j, i;
@@ -308,7 +308,7 @@ static r3d_mesh_t create_fighter_head_mesh(void) {
 
 static r3d_mesh_t create_fighter_visor_mesh(void) {
     /* Visiere panoramique incurvee autour de +Z (-56..+56 deg) avec rebord ferme */
-    const int segs = 6;
+    const int segs = 4;
     const float half_ang = 0.98f;
     r3d_mesh_t m = alloc_mesh_exact((uint16_t)((segs + 1) * 4), (uint16_t)(segs * 18));
     uint16_t ii = 0;
@@ -350,21 +350,21 @@ static r3d_mesh_t create_crate_mesh(void) {
 bool r3d_assets_init(void) {
     /* Tampon static unique 64 Ko (< 16 Ko limite de pile KOS/PS2, #43). */
     static uint8_t buf128[128 * 128 * 4];
-    static const float torso_y[5]  = { -0.38f, -0.15f, 0.08f, 0.30f, 0.42f };
-    static const float torso_r[5]  = {  0.27f,  0.24f, 0.35f, 0.42f, 0.19f };
-    static const float torso_v[5]  = {  0.72f,  0.52f, 0.34f, 0.14f, 0.02f };
-    static const float limb_y[4]   = { -0.22f, -0.10f, 0.04f, 0.18f };
-    static const float limb_r[4]   = {  0.16f,  0.13f, 0.11f, 0.10f };
-    static const float limb_v[4]   = {  0.72f,  0.62f, 0.54f, 0.46f };
-    static const float pack_y[3]   = { -0.22f,  0.00f, 0.22f };
-    static const float pack_r[3]   = {  0.22f,  0.25f, 0.17f };
-    static const float pack_v[3]   = {  1.00f,  0.50f, 0.00f };
+    static const float torso_y[4]  = { -0.38f, -0.10f, 0.24f, 0.42f };
+    static const float torso_r[4]  = {  0.27f,  0.26f, 0.42f, 0.19f };
+    static const float torso_v[4]  = {  0.72f,  0.48f, 0.16f, 0.02f };
+    static const float limb_y[3]   = { -0.22f, -0.02f, 0.18f };
+    static const float limb_r[3]   = {  0.15f,  0.12f, 0.10f };
+    static const float limb_v[3]   = {  0.72f,  0.59f, 0.46f };
+    static const float pack_y[2]   = { -0.22f,  0.22f };
+    static const float pack_r[2]   = {  0.24f,  0.18f };
+    static const float pack_v[2]   = {  1.00f,  0.00f };
     static const float pil_y[6]    = { -1.00f, -0.78f, -0.66f, 0.66f, 0.78f, 1.00f };
     static const float pil_r[6]    = {  1.00f,  1.00f,  0.66f, 0.62f, 0.98f, 0.98f };
     static const float pil_v[6]    = {  2.00f,  1.75f,  1.50f, 0.50f, 0.25f, 0.00f };
-    static const float dome_y[6]   = { -0.12f,  0.12f,  0.38f, 0.64f, 0.86f, 1.00f };
-    static const float dome_r[6]   = {  0.99f,  0.99f,  0.92f, 0.76f, 0.50f, 0.02f };
-    static const float dome_v[6]   = {  1.00f,  0.86f,  0.64f, 0.42f, 0.20f, 0.00f };
+    static const float dome_y[5]   = { -0.12f,  0.20f,  0.56f, 0.84f, 1.00f };
+    static const float dome_r[5]   = {  0.99f,  0.97f,  0.82f, 0.52f, 0.02f };
+    static const float dome_v[5]   = {  1.00f,  0.78f,  0.48f, 0.20f, 0.00f };
 
     if (g_assets.initialized) {
         return true;
@@ -383,21 +383,21 @@ bool r3d_assets_init(void) {
     g_assets.tex_sky           = R3D_TEX_NONE;
 
     g_assets.mesh_cube          = mesh_create_cube();
-    g_assets.mesh_cylinder      = mesh_create_cylinder(12);
-    g_assets.mesh_sphere        = mesh_create_sphere(12, 8);
-    g_assets.mesh_cone          = mesh_create_cone(12);
-    g_assets.mesh_disc          = mesh_create_disc(18);
-    g_assets.mesh_ring          = mesh_create_ring(20, 0.84f, 1.0f);
+    g_assets.mesh_cylinder      = mesh_create_cylinder(10);
+    g_assets.mesh_sphere        = mesh_create_sphere(10, 6);
+    g_assets.mesh_cone          = mesh_create_cone(10);
+    g_assets.mesh_disc          = mesh_create_disc(12);
+    g_assets.mesh_ring          = mesh_create_ring(16, 0.84f, 1.0f);
     g_assets.mesh_star          = mesh_create_star();
     g_assets.mesh_ship          = mesh_create_ship();
     g_assets.mesh_trophy        = mesh_create_trophy();
-    g_assets.mesh_fighter_torso = create_lathe_mesh(8, 5, torso_y, torso_r, torso_v, 1.0f, -0.25f, 0.82f, true, true, false);
+    g_assets.mesh_fighter_torso = create_lathe_mesh(8, 4, torso_y, torso_r, torso_v, 1.0f, -0.25f, 0.82f, true, true, false);
     g_assets.mesh_fighter_head  = create_fighter_head_mesh();
     g_assets.mesh_fighter_visor = create_fighter_visor_mesh();
-    g_assets.mesh_fighter_limb  = create_lathe_mesh(8, 4, limb_y, limb_r, limb_v, 1.0f, -0.25f, 1.18f, true, true, false);
-    g_assets.mesh_fighter_pack  = create_lathe_mesh(6, 3, pack_y, pack_r, pack_v, 1.0f, -0.25f, 0.62f, true, true, false);
-    g_assets.mesh_pillar        = create_lathe_mesh(8, 6, pil_y, pil_r, pil_v, 2.0f, 0.0f, 1.0f, true, true, false);
-    g_assets.mesh_dome          = create_lathe_mesh(12, 6, dome_y, dome_r, dome_v, 2.0f, 0.0f, 1.0f, false, false, true);
+    g_assets.mesh_fighter_limb  = create_lathe_mesh(6, 3, limb_y, limb_r, limb_v, 1.0f, -0.25f, 1.18f, true, true, false);
+    g_assets.mesh_fighter_pack  = create_lathe_mesh(5, 2, pack_y, pack_r, pack_v, 1.0f, -0.25f, 0.62f, true, true, false);
+    g_assets.mesh_pillar        = create_lathe_mesh(6, 6, pil_y, pil_r, pil_v, 2.0f, 0.0f, 1.0f, true, true, false);
+    g_assets.mesh_dome          = create_lathe_mesh(10, 5, dome_y, dome_r, dome_v, 2.0f, 0.0f, 1.0f, false, false, true);
     g_assets.mesh_crate         = create_crate_mesh();
 
     tex_gen_checker_64(buf128, r3d_rgb(220, 228, 240), r3d_rgb(138, 154, 184), 16);
@@ -633,24 +633,24 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Left & right articulated boots (sole at local y = 0) */
+    /* Left & right articulated boots (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
     part = mat4_trs(vec3_make(-0.17f, 0.22f, gait * 0.16f),
                     vec3_make(gait * 0.35f, 0.0f, 0.0f),
-                    vec3_make(0.95f, 1.0f, 1.0f));
+                    vec3_make(1.0f, 1.0f, 1.0f));
     m = mat4_mul(body_m, part);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
     part = mat4_trs(vec3_make(0.17f, 0.22f, -gait * 0.16f),
                     vec3_make(-gait * 0.35f, 0.0f, 0.0f),
-                    vec3_make(0.95f, 1.0f, 1.0f));
+                    vec3_make(1.0f, 1.0f, 1.0f));
     m = mat4_mul(body_m, part);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
     /* Textured armored torso */
-    part = mat4_trs(vec3_make(0.0f, 0.62f, 0.0f),
-                    vec3_make(0.0f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    m = body_m;
+    m.m[12] += body_m.m[4] * 0.62f;
+    m.m[13] += body_m.m[5] * 0.62f;
+    m.m[14] += body_m.m[6] * 0.62f;
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     /* Metallic backpack / thruster pack on -Z */
@@ -660,30 +660,29 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     m = mat4_mul(body_m, part);
     r3d_draw_mesh(&a->mesh_fighter_pack, &m, pack_c, a->tex_metal, R3D_FLAG_NONE);
 
-    /* Left & right swinging gauntlets / arms */
+    /* Left & right swinging gauntlets / arms (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
     part = mat4_trs(vec3_make(-0.44f, 0.66f, -gait * 0.14f),
                     vec3_make(-gait * 0.45f, 0.0f, 0.12f),
-                    vec3_make(0.75f, 0.90f, 0.72f));
+                    vec3_make(0.80f, 0.80f, 0.80f));
     m = mat4_mul(body_m, part);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     part = mat4_trs(vec3_make(0.44f, 0.66f, gait * 0.14f),
                     vec3_make(gait * 0.45f, 0.0f, -0.12f),
-                    vec3_make(0.75f, 0.90f, 0.72f));
+                    vec3_make(0.80f, 0.80f, 0.80f));
     m = mat4_mul(body_m, part);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     /* Sculpted helmet head + curved specular panoramic visor */
-    part = mat4_trs(vec3_make(0.0f, 1.22f, 0.0f),
-                    vec3_make(0.0f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    m = body_m;
+    m.m[12] += body_m.m[4] * 1.22f;
+    m.m[13] += body_m.m[5] * 1.22f;
+    m.m[14] += body_m.m[6] * 1.22f;
     r3d_draw_mesh(&a->mesh_fighter_head, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
-    part = mat4_trs(vec3_make(0.0f, 1.22f, 0.01f),
-                    vec3_make(0.0f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    m.m[12] += body_m.m[8]  * 0.01f;
+    m.m[13] += body_m.m[9]  * 0.01f;
+    m.m[14] += body_m.m[10] * 0.01f;
     r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 
     /* Dizzy star halo when stunned */

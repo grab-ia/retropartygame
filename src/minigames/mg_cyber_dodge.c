@@ -679,7 +679,8 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
                                  r3d_rgba(12, 16, 38, 210),
                                  r3d_rgb(72, 224, 255),
                                  R3D_COLOR_WHITE);
-        snprintf(buf, sizeof(buf), "BALLE COSMIQUE  %.1fs", (double)rem);
+        int rem_t = (int)(rem * 10.0f + 0.5f);
+        snprintf(buf, sizeof(buf), "BALLE COSMIQUE  %d.%01ds", rem_t / 10, rem_t % 10);
         r3d_draw_text_centered_2d(320.0f, 34.0f, 1.3f, R3D_COLOR_WHITE, buf);
 
         snprintf(buf, sizeof(buf), "ORBES:%d", st->active_orbs);

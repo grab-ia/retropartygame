@@ -325,8 +325,19 @@ static void mb_add_tri(mesh_builder_t *b, vec3_t p0, vec3_t p1, vec3_t p2, r3d_c
 }
 
 static void mb_add_quad(mesh_builder_t *b, vec3_t p0, vec3_t p1, vec3_t p2, vec3_t p3, r3d_color_t c) {
-    mb_add_tri(b, p0, p1, p2, c);
-    mb_add_tri(b, p0, p2, p3, c);
+    vec3_t n = vec3_norm(vec3_cross(vec3_sub(p1, p0), vec3_sub(p2, p0)));
+    uint16_t base = b->vc;
+    b->v[base + 0] = make_vert(p0.x, p0.y, p0.z, n.x, n.y, n.z, 0.0f, 0.0f, c);
+    b->v[base + 1] = make_vert(p1.x, p1.y, p1.z, n.x, n.y, n.z, 1.0f, 0.0f, c);
+    b->v[base + 2] = make_vert(p2.x, p2.y, p2.z, n.x, n.y, n.z, 1.0f, 1.0f, c);
+    b->v[base + 3] = make_vert(p3.x, p3.y, p3.z, n.x, n.y, n.z, 0.0f, 1.0f, c);
+    b->idx[b->ic++] = base + 0;
+    b->idx[b->ic++] = base + 1;
+    b->idx[b->ic++] = base + 2;
+    b->idx[b->ic++] = base + 0;
+    b->idx[b->ic++] = base + 2;
+    b->idx[b->ic++] = base + 3;
+    b->vc = (uint16_t)(base + 4);
 }
 
 static void mb_add_box(mesh_builder_t *b, vec3_t center, vec3_t half, r3d_color_t c) {
@@ -342,8 +353,8 @@ static void mb_add_box(mesh_builder_t *b, vec3_t center, vec3_t half, r3d_color_
 }
 
 r3d_mesh_t mesh_create_ship(void) {
-    /* Low-poly arcade starfighter pointing along +Z (210 verts <= 512) */
-    r3d_mesh_t m = alloc_mesh(224, 224);
+    /* Low-poly arcade starfighter pointing along +Z (144 shared verts <= 512) */
+    r3d_mesh_t m = alloc_mesh(160, 224);
     mesh_builder_t b;
     r3d_color_t body = R3D_COLOR_WHITE;
     r3d_color_t cockpit = r3d_rgb(160, 235, 255);
@@ -413,8 +424,8 @@ r3d_mesh_t mesh_create_ship(void) {
 }
 
 r3d_mesh_t mesh_create_trophy(void) {
-    /* Stepped chalice trophy with arched side handles (456 verts <= 512) */
-    r3d_mesh_t m = alloc_mesh(456, 456);
+    /* Stepped chalice trophy with arched side handles (320 shared verts <= 512) */
+    r3d_mesh_t m = alloc_mesh(320, 456);
     mesh_builder_t b;
     r3d_color_t base_c = r3d_rgb(90, 60, 35);
     r3d_color_t gold_c = R3D_COLOR_WHITE;
