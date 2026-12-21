@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef DCG_PLATFORM_DC
+#include <dc/fmath.h>
+#endif
+
 const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
     { 242,  68,  68, 255 }, /* J1: Coral Red */
     {  56, 148, 255, 255 }, /* J2: Electric Blue */
@@ -587,11 +591,85 @@ void r3d_get_hud_slot(int idx, int player_count, float *x, float *y, float *w, f
     }
 }
 
+static void r3d_sincosf(float rad, float *out_s, float *out_c) {
+#ifdef DCG_PLATFORM_DC
+    fsincosr(rad, out_s, out_c);
+#else
+    *out_s = sinf(rad);
+    *out_c = cosf(rad);
+#endif
+}
+
+/* Fast exact equivalent of mat4_mul(*b, mat4_trs((tx,ty,tz), (rx,0,0), (1,1,1)))
+ * for an affine body matrix b (bottom row 0,0,0,1). */
+static mat4_t mul_body_t_rx(const mat4_t *b, float tx, float ty, float tz,
+                            float sx, float cx) {
+    mat4_t r;
+    const float *m = b->m;
+    r.m[0]  = m[0];
+    r.m[1]  = m[1];
+    r.m[2]  = m[2];
+    r.m[3]  = 0.0f;
+
+    r.m[4]  = m[4] * cx + m[8]  * sx;
+    r.m[5]  = m[5] * cx + m[9]  * sx;
+    r.m[6]  = m[6] * cx + m[10] * sx;
+    r.m[7]  = 0.0f;
+
+    r.m[8]  = m[8]  * cx - m[4] * sx;
+    r.m[9]  = m[9]  * cx - m[5] * sx;
+    r.m[10] = m[10] * cx - m[6] * sx;
+    r.m[11] = 0.0f;
+
+    r.m[12] = m[12] + m[0] * tx + m[4] * ty + m[8]  * tz;
+    r.m[13] = m[13] + m[1] * tx + m[5] * ty + m[9]  * tz;
+    r.m[14] = m[14] + m[2] * tx + m[6] * ty + m[10] * tz;
+    r.m[15] = 1.0f;
+    return r;
+}
+
+/* Fast exact equivalent of mat4_mul(*b, mat4_trs((tx,ty,tz), (rx,0,rz), (s,s,s)))
+ * for an affine body matrix b. */
+static mat4_t mul_body_t_rx_rz_s(const mat4_t *b, float tx, float ty, float tz,
+                                 float sx, float cx, float sz, float cz, float s) {
+    mat4_t r;
+    const float *m = b->m;
+    float r1x = m[4] * cx + m[8]  * sx;
+    float r1y = m[5] * cx + m[9]  * sx;
+    float r1z = m[6] * cx + m[10] * sx;
+
+    r.m[0]  = (m[0] * cz + r1x * sz) * s;
+    r.m[1]  = (m[1] * cz + r1y * sz) * s;
+    r.m[2]  = (m[2] * cz + r1z * sz) * s;
+    r.m[3]  = 0.0f;
+
+    r.m[4]  = (r1x * cz - m[0] * sz) * s;
+    r.m[5]  = (r1y * cz - m[1] * sz) * s;
+    r.m[6]  = (r1z * cz - m[2] * sz) * s;
+    r.m[7]  = 0.0f;
+
+    r.m[8]  = (m[8]  * cx - m[4] * sx) * s;
+    r.m[9]  = (m[9]  * cx - m[5] * sx) * s;
+    r.m[10] = (m[10] * cx - m[6] * sx) * s;
+    r.m[11] = 0.0f;
+
+    r.m[12] = m[12] + m[0] * tx + m[4] * ty + m[8]  * tz;
+    r.m[13] = m[13] + m[1] * tx + m[5] * ty + m[9]  * tz;
+    r.m[14] = m[14] + m[2] * tx + m[6] * ty + m[10] * tz;
+    r.m[15] = 1.0f;
+    return r;
+}
+
 void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                            r3d_color_t color, bool dashing, bool stunned) {
+    static const float PACK_SX = -0.11971221f; /* sinf(-0.12f) */
+    static const float PACK_CX =  0.99280864f; /* cosf(-0.12f) */
+    static const float ARM_ZS  =  0.11971221f; /* sinf( 0.12f) */
+    static const float ARM_ZC  =  0.99280864f; /* cosf( 0.12f) */
     const r3d_assets_t *a = r3d_assets_get();
-    mat4_t m, body_m, part;
+    mat4_t m, body_m;
     float gait = sinf((pos.x + pos.z) * 2.6f) * dcg_clampf(tilt * 4.5f, 0.0f, 1.0f);
+    float bs, bc, as, ac;
     r3d_color_t body_c = stunned ? r3d_color_lerp(color, r3d_rgb(160, 160, 180), 0.55f) : color;
     r3d_color_t head_c = r3d_color_lerp(body_c, R3D_COLOR_WHITE, 0.22f);
     r3d_color_t trim_c = r3d_color_lerp(body_c, r3d_rgb(70, 82, 110), 0.40f);
@@ -624,26 +702,24 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                       R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-        part = mat4_trs(vec3_make(0.0f, 0.62f, -0.50f),
-                        vec3_make(0.0f, 0.0f, 0.0f),
-                        vec3_make(0.24f, 0.24f, 0.42f));
-        m = mat4_mul(body_m, part);
+        m.m[0]  = body_m.m[0] * 0.24f; m.m[1]  = body_m.m[1] * 0.24f; m.m[2]  = body_m.m[2]  * 0.24f; m.m[3]  = 0.0f;
+        m.m[4]  = body_m.m[4] * 0.24f; m.m[5]  = body_m.m[5] * 0.24f; m.m[6]  = body_m.m[6]  * 0.24f; m.m[7]  = 0.0f;
+        m.m[8]  = body_m.m[8] * 0.42f; m.m[9]  = body_m.m[9] * 0.42f; m.m[10] = body_m.m[10] * 0.42f; m.m[11] = 0.0f;
+        m.m[12] = body_m.m[12] + body_m.m[4] * 0.62f - body_m.m[8]  * 0.50f;
+        m.m[13] = body_m.m[13] + body_m.m[5] * 0.62f - body_m.m[9]  * 0.50f;
+        m.m[14] = body_m.m[14] + body_m.m[6] * 0.62f - body_m.m[10] * 0.50f;
+        m.m[15] = 1.0f;
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(96, 235, 255, 200),
                       R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Left & right articulated boots (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
-    part = mat4_trs(vec3_make(-0.17f, 0.22f, gait * 0.16f),
-                    vec3_make(gait * 0.35f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    r3d_sincosf(gait * 0.35f, &bs, &bc);
+    m = mul_body_t_rx(&body_m, -0.17f, 0.22f, gait * 0.16f, bs, bc);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
-    part = mat4_trs(vec3_make(0.17f, 0.22f, -gait * 0.16f),
-                    vec3_make(-gait * 0.35f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    m = mul_body_t_rx(&body_m, 0.17f, 0.22f, -gait * 0.16f, -bs, bc);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
     /* Textured armored torso */
@@ -654,23 +730,15 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     /* Metallic backpack / thruster pack on -Z */
-    part = mat4_trs(vec3_make(0.0f, 0.66f, -0.32f),
-                    vec3_make(-0.12f, 0.0f, 0.0f),
-                    vec3_make(1.0f, 1.0f, 1.0f));
-    m = mat4_mul(body_m, part);
+    m = mul_body_t_rx(&body_m, 0.0f, 0.66f, -0.32f, PACK_SX, PACK_CX);
     r3d_draw_mesh(&a->mesh_fighter_pack, &m, pack_c, a->tex_metal, R3D_FLAG_NONE);
 
     /* Left & right swinging gauntlets / arms (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
-    part = mat4_trs(vec3_make(-0.44f, 0.66f, -gait * 0.14f),
-                    vec3_make(-gait * 0.45f, 0.0f, 0.12f),
-                    vec3_make(0.80f, 0.80f, 0.80f));
-    m = mat4_mul(body_m, part);
+    r3d_sincosf(gait * 0.45f, &as, &ac);
+    m = mul_body_t_rx_rz_s(&body_m, -0.44f, 0.66f, -gait * 0.14f, -as, ac, ARM_ZS, ARM_ZC, 0.80f);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
-    part = mat4_trs(vec3_make(0.44f, 0.66f, gait * 0.14f),
-                    vec3_make(gait * 0.45f, 0.0f, -0.12f),
-                    vec3_make(0.80f, 0.80f, 0.80f));
-    m = mat4_mul(body_m, part);
+    m = mul_body_t_rx_rz_s(&body_m, 0.44f, 0.66f, gait * 0.14f, as, ac, -ARM_ZS, ARM_ZC, 0.80f);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
     /* Sculpted helmet head + curved specular panoramic visor */
@@ -690,9 +758,11 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
         int s;
         for (s = 0; s < 2; ++s) {
             float ang = bob * 10.0f + (float)s * DCG_PI;
-            m = mat4_trs(vec3_make(pos.x + cosf(ang) * 0.42f,
+            float sa, ca;
+            r3d_sincosf(ang, &sa, &ca);
+            m = mat4_trs(vec3_make(pos.x + ca * 0.42f,
                                    pos.y + 1.72f,
-                                   pos.z + sinf(ang) * 0.42f),
+                                   pos.z + sa * 0.42f),
                          vec3_make(0.0f, ang * 2.0f, 0.0f),
                          vec3_make(0.16f, 0.16f, 0.16f));
             r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);

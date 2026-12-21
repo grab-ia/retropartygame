@@ -331,6 +331,14 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
         } else if (nav & DCG_BTN_DOWN) {
             game->menu_cursor = (game->menu_cursor + 1) % total_items;
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.0f);
+        } else if (nav & DCG_BTN_L) {
+            game->menu_cursor -= MENU_VISIBLE_MGS;
+            if (game->menu_cursor < 0) game->menu_cursor = 0;
+            audio_play_sfx(SFX_MENU_MOVE, 0.6f, 0.92f);
+        } else if (nav & DCG_BTN_R) {
+            game->menu_cursor += MENU_VISIBLE_MGS;
+            if (game->menu_cursor >= total_items) game->menu_cursor = total_items - 1;
+            audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.08f);
         }
 
         if (game->menu_cursor >= 1 && game->menu_cursor <= mg_cnt) {
@@ -907,7 +915,13 @@ void game_render(const dcg_game_t *game) {
         r3d_draw_rect_2d(46.0f, 32.0f, 548.0f, 412.0f, r3d_rgba(12, 18, 44, 235));
         r3d_draw_rect_outline_2d(46.0f, 32.0f, 548.0f, 412.0f, 3.0f, R3D_COLOR_GOLD);
 
-        r3d_draw_text_centered_2d(320.0f, 46.0f, 2.25f, R3D_COLOR_GOLD, "RESULTATS MANCHE");
+        if (game->party_mode) {
+            snprintf(line, sizeof(line), "RESULTATS - MANCHE %d / %d",
+                     game->party_round + 1, game->party_total_rounds);
+            r3d_draw_text_centered_2d(320.0f, 46.0f, 2.0f, R3D_COLOR_GOLD, line);
+        } else {
+            r3d_draw_text_centered_2d(320.0f, 46.0f, 2.25f, R3D_COLOR_GOLD, "RESULTATS MANCHE");
+        }
         if (game->active_mg) {
             r3d_draw_text_centered_2d(320.0f, 76.0f, 1.5f, game->active_mg->theme_color,
                                       game->active_mg->title);

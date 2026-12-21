@@ -10,7 +10,7 @@
 #define MAX_REC_TRIS 4096
 #define NUM_MATS     8
 #define NUM_VECS     5
-#define NUM_CASES    9
+#define NUM_CASES    10
 
 typedef struct dc_equiv_blob_t {
     uint32_t magic;
@@ -215,6 +215,17 @@ static void run_all_cases(void) {
                             vec3_make(1.15f, 1.15f, 1.15f));
         sw_pipeline_transform_mesh(&sphere, &m, &view1, &proj1, 0.25f,
                                    &light, tint, R3D_FLAG_SPECULAR,
+                                   640.0f, 480.0f, record_tri_cb, &c);
+    }
+
+    /* Case 9: all_inside SW_LIGHT_ORTHO (non-uniform scale) without specular (specialized path) */
+    c = 9;
+    {
+        mat4_t m = mat4_trs(vec3_make(-0.25f, 0.15f, -0.35f),
+                            vec3_make(0.25f, -0.65f, 0.2f),
+                            vec3_make(1.30f, 0.50f, 0.85f));
+        sw_pipeline_transform_mesh(&sphere, &m, &view1, &proj1, 0.25f,
+                                   &light, tint, R3D_FLAG_NONE,
                                    640.0f, 480.0f, record_tri_cb, &c);
     }
 

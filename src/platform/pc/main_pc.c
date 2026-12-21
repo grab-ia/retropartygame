@@ -169,7 +169,8 @@ int main(int argc, char **argv) {
 
             ++fps_frames;
             if (now_ms - fps_timer_ms >= 500u) {
-                game.last_fps = (int)((fps_frames * 1000) / (int)(now_ms - fps_timer_ms));
+                uint64_t elapsed_ms = now_ms - fps_timer_ms;
+                game.last_fps = (int)(((uint64_t)fps_frames * 1000u + elapsed_ms / 2u) / elapsed_ms);
                 fps_frames = 0;
                 fps_timer_ms = now_ms;
             }
