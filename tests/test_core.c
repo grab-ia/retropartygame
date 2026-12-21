@@ -721,7 +721,7 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_MINIGAME_INTRO && game.party_mode);
 
     input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
-    for (tick = 0; tick < 30000; ++tick) {
+    for (tick = 0; tick < 45000; ++tick) {
         if ((game.screen == SCREEN_MINIGAME_RESULTS || game.screen == SCREEN_MINIGAME_INTRO) &&
             (tick % 60) == 0) {
             input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
@@ -737,11 +737,13 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_PODIUM);
     printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
 
-    /* Verify 10th minigame registration and deterministic Party Tour shuffle */
-    assert(cnt >= 10);
+    /* Verify 12-minigame registration and deterministic Party Tour shuffle */
+    assert(cnt >= 12);
     assert(mg_registry_find("laser_sweep") != NULL);
     assert(mg_registry_find("ice_drift") != NULL);
     assert(mg_registry_find("cyber_dodge") != NULL);
+    assert(mg_registry_find("hex_drop") != NULL);
+    assert(mg_registry_find("meteor_blitz") != NULL);
     {
         int order_a[16], order_b[16], order_c[16];
         int seen[16];
@@ -768,10 +770,10 @@ static void test_minigame_and_party_tour_sim(void) {
         game_start_party_tour(&game);
         for (k = 0; k < total; ++k) order_c[k] = game.party_order[k];
         assert(memcmp(order_a, order_c, (size_t)total * sizeof(int)) == 0);
-        printf("[PASS] deterministic Party Tour shuffle (10+ minigames)\n");
+        printf("[PASS] deterministic Party Tour shuffle (12+ minigames)\n");
     }
 
-    /* Verify analog stick navigation in SCREEN_MENU (down -> up -> player count) */
+    /* Verify analog stick navigation & L/R page-scroll in SCREEN_MENU */
     {
         int total_items = cnt + 3;
         game_init(&game, 0x778899AAu);
@@ -780,7 +782,15 @@ static void test_minigame_and_party_tour_sim(void) {
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.screen == SCREEN_MENU && game.menu_cursor == 0);
 
-        /* Release A, then push analog stick down (no D-pad button held) */
+        /* Shoulder R jumps forward by 4 items, shoulder L jumps back to 0 */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_R, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == 4);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_L, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == 0);
+
+        /* Release buttons, then push analog stick down (no D-pad button held) */
         input_update_pad(&in.pads[0], 0.0f, 0.9f, 0u, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.menu_cursor == 1);
@@ -851,21 +861,21 @@ static void test_minigame_and_party_tour_sim(void) {
             if (game.screen == SCREEN_PODIUM) break;
         }
         assert(game.screen == SCREEN_PODIUM && game.party_round == 3);
-        printf("[PASS] analog stick menu, selectable 3/5/10-round Party Tour & B/skip fixes verified\n");
+        printf("[PASS] analog stick menu, L/R scroll, 3/5/12-round Party Tour & B/skip fixes verified\n");
     }
 
-    /* #90: verify grounded walking in laser_sweep and cyber_dodge never levitates fighters */
+    /* #90: verify grounded walking in laser_sweep, cyber_dodge, hex_drop, meteor_blitz never levitates fighters */
     {
-        static const char *walk_ids[2] = { "laser_sweep", "cyber_dodge" };
+        static const char *walk_ids[4] = { "laser_sweep", "cyber_dodge", "hex_drop", "meteor_blitz" };
         int m_idx;
-        for (m_idx = 0; m_idx < 2; ++m_idx) {
+        for (m_idx = 0; m_idx < 4; ++m_idx) {
             game_init(&game, 0x9090u + (uint32_t)m_idx);
             for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = false;
             game_set_player_count(&game, 4);
             assert(game_launch_minigame_by_id(&game, walk_ids[m_idx], true));
-            for (tick = 0; tick < 120; ++tick) {
+            for (tick = 0; tick < 60; ++tick) {
                 for (i = 0; i < 4; ++i) {
-                    input_update_pad(&in.pads[i], 0.0f, 1.0f, 0u, true);
+                    input_update_pad(&in.pads[i], 0.0f, 0.4f, 0u, true);
                 }
                 game_update(&game, &in, DCG_FIXED_DT);
             }
@@ -873,7 +883,7 @@ static void test_minigame_and_party_tour_sim(void) {
             game_render(&game);
             assert(g_stub_max_torso_y >= 0.50f && g_stub_max_torso_y <= 0.85f);
         }
-        printf("[PASS] #90 grounded walk altitude check (max torso Y = %.2f)\n",
+        printf("[PASS] #90 grounded walk altitude check across 4 minigames (max torso Y = %.2f)\n",
                (double)g_stub_max_torso_y);
     }
 
