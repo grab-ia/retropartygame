@@ -147,16 +147,19 @@ mat4_t mat4_identity(void) {
 }
 
 mat4_t mat4_mul(mat4_t a, mat4_t b) {
-    mat4_t out = {{0}};
-    int c, r, k;
+    mat4_t out;
+    const float *am = a.m;
+    const float *bm = b.m;
+    int c;
     for (c = 0; c < 4; ++c) {
-        for (r = 0; r < 4; ++r) {
-            float sum = 0.0f;
-            for (k = 0; k < 4; ++k) {
-                sum += a.m[k * 4 + r] * b.m[c * 4 + k];
-            }
-            out.m[c * 4 + r] = sum;
-        }
+        float b0 = bm[c * 4 + 0];
+        float b1 = bm[c * 4 + 1];
+        float b2 = bm[c * 4 + 2];
+        float b3 = bm[c * 4 + 3];
+        out.m[c * 4 + 0] = am[0] * b0 + am[4] * b1 + am[8]  * b2 + am[12] * b3;
+        out.m[c * 4 + 1] = am[1] * b0 + am[5] * b1 + am[9]  * b2 + am[13] * b3;
+        out.m[c * 4 + 2] = am[2] * b0 + am[6] * b1 + am[10] * b2 + am[14] * b3;
+        out.m[c * 4 + 3] = am[3] * b0 + am[7] * b1 + am[11] * b2 + am[15] * b3;
     }
     return out;
 }

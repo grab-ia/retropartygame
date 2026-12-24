@@ -834,7 +834,7 @@ void game_render(const dcg_game_t *game) {
         }
 
         r3d_draw_text_centered_2d(320.0f, 434.0f, 1.0f, r3d_rgb(185, 205, 235),
-                                  "GAUCHE/DROITE: REGLER JOUEURS   F1-F8: BASCULER H/BOT");
+                                  "GAUCHE/DROITE: JOUEURS   L/R: PAGE   F1-F8: H/BOT");
 
         render_hud_debug(game);
         r3d_end_2d();
@@ -866,12 +866,17 @@ void game_render(const dcg_game_t *game) {
                                       game->active_mg->controls_hint);
         }
         {
-            static const char *cd[4] = { "3", "2", "1", "CASTAGNE!" };
+            static const char *go_cries[4] = { "BWAAAH!", "CASTAGNE!", "VENTOUSES!", "EN PISTE!" };
+            static const char *cd[3] = { "3", "2", "1" };
             int st = game->intro_countdown_stage;
+            float sub_t = fmodf(game->screen_timer, 0.65f) / 0.65f;
+            float pop_scale = 3.6f + (1.0f - sub_t) * 0.9f;
+            const char *txt;
             if (st < 0) st = 0;
             if (st > 3) st = 3;
-            r3d_draw_text_centered_2d(320.0f, 264.0f, 4.0f,
-                                      (st == 3) ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, cd[st]);
+            txt = (st == 3) ? go_cries[game->seed_counter & 3u] : cd[st];
+            r3d_draw_text_centered_2d(320.0f, 262.0f, pop_scale,
+                                      (st == 3) ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, txt);
         }
         render_hud_debug(game);
         r3d_end_2d();

@@ -10,7 +10,7 @@
 #define MAX_REC_TRIS 4096
 #define NUM_MATS     8
 #define NUM_VECS     5
-#define NUM_CASES    10
+#define NUM_CASES    12
 
 typedef struct dc_equiv_blob_t {
     uint32_t magic;
@@ -224,6 +224,28 @@ static void run_all_cases(void) {
         mat4_t m = mat4_trs(vec3_make(-0.25f, 0.15f, -0.35f),
                             vec3_make(0.25f, -0.65f, 0.2f),
                             vec3_make(1.30f, 0.50f, 0.85f));
+        sw_pipeline_transform_mesh(&sphere, &m, &view1, &proj1, 0.25f,
+                                   &light, tint, R3D_FLAG_NONE,
+                                   640.0f, 480.0f, record_tri_cb, &c);
+    }
+
+    /* Case 10: no_near_clip specialized UNLIT path (straddling right edge, SW_OUT_NEAR clear) */
+    c = 10;
+    {
+        mat4_t m = mat4_trs(vec3_make(3.9f, -0.2f, -0.3f),
+                            vec3_make(0.2f, -0.4f, 0.1f),
+                            vec3_make(1.15f, 1.15f, 1.15f));
+        sw_pipeline_transform_mesh(&sphere, &m, &view1, &proj1, 0.25f,
+                                   &light, tint, R3D_FLAG_UNLIT,
+                                   640.0f, 480.0f, record_tri_cb, &c);
+    }
+
+    /* Case 11: no_near_clip specialized OBJ_UNIFORM_UNIT (non-spec, straddling left edge) */
+    c = 11;
+    {
+        mat4_t m = mat4_trs(vec3_make(-3.8f, 0.1f, -0.4f),
+                            vec3_make(0.3f, 0.5f, -0.2f),
+                            vec3_make(1.15f, 1.15f, 1.15f));
         sw_pipeline_transform_mesh(&sphere, &m, &view1, &proj1, 0.25f,
                                    &light, tint, R3D_FLAG_NONE,
                                    640.0f, 480.0f, record_tri_cb, &c);

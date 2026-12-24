@@ -12,6 +12,10 @@ extern const dcg_minigame_t MG_ICE_DRIFT;
 extern const dcg_minigame_t MG_CYBER_DODGE;
 extern const dcg_minigame_t MG_HEX_DROP;
 extern const dcg_minigame_t MG_METEOR_BLITZ;
+extern const dcg_minigame_t MG_COW_TOSS;
+extern const dcg_minigame_t MG_CARROT_PLUNGE;
+extern const dcg_minigame_t MG_RHYTHM_BWAAH;
+extern const dcg_minigame_t MG_PIG_RODEO;
 
 static const dcg_minigame_t *const g_minigames[] = {
     &MG_ARENA_BRAWL,
@@ -25,7 +29,11 @@ static const dcg_minigame_t *const g_minigames[] = {
     &MG_ICE_DRIFT,
     &MG_CYBER_DODGE,
     &MG_HEX_DROP,
-    &MG_METEOR_BLITZ
+    &MG_METEOR_BLITZ,
+    &MG_COW_TOSS,
+    &MG_CARROT_PLUNGE,
+    &MG_RHYTHM_BWAAH,
+    &MG_PIG_RODEO
 };
 
 int mg_registry_count(void) {
