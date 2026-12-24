@@ -560,7 +560,7 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
 
     /* Neon cyber arena floor */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(CD_ARENA_R, 0.9f, CD_ARENA_R));
+                 vec3_make(CD_ARENA_R, 0.45f, CD_ARENA_R));
     r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(56, 98, 185),
                   assets->tex_grid, R3D_FLAG_NONE);
 

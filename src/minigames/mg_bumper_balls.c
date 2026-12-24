@@ -8,7 +8,7 @@
 #include <string.h>
 
 #define BB_START_R   10.2f
-#define BB_MIN_R     5.2f
+#define BB_MIN_R     3.6f
 #define BB_BALL_R    0.88f
 
 typedef struct bb_player_t {
@@ -42,11 +42,14 @@ static void bb_init(dcg_minigame_ctx_t *ctx) {
     st->arena_r = BB_START_R;
     for (i = 0; i < n; ++i) {
         float ang = (float)i * (DCG_TAU / (float)n);
-        float rad = (n > 4) ? 5.8f : 4.4f;
+        float rad = (n > 4) ? 5.6f : 4.2f;
         st->p[i].pos = vec3_make(cosf(ang) * rad, 0.0f, sinf(ang) * rad);
         st->p[i].yaw = atan2f(-st->p[i].pos.x, -st->p[i].pos.z);
         st->p[i].alive = true;
         st->p[i].last_hitter = -1;
+        if (ctx->players[i].is_bot) {
+            st->p[i].boost_cd = 0.45f + (float)(i % 4) * 0.35f;
+        }
     }
 }
 
@@ -93,9 +96,9 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (p->hit_timer > 0.0f) p->hit_timer -= dt;
 
         if (ctx->players[i].is_bot) {
-            /* Stay near center & bump nearest rival near edge */
+            /* Fight actively across the shrinking island while recovering near the rim */
             float dist_c = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
-            if (dist_c > st->arena_r * 0.62f) {
+            if (dist_c > st->arena_r * 0.68f) {
                 ax = -p->pos.x / dist_c;
                 az = -p->pos.z / dist_c;
             } else {
@@ -116,7 +119,9 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     if (d > 0.1f) {
                         ax = dx / d;
                         az = dz / d;
-                        if (d < 4.5f && p->boost_cd <= 0.0f) boost = true;
+                        if (d < 4.2f && dist_c < st->arena_r * 0.65f && p->boost_cd <= 0.0f) {
+                            boost = true;
+                        }
                     }
                 }
             }
@@ -138,21 +143,30 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (boost && p->boost_cd <= 0.0f) {
             p->boost_timer = 0.28f;
             p->boost_cd = 1.45f;
-            p->vel.x += sinf(p->yaw) * 11.5f;
-            p->vel.z += cosf(p->yaw) * 11.5f;
+            p->vel.x += sinf(p->yaw) * 9.2f;
+            p->vel.z += cosf(p->yaw) * 9.2f;
             audio_play_sfx(SFX_DASH, 0.72f, 1.1f);
         }
 
-        /* High-momentum rolling physics */
-        p->vel.x += ax * 19.0f * dt;
-        p->vel.z += az * 19.0f * dt;
-        p->vel.x *= (1.0f - 2.1f * dt);
-        p->vel.z *= (1.0f - 2.1f * dt);
+        /* High-momentum rolling physics with speed cap to prevent multi-bounce tunneling */
+        p->vel.x += ax * 17.5f * dt;
+        p->vel.z += az * 17.5f * dt;
+        p->vel.x *= (1.0f - 2.2f * dt);
+        p->vel.z *= (1.0f - 2.2f * dt);
+        {
+            float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
+            if (spd > 16.0f) {
+                float sc = 16.0f / spd;
+                p->vel.x *= sc;
+                p->vel.z *= sc;
+                spd = 16.0f;
+            }
+            p->roll_x += spd * dt * 1.4f;
+        }
 
         p->pos.x += p->vel.x * dt;
         p->pos.z += p->vel.z * dt;
         p->pos.y = 0.0f;
-        p->roll_x += sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z) * dt * 1.4f;
 
         r = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
         if (r > st->arena_r + 0.15f) {
@@ -184,9 +198,9 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 rvz = st->p[j].vel.z - st->p[i].vel.z;
                 vn = rvx * nx + rvz * nz;
                 if (vn < 0.0f) {
-                    float imp = -vn * 1.45f + 3.2f;
-                    float bi = (st->p[i].boost_timer > 0.0f) ? 1.45f : 1.0f;
-                    float bj = (st->p[j].boost_timer > 0.0f) ? 1.45f : 1.0f;
+                    float imp = dcg_minf(-vn * 1.15f + 2.8f, 13.0f);
+                    float bi = (st->p[i].boost_timer > 0.0f) ? 1.35f : 1.0f;
+                    float bj = (st->p[j].boost_timer > 0.0f) ? 1.35f : 1.0f;
                     st->p[i].vel.x -= nx * imp * bj;
                     st->p[i].vel.z -= nz * imp * bj;
                     st->p[j].vel.x += nx * imp * bi;
@@ -209,7 +223,7 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (alive_cnt <= 1 || ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -242,14 +256,14 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
 
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.03f, 0.0f),
-                     vec3_make(36.0f, 24.0f, 36.0f));
+                     vec3_make(30.0f, 22.0f, 30.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(120, 192, 255), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Shrinking sky-island platform + danger rim ring */
+    /* Shrinking sky-island platform (radius=arena_r, top flush at y=0.00) + rim ring */
     m = mat4_trs(vec3_make(0.0f, -0.55f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(st->arena_r * 2.0f, 1.1f, st->arena_r * 2.0f));
+                 vec3_make(st->arena_r, 0.55f, st->arena_r));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(118, 206, 98), a->tex_checker, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
@@ -263,18 +277,18 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
         r3d_color_t col = ctx->players[i].color;
         if (!p->alive) continue;
         /* Fighter torso & head inside the ball */
-        m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 0.72f, p->pos.z),
-                     vec3_make(0.15f, p->yaw, 0.0f), vec3_make(0.68f, 0.68f, 0.68f));
+        m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 0.68f, p->pos.z),
+                     vec3_make(0.15f, p->yaw, 0.0f), vec3_make(0.62f, 0.62f, 0.62f));
         r3d_draw_mesh(&a->mesh_fighter_torso, &m, col, a->tex_fighter_suit, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.10f, p->pos.z),
-                     vec3_make(0.10f, p->yaw, 0.0f), vec3_make(0.70f, 0.70f, 0.70f));
+        m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.06f, p->pos.z),
+                     vec3_make(0.10f, p->yaw, 0.0f), vec3_make(0.64f, 0.64f, 0.64f));
         r3d_draw_mesh(&a->mesh_fighter_head, &m, r3d_color_lerp(col, R3D_COLOR_WHITE, 0.25f),
                       a->tex_fighter_suit, R3D_FLAG_NONE);
 
-        /* Giant glossy Bumper Ball shell */
+        /* Glossy Bumper Ball shell (unit sphere radius 1.0 -> scaled to ~BB_BALL_R) */
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + BB_BALL_R, p->pos.z),
                      vec3_make(p->roll_x, p->yaw, 0.0f),
-                     vec3_make(BB_BALL_R * 2.0f, BB_BALL_R * 2.0f, BB_BALL_R * 2.0f));
+                     vec3_make(BB_BALL_R * 1.05f, BB_BALL_R * 1.05f, BB_BALL_R * 1.05f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(col.r, col.g, col.b, 138), R3D_TEX_NONE,
                       R3D_FLAG_TRANSLUCENT | R3D_FLAG_SPECULAR | R3D_FLAG_NO_DEPTH_WRITE);
     }

@@ -26,6 +26,7 @@ static int g_stub_meshes = 0, g_stub_quads = 0;
 static int g_stub_max_meshes = 0, g_stub_max_quads = 0;
 static int g_stub_end_frames = 0;
 static float g_stub_max_torso_y = 0.0f;
+static float g_stub_max_floor_top_y = -10.0f;
 
 bool r3d_init(void) { g_stub_tex_id = 1; return true; }
 void r3d_shutdown(void) {}
@@ -45,12 +46,28 @@ void r3d_set_camera(const r3d_camera_t *cam) { (void)cam; }
 void r3d_set_light(const r3d_light_t *light) { (void)light; }
 void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
                    r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
-    (void)tint; (void)tex; (void)flags;
+    (void)tint; (void)tex;
     assert(mesh != NULL && mesh->vertices != NULL && mesh->indices != NULL);
-    if (model != NULL && r3d_assets_get()->initialized &&
-        mesh == &r3d_assets_get()->mesh_fighter_torso) {
-        if (model->m[13] > g_stub_max_torso_y) {
-            g_stub_max_torso_y = model->m[13];
+    if (model != NULL && r3d_assets_get()->initialized) {
+        const r3d_assets_t *a = r3d_assets_get();
+        if (mesh == &a->mesh_fighter_torso) {
+            if (model->m[13] > g_stub_max_torso_y) {
+                g_stub_max_torso_y = model->m[13];
+            }
+        }
+        /* Invariant: wide opaque ground cylinders/cones (radius >= 4.0) must never
+         * have top cap above y = +0.06f (otherwise they bury fighter boots/shadows). */
+        if ((mesh == &a->mesh_cylinder || mesh == &a->mesh_cone) &&
+            !R3D_FLAGS_IS_TRANSLUCENT(flags) &&
+            fabsf(model->m[4]) < 0.01f && fabsf(model->m[6]) < 0.01f) {
+            float rad = sqrtf(model->m[0] * model->m[0] + model->m[2] * model->m[2]);
+            if (rad >= 4.0f) {
+                float top_y = model->m[13] + fabsf(model->m[5]);
+                if (top_y > g_stub_max_floor_top_y) {
+                    g_stub_max_floor_top_y = top_y;
+                }
+                assert(top_y <= 0.06f);
+            }
         }
     }
     ++g_stub_draw_calls;
@@ -885,22 +902,56 @@ static void test_minigame_and_party_tour_sim(void) {
         assert(game.menu_cursor == 1);
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.players[0].total_score == 10); /* Starting 10 coins synced immediately */
         game_render(&game); /* Render 3D Mario Party Board */
 
-        for (tick = 0; tick < 35000; ++tick) {
-            uint32_t btn = ((tick % 30) == 0) ? DCG_BTN_A : 0u;
-            input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
-            game_update(&game, &in, DCG_FIXED_DT);
-            if ((tick % 120) == 0) {
-                game_render(&game);
+        {
+            bool rendered_results = false;
+            bool rendered_intro = false;
+            for (tick = 0; tick < 35000; ++tick) {
+                uint32_t btn = ((tick % 30) == 0) ? DCG_BTN_A : 0u;
+                input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
+                game_update(&game, &in, DCG_FIXED_DT);
+                if (game.screen == SCREEN_MINIGAME_INTRO && !rendered_intro) {
+                    game_render(&game);
+                    rendered_intro = true;
+                } else if (game.screen == SCREEN_MINIGAME_RESULTS && !rendered_results) {
+                    game_render(&game);
+                    rendered_results = true;
+                } else if ((tick % 120) == 0) {
+                    game_render(&game);
+                }
+                if (game.screen == SCREEN_PODIUM) {
+                    game_render(&game);
+                    break;
+                }
             }
-            if (game.screen == SCREEN_PODIUM) {
-                game_render(&game);
-                break;
-            }
+            assert(rendered_intro && rendered_results);
         }
         assert(game.screen == SCREEN_PODIUM);
         printf("[PASS] full 5-turn 8-player Mode Plateau (Mario Party) reached SCREEN_PODIUM\n");
+    }
+
+    /* Regression: 8-player bumper_balls and hex_drop must not instant-wipeout (< 3s) */
+    {
+        static const char *paced_ids[2] = { "bumper_balls", "hex_drop" };
+        int p_idx;
+        for (p_idx = 0; p_idx < 2; ++p_idx) {
+            int ticks_lived = 0;
+            game_init(&game, 0xBB00u + (uint32_t)p_idx);
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
+            game_set_player_count(&game, 8);
+            assert(game_launch_minigame_by_id(&game, paced_ids[p_idx], true));
+            for (tick = 0; tick < 3200; ++tick) {
+                input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+                game_update(&game, &in, DCG_FIXED_DT);
+                ++ticks_lived;
+                if (game.screen == SCREEN_MINIGAME_RESULTS) break;
+            }
+            assert(game.screen == SCREEN_MINIGAME_RESULTS);
+            assert(ticks_lived >= 180);
+            printf("[PASS] %s 8p pacing verified (%d ticks)\n", paced_ids[p_idx], ticks_lived);
+        }
     }
 
     /* #90: verify grounded walking across 6 minigames never levitates fighters */
@@ -945,13 +996,15 @@ int main(void) {
     test_meshes_textures_audio();
     test_input_and_rankings();
     test_minigame_and_party_tour_sim();
-    printf("[INFO] pire cas par frame : %d meshes, %d quads 2D (budget %d / %d)\n",
+    printf("[INFO] pire cas par frame : %d meshes, %d quads 2D (budget %d / %d), max floor Y = %.3f\n",
            g_stub_max_meshes, g_stub_max_quads,
-           TEST_MAX_DRAWS_PER_FRAME, TEST_MAX_QUADS_PER_FRAME);
+           TEST_MAX_DRAWS_PER_FRAME, TEST_MAX_QUADS_PER_FRAME,
+           (double)g_stub_max_floor_top_y);
     assert(g_stub_end_frames == 0);
     assert(g_stub_max_meshes <= TEST_MAX_DRAWS_PER_FRAME);
     assert(g_stub_max_quads <= TEST_MAX_QUADS_PER_FRAME);
     assert(g_stub_max_torso_y > 0.5f && g_stub_max_torso_y <= 4.0f);
+    assert(g_stub_max_floor_top_y <= 0.06f);
     printf("[PASS] render budget & single-swap contract per frame verified\n");
     printf("ALL UNIT & SIMULATION TESTS PASSED!\n");
     return 0;

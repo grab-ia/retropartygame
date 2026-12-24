@@ -198,6 +198,7 @@ void game_init(dcg_game_t *game, uint32_t seed) {
     int cnt = mg_registry_count();
     memset(game, 0, sizeof(*game));
     memset(&s_board, 0, sizeof(s_board));
+    s_board_podium = false;
     s_board_turns = 5;
     s_prev_stick_dir = 0u;
     s_stick_rep_timer = 0.0f;
@@ -223,6 +224,7 @@ void game_shutdown(dcg_game_t *game) {
     game->active_mg = NULL;
     s_board.active = false;
     s_board.in_board = false;
+    s_board_podium = false;
 }
 
 bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intro) {
@@ -232,6 +234,7 @@ bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intr
         if (mg && strcmp(mg->id, id) == 0) {
             s_board.active = false;
             s_board.in_board = false;
+            s_board_podium = false;
             game->party_mode = false;
             start_minigame_index(game, i, skip_intro);
             return true;
@@ -250,6 +253,7 @@ void game_start_party_tour(dcg_game_t *game) {
 
     s_board.active = false;
     s_board.in_board = false;
+    s_board_podium = false;
     max_rounds = (cnt <= 16) ? cnt : 16;
     pool_n = (cnt <= 32) ? cnt : 32;
     reset_party_scores(game);
@@ -415,6 +419,9 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
             } else if (game->menu_cursor == 1) {
                 board_start(game, s_board_turns);
             } else if (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1) {
+                s_board.active = false;
+                s_board.in_board = false;
+                s_board_podium = false;
                 reset_party_scores(game);
                 game->party_mode = false;
                 start_minigame_index(game, game->menu_cursor - 2, false);
@@ -561,8 +568,8 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Main rotating stage disc + metal center pedestal */
-    m = mat4_trs(vec3_make(0.0f, -0.15f, 0.0f),
+    /* Main rotating stage disc + metal center pedestal (top flush at y=0.00) */
+    m = mat4_trs(vec3_make(0.0f, -0.18f, 0.0f),
                  vec3_make(0.0f, t * 0.25f, 0.0f),
                  vec3_make(5.8f, 0.18f, 5.8f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(95, 110, 165), a->tex_stone, R3D_FLAG_NONE);
@@ -907,7 +914,11 @@ void game_render(const dcg_game_t *game) {
         r3d_draw_rect_2d(48.0f, 92.0f, 544.0f, 260.0f, r3d_rgba(8, 12, 30, 222));
         r3d_draw_rect_outline_2d(48.0f, 92.0f, 544.0f, 260.0f, 3.0f,
                                  game->active_mg ? game->active_mg->theme_color : R3D_COLOR_GOLD);
-        if (game->party_mode) {
+        if (s_board.active) {
+            snprintf(line, sizeof(line), "TOUR %d / %d - MINI-JEU PLATEAU (%dJ)",
+                     s_board.turn + 1, s_board.total_turns, game->active_player_count);
+            r3d_draw_text_centered_2d(320.0f, 108.0f, 1.4f, R3D_COLOR_GOLD, line);
+        } else if (game->party_mode) {
             snprintf(line, sizeof(line), "MANCHE %d / %d (%d JOUEURS)",
                      game->party_round + 1, game->party_total_rounds,
                      game->active_player_count);
@@ -1015,17 +1026,35 @@ void game_render(const dcg_game_t *game) {
                      game->players[p_idx].is_bot ? 'B' : 'H');
             r3d_draw_text_2d(80.0f, y + 8.0f, 1.5f, game->players[p_idx].color, line);
 
-            snprintf(line, sizeof(line), "SC:%4d  +%2d  TOT:%3d",
-                     (int)game->mg_ctx.result.scores[p_idx],
-                     (int)game->mg_ctx.result.award_points[p_idx],
-                     (int)game->players[p_idx].total_score);
+            if (s_board.active) {
+                int coin_gain = board_coin_award_for_rank((int)game->mg_ctx.result.rank[p_idx]);
+                snprintf(line, sizeof(line), "SC:%4d +%2dP  *%d/%2dP",
+                         (int)game->mg_ctx.result.scores[p_idx],
+                         coin_gain,
+                         s_board.p[p_idx].stars,
+                         s_board.p[p_idx].coins + coin_gain);
+            } else {
+                snprintf(line, sizeof(line), "SC:%4d  +%2d  TOT:%3d",
+                         (int)game->mg_ctx.result.scores[p_idx],
+                         (int)game->mg_ctx.result.award_points[p_idx],
+                         (int)game->players[p_idx].total_score);
+            }
             r3d_draw_text_2d(270.0f, y + 9.0f, 1.25f, R3D_COLOR_WHITE, line);
         }
 
-        r3d_draw_text_centered_2d(320.0f, 408.0f, 1.5f, R3D_COLOR_CYAN,
-                                  game->party_mode
-                                      ? "APPUYEZ SUR A / ENTREE POUR CONTINUER"
-                                      : "APPUYEZ SUR A / ENTREE -> MENU");
+        {
+            const char *next_prompt;
+            if (s_board.active) {
+                next_prompt = (s_board.turn + 1 >= s_board.total_turns)
+                                  ? "APPUYEZ SUR A / ENTREE -> PODIUM"
+                                  : "APPUYEZ SUR A / ENTREE -> PLATEAU";
+            } else if (game->party_mode) {
+                next_prompt = "APPUYEZ SUR A / ENTREE POUR CONTINUER";
+            } else {
+                next_prompt = "APPUYEZ SUR A / ENTREE -> MENU";
+            }
+            r3d_draw_text_centered_2d(320.0f, 408.0f, 1.5f, R3D_COLOR_CYAN, next_prompt);
+        }
         render_hud_debug(game);
         r3d_end_2d();
         break;
@@ -1050,48 +1079,95 @@ void game_render(const dcg_game_t *game) {
             r3d_draw_quad_2d(562.0f - sp * 0.5f, 52.0f - sp * 0.5f, sp, sp,
                              0.0f, 0.0f, 1.0f, 1.0f, r3d_rgba(255, 235, 90, 235), a->tex_star);
         }
-        snprintf(line, sizeof(line), "CHAMPION: %s (%d PTS) !",
-                 game->players[order[0]].name, (int)game->players[order[0]].total_score);
+        if (s_board_podium) {
+            snprintf(line, sizeof(line), "CHAMPION: %s (*%d %dP) !",
+                     game->players[order[0]].name,
+                     s_board.p[order[0]].stars, s_board.p[order[0]].coins);
+        } else {
+            snprintf(line, sizeof(line), "CHAMPION: %s (%d PTS) !",
+                     game->players[order[0]].name, (int)game->players[order[0]].total_score);
+        }
         r3d_draw_text_centered_2d(320.0f, 30.0f, 2.25f, game->players[order[0]].color, line);
 
-        if (game->active_player_count >= 4) {
-            snprintf(line, sizeof(line), "1.%s(%d) 2.%s(%d) 3.%s(%d) 4.%s(%d)",
-                     game->players[order[0]].name, (int)game->players[order[0]].total_score,
-                     game->players[order[1]].name, (int)game->players[order[1]].total_score,
-                     game->players[order[2]].name, (int)game->players[order[2]].total_score,
-                     game->players[order[3]].name, (int)game->players[order[3]].total_score);
-        } else if (game->active_player_count == 3) {
-            snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)  3.%s(%d)",
-                     game->players[order[0]].name, (int)game->players[order[0]].total_score,
-                     game->players[order[1]].name, (int)game->players[order[1]].total_score,
-                     game->players[order[2]].name, (int)game->players[order[2]].total_score);
-        } else {
-            snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)",
-                     game->players[order[0]].name, (int)game->players[order[0]].total_score,
-                     game->players[order[1]].name, (int)game->players[order[1]].total_score);
-        }
-        r3d_draw_text_centered_2d(320.0f, 62.0f, 1.25f, R3D_COLOR_WHITE, line);
-        if (game->active_player_count > 4) {
+        if (s_board_podium) {
             int pos = 0;
+            int lim = (game->active_player_count < 4) ? game->active_player_count : 4;
             int rank_i;
             line[0] = '\0';
-            for (rank_i = 4; rank_i < game->active_player_count && pos < (int)sizeof(line) - 1; ++rank_i) {
+            for (rank_i = 0; rank_i < lim && pos < (int)sizeof(line) - 1; ++rank_i) {
+                int p_i = order[rank_i];
                 int written = snprintf(line + pos, sizeof(line) - (size_t)pos,
-                                       "%s%d.%s(%d)",
-                                       (rank_i > 4) ? " " : "",
-                                       rank_i + 1,
-                                       game->players[order[rank_i]].name,
-                                       (int)game->players[order[rank_i]].total_score);
-                if (written < 0) {
-                    break;
-                }
+                                       "%s%d.%s(*%d/%dP)",
+                                       (rank_i > 0) ? " " : "",
+                                       rank_i + 1, game->players[p_i].name,
+                                       s_board.p[p_i].stars, s_board.p[p_i].coins);
+                if (written < 0) break;
                 if ((size_t)written >= sizeof(line) - (size_t)pos) {
                     pos = (int)sizeof(line) - 1;
                     break;
                 }
                 pos += written;
             }
-            r3d_draw_text_centered_2d(320.0f, 78.0f, 1.25f, r3d_rgba(215, 220, 240, 255), line);
+            r3d_draw_text_centered_2d(320.0f, 62.0f, 1.15f, R3D_COLOR_WHITE, line);
+            if (game->active_player_count > 4) {
+                pos = 0;
+                line[0] = '\0';
+                for (rank_i = 4; rank_i < game->active_player_count && pos < (int)sizeof(line) - 1; ++rank_i) {
+                    int p_i = order[rank_i];
+                    int written = snprintf(line + pos, sizeof(line) - (size_t)pos,
+                                           "%s%d.%s(*%d/%dP)",
+                                           (rank_i > 4) ? " " : "",
+                                           rank_i + 1, game->players[p_i].name,
+                                           s_board.p[p_i].stars, s_board.p[p_i].coins);
+                    if (written < 0) break;
+                    if ((size_t)written >= sizeof(line) - (size_t)pos) {
+                        pos = (int)sizeof(line) - 1;
+                        break;
+                    }
+                    pos += written;
+                }
+                r3d_draw_text_centered_2d(320.0f, 78.0f, 1.15f, r3d_rgba(215, 220, 240, 255), line);
+            }
+        } else {
+            if (game->active_player_count >= 4) {
+                snprintf(line, sizeof(line), "1.%s(%d) 2.%s(%d) 3.%s(%d) 4.%s(%d)",
+                         game->players[order[0]].name, (int)game->players[order[0]].total_score,
+                         game->players[order[1]].name, (int)game->players[order[1]].total_score,
+                         game->players[order[2]].name, (int)game->players[order[2]].total_score,
+                         game->players[order[3]].name, (int)game->players[order[3]].total_score);
+            } else if (game->active_player_count == 3) {
+                snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)  3.%s(%d)",
+                         game->players[order[0]].name, (int)game->players[order[0]].total_score,
+                         game->players[order[1]].name, (int)game->players[order[1]].total_score,
+                         game->players[order[2]].name, (int)game->players[order[2]].total_score);
+            } else {
+                snprintf(line, sizeof(line), "1.%s(%d)  2.%s(%d)",
+                         game->players[order[0]].name, (int)game->players[order[0]].total_score,
+                         game->players[order[1]].name, (int)game->players[order[1]].total_score);
+            }
+            r3d_draw_text_centered_2d(320.0f, 62.0f, 1.25f, R3D_COLOR_WHITE, line);
+            if (game->active_player_count > 4) {
+                int pos = 0;
+                int rank_i;
+                line[0] = '\0';
+                for (rank_i = 4; rank_i < game->active_player_count && pos < (int)sizeof(line) - 1; ++rank_i) {
+                    int written = snprintf(line + pos, sizeof(line) - (size_t)pos,
+                                           "%s%d.%s(%d)",
+                                           (rank_i > 4) ? " " : "",
+                                           rank_i + 1,
+                                           game->players[order[rank_i]].name,
+                                           (int)game->players[order[rank_i]].total_score);
+                    if (written < 0) {
+                        break;
+                    }
+                    if ((size_t)written >= sizeof(line) - (size_t)pos) {
+                        pos = (int)sizeof(line) - 1;
+                        break;
+                    }
+                    pos += written;
+                }
+                r3d_draw_text_centered_2d(320.0f, 78.0f, 1.25f, r3d_rgba(215, 220, 240, 255), line);
+            }
         }
 
         r3d_draw_rect_2d(130.0f, 424.0f, 380.0f, 36.0f, r3d_rgba(12, 16, 44, 215));

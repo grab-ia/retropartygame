@@ -30,6 +30,7 @@ typedef struct ct_player_t {
     float      last_dist;
     int        throws_done;
     int        rings_hit;
+    uint8_t    rings_mask;
     ct_phase_t phase;
 
     vec3_t     cow_pos;
@@ -63,6 +64,7 @@ static void ct_reset_throw(ct_player_t *p, dcg_rng_t *rng) {
     p->rpm = 0.14f;
     p->over_timer = 0.0f;
     p->bounces = 0;
+    p->rings_mask = 0u;
     p->cow_rot = 0.0f;
     p->bot_target_rpm = 0.74f + dcg_rng_range(rng, 0.0f, 0.22f);
 }
@@ -77,6 +79,7 @@ static void ct_launch_cow(ct_player_t *p, float power, bool slip) {
     p->cow_pos = vec3_make(p->lane_x, 1.35f, CT_START_Z - 1.2f);
     p->cow_vel = vec3_make(drift_x, spd_y, -spd_z);
     p->bounces = 0;
+    p->rings_mask = 0u;
     p->throws_done++;
     if (slip) {
         p->dizzy_timer = 0.85f;
@@ -201,12 +204,15 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             if (p->cow_pos.x < -11.0f) { p->cow_pos.x = -11.0f; p->cow_vel.x = fabsf(p->cow_vel.x) * 0.6f; }
             if (p->cow_pos.x >  11.0f) { p->cow_pos.x =  11.0f; p->cow_vel.x = -fabsf(p->cow_vel.x) * 0.6f; }
 
-            /* Check golden bonus rings */
+            /* Check golden bonus rings (at most once per ring per throw!) */
             for (r = 0; r < CT_RING_COUNT; ++r) {
-                float dx = p->cow_pos.x - st->rings[r].x;
-                float dy = p->cow_pos.y - st->rings[r].y;
-                float dz = p->cow_pos.z - st->rings[r].z;
+                float dx, dy, dz;
+                if ((p->rings_mask & (uint8_t)(1u << r)) != 0u) continue;
+                dx = p->cow_pos.x - st->rings[r].x;
+                dy = p->cow_pos.y - st->rings[r].y;
+                dz = p->cow_pos.z - st->rings[r].z;
                 if (dx * dx + dy * dy + dz * dz < 4.8f && p->cow_vel.z < -4.0f) {
+                    p->rings_mask |= (uint8_t)(1u << r);
                     p->cow_vel.z -= 4.5f;
                     p->cow_vel.y = dcg_maxf(p->cow_vel.y + 3.2f, 5.5f);
                     p->rings_hit++;
@@ -257,7 +263,7 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -265,19 +271,21 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
 static void ct_draw_cow(const r3d_assets_t *a, vec3_t pos, float rot, r3d_color_t collar) {
     mat4_t m;
+    float fx = -sinf(rot);
+    float fz = -cosf(rot);
     /* Chunky white body */
     m = mat4_trs(pos, vec3_make(rot * 0.45f, rot, 0.0f), vec3_make(0.55f, 0.48f, 0.92f));
     r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(245, 245, 240), a->tex_checker, R3D_FLAG_NONE);
 
-    /* Silly pink snout + head */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 0.22f, pos.z - 0.50f),
-                 vec3_make(0.0f, rot, 0.0f), vec3_make(0.42f, 0.38f, 0.44f));
+    /* Silly pink snout + head aligned with rotated cow neck */
+    m = mat4_trs(vec3_make(pos.x + fx * 0.50f, pos.y + 0.18f, pos.z + fz * 0.50f),
+                 vec3_make(0.0f, rot, 0.0f), vec3_make(0.26f, 0.24f, 0.28f));
     r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 178, 195), R3D_TEX_NONE, R3D_FLAG_NONE);
 
-    /* Player-colored cowbell collar */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 0.08f, pos.z - 0.32f),
-                 vec3_make(0.0f, rot, 0.0f), vec3_make(0.32f, 0.32f, 0.32f));
-    r3d_draw_mesh(&a->mesh_ring, &m, collar, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+    /* Player-colored cowbell collar around neck */
+    m = mat4_trs(vec3_make(pos.x + fx * 0.34f, pos.y + 0.10f, pos.z + fz * 0.34f),
+                 vec3_make(DCG_PI * 0.5f, rot, 0.0f), vec3_make(0.28f, 0.28f, 0.28f));
+    r3d_draw_mesh(&a->mesh_ring, &m, collar, R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 }
 
 static void ct_render(const dcg_minigame_ctx_t *ctx) {
@@ -308,30 +316,30 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     /* Bright countryside sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, -15.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
-                     vec3_make(58.0f, 34.0f, 58.0f));
+                     vec3_make(42.0f, 28.0f, 42.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(125, 195, 255), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Giant striped grass stadium runway */
+    /* Giant striped grass stadium runway (top flush at y=0.00) */
     for (s = 0; s < 5; ++s) {
         r3d_color_t gc = (s & 1) ? r3d_rgb(76, 182, 74) : r3d_rgb(62, 158, 62);
-        m = mat4_trs(vec3_make(0.0f, -0.35f, CT_START_Z - 6.0f - (float)s * 13.0f),
+        m = mat4_trs(vec3_make(0.0f, -0.30f, CT_START_Z - 6.0f - (float)s * 13.0f),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(24.0f, 0.6f, 13.0f));
         r3d_draw_mesh(&a->mesh_cube, &m, gc, a->tex_stone, R3D_FLAG_NONE);
     }
 
-    /* Throw line + distance markers */
+    /* Throw line + distance markers (half-height 1.30 -> spans y=0.00..2.60) */
     m = mat4_trs(vec3_make(0.0f, 0.02f, CT_START_Z - 1.5f),
-                 vec3_make(0.0f, 0.0f, 0.0f), vec3_make(22.0f, 0.08f, 0.35f));
+                 vec3_make(0.0f, 0.0f, 0.0f), vec3_make(22.0f, 0.04f, 0.35f));
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
     for (s = 1; s <= 4; ++s) {
         float mz = CT_START_Z - (float)s * 15.0f;
-        m = mat4_trs(vec3_make(-11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.45f, 2.6f, 0.45f));
+        m = mat4_trs(vec3_make(-11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.40f, 1.3f, 0.40f));
         r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make( 11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.45f, 2.6f, 0.45f));
+        m = mat4_trs(vec3_make( 11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.40f, 1.3f, 0.40f));
         r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
     }
 
@@ -403,8 +411,8 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
 const dcg_minigame_t MG_COW_TOSS = {
     "cow_toss",
     "LANCER DE VACHE",
-    "FAITES TOURNER LA VACHE ET LANCEZ-LA LE PLUS LOIN !",
-    "MASH A: TOURNER  |  B: LANCER (EVITEZ LA ZONE ROUGE !)",
+    "FAITES TOURNER LA VACHE ET LANCEZ-LA LOIN !",
+    "MASH A: TOURNER  |  B: LANCER (ZONE OR !)",
     38.0f,
     { 118, 224, 92, 255 },
     ct_init,

@@ -187,22 +187,24 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         r->lane = dcg_clampf(r->lane, -(PR_TRACK_HALF - 0.55f), PR_TRACK_HALF - 0.55f);
 
         prev_ang = r->angle;
+        (void)prev_ang;
         {
             float d_ang = (r->speed / (PR_TRACK_RX + r->lane * 0.5f)) * dt;
             r->angle += d_ang;
             r->total_ang += d_ang;
         }
 
-        /* Check lap crossing (angle wraps past multiples of TAU) */
-        if (prev_ang < 0.0f && r->angle >= 0.0f) {
-            /* Crossed start line on launch */
-        } else if ((int)(r->total_ang / DCG_TAU) > r->laps) {
-            r->laps = (int)(r->total_ang / DCG_TAU);
-            audio_play_sfx(SFX_PICKUP, 0.75f, 1.0f + (float)r->laps * 0.12f);
-            if (r->laps >= PR_TARGET_LAPS && !r->finished) {
-                r->finished = true;
-                r->finish_time = ctx->elapsed_time;
-                st->finished_count++;
+        /* Count completed laps on exact checkered line crossings (angle = 2*pi*k) */
+        {
+            int comp_laps = (r->angle >= 0.0f) ? (int)(r->angle / DCG_TAU) : 0;
+            if (comp_laps > r->laps) {
+                r->laps = comp_laps;
+                audio_play_sfx(SFX_PICKUP, 0.75f, 1.0f + (float)r->laps * 0.12f);
+                if (r->laps >= PR_TARGET_LAPS && !r->finished) {
+                    r->finished = true;
+                    r->finish_time = ctx->elapsed_time;
+                    st->finished_count++;
+                }
             }
         }
 
@@ -256,7 +258,7 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (st->finished_count >= n || ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -268,20 +270,20 @@ static void pr_draw_pig_racer(const r3d_assets_t *a, vec3_t pos, float yaw,
     float fx = sinf(yaw), fz = cosf(yaw);
     r3d_color_t pig_c = mudded ? r3d_rgb(156, 108, 86) : r3d_rgb(255, 148, 178);
 
-    /* Chunky pink pig body */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 0.52f, pos.z),
-                 vec3_make(0.0f, yaw, 0.0f), vec3_make(0.82f, 0.62f, 1.25f));
+    /* Chunky pink pig body (unit sphere radius 1.0 -> half-extents 0.58 x 0.44 x 0.86) */
+    m = mat4_trs(vec3_make(pos.x, pos.y + 0.48f, pos.z),
+                 vec3_make(0.0f, yaw, 0.0f), vec3_make(0.58f, 0.44f, 0.86f));
     r3d_draw_mesh(&a->mesh_sphere, &m, pig_c, R3D_TEX_NONE, R3D_FLAG_NONE);
 
     /* Big round pig snout */
-    m = mat4_trs(vec3_make(pos.x + fx * 0.68f, pos.y + 0.56f, pos.z + fz * 0.68f),
-                 vec3_make(DCG_PI * 0.5f, yaw, 0.0f), vec3_make(0.32f, 0.24f, 0.26f));
+    m = mat4_trs(vec3_make(pos.x + fx * 0.84f, pos.y + 0.52f, pos.z + fz * 0.84f),
+                 vec3_make(DCG_PI * 0.5f, yaw, 0.0f), vec3_make(0.20f, 0.14f, 0.18f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(255, 118, 152), R3D_TEX_NONE, R3D_FLAG_NONE);
 
     /* Turbo flame behind pig tail */
     if (boosting) {
-        m = mat4_trs(vec3_make(pos.x - fx * 0.85f, pos.y + 0.48f, pos.z - fz * 0.85f),
-                     vec3_make(0.0f, yaw, 0.0f), vec3_make(0.36f, 0.36f, 0.68f));
+        m = mat4_trs(vec3_make(pos.x - fx * 0.98f, pos.y + 0.46f, pos.z - fz * 0.98f),
+                     vec3_make(0.0f, yaw, 0.0f), vec3_make(0.24f, 0.24f, 0.42f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 188, 52, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
@@ -324,20 +326,20 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
     /* Countryside sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
-                     vec3_make(46.0f, 28.0f, 46.0f));
+                     vec3_make(36.0f, 24.0f, 36.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(138, 202, 255), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Outer dirt track oval + inner green meadow island */
+    /* Outer dirt track oval (top flush at y=0.00) + inner green meadow island (top at y=+0.03) */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make((PR_TRACK_RX + PR_TRACK_HALF + 0.6f) * 2.0f, 0.85f,
-                           (PR_TRACK_RZ + PR_TRACK_HALF + 0.6f) * 2.0f));
+                 vec3_make(PR_TRACK_RX + PR_TRACK_HALF + 0.6f, 0.45f,
+                           PR_TRACK_RZ + PR_TRACK_HALF + 0.6f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(182, 134, 82), a->tex_stone, R3D_FLAG_NONE);
 
-    m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make((PR_TRACK_RX - PR_TRACK_HALF - 0.3f) * 2.0f, 0.90f,
-                           (PR_TRACK_RZ - PR_TRACK_HALF - 0.3f) * 2.0f));
+    m = mat4_trs(vec3_make(0.0f, -0.40f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(PR_TRACK_RX - PR_TRACK_HALF - 0.3f, 0.43f,
+                           PR_TRACK_RZ - PR_TRACK_HALF - 0.3f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 178, 72), a->tex_stone, R3D_FLAG_NONE);
 
     /* Checkered start/finish line */
@@ -403,8 +405,8 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
 const dcg_minigame_t MG_PIG_RODEO = {
     "pig_rodeo",
     "RODEO COCHON",
-    "CHEVAUCHEZ VOTRE COCHON TURBO SUR 3 TOURS ! EVITEZ LA BOUE !",
-    "STICK: DIRIGER  |  A: TURBO GROIN  |  B: SAUTER LA BOUE",
+    "COURSE DE COCHONS TURBO (3 TOURS) ! EVITEZ LA BOUE !",
+    "STICK: DIRIGER | A: TURBO | B: SAUTER",
     45.0f,
     { 255, 148, 178, 255 },
     pr_init,

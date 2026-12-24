@@ -272,7 +272,7 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -305,20 +305,20 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
 
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.03f, 0.0f),
-                     vec3_make(36.0f, 24.0f, 36.0f));
+                     vec3_make(30.0f, 22.0f, 30.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(68, 92, 168), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Treasure arena floor */
+    /* Treasure arena floor (radius=CF_ARENA_R, top flush at y=0.00) */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(CF_ARENA_R * 2.0f, 0.9f, CF_ARENA_R * 2.0f));
+                 vec3_make(CF_ARENA_R, 0.45f, CF_ARENA_R));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(86, 104, 146), a->tex_stone, R3D_FLAG_NONE);
 
     /* Central Golden Treasure Chest */
     {
         float sc = 1.0f + st->chest_pulse * 0.25f;
-        m = mat4_trs(vec3_make(0.0f, 0.85f * sc, 0.0f),
+        m = mat4_trs(vec3_make(0.0f, 0.825f * sc, 0.0f),
                      vec3_make(0.0f, ctx->elapsed_time * 0.8f, 0.0f),
                      vec3_make(1.85f * sc, 1.65f * sc, 1.85f * sc));
         r3d_draw_mesh(&a->mesh_crate, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_SPECULAR);
@@ -330,17 +330,17 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         if (!l->active) continue;
         if (l->kind == CF_LOOT_COIN) {
             m = mat4_trs(l->pos, vec3_make(DCG_PI * 0.5f, ctx->elapsed_time * 4.5f + (float)i, 0.0f),
-                         vec3_make(0.62f, 0.18f, 0.62f));
+                         vec3_make(0.36f, 0.09f, 0.36f));
             r3d_draw_mesh(&a->mesh_cylinder, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         } else if (l->kind == CF_LOOT_RUBY) {
             m = mat4_trs(l->pos, vec3_make(0.0f, ctx->elapsed_time * 5.0f, 0.0f),
                          vec3_make(0.42f, 0.42f, 0.42f));
             r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(255, 64, 142), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         } else {
-            m = mat4_trs(l->pos, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.46f, 0.46f, 0.46f));
+            m = mat4_trs(l->pos, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.45f, 0.45f, 0.45f));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(44, 38, 48), R3D_TEX_NONE, R3D_FLAG_NONE);
-            m = mat4_trs(vec3_make(l->pos.x, l->pos.y + 0.35f, l->pos.z),
-                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.16f, 0.16f, 0.16f));
+            m = mat4_trs(vec3_make(l->pos.x, l->pos.y + 0.45f, l->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.14f, 0.14f, 0.14f));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 84, 38), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }
@@ -376,7 +376,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
 const dcg_minigame_t MG_COIN_FRENZY = {
     "coin_frenzy",
     "PLUIE DE PIECES",
-    "RAMASSEZ LES PIECES ET RUBIS DU COFFRE ! EVITEZ LES BOMBES !",
+    "RAMASSEZ PIECES ET RUBIS ! EVITEZ LES BOMBES !",
     "STICK: COURIR  |  A/B: DASH",
     35.0f,
     { 255, 208, 48, 255 },

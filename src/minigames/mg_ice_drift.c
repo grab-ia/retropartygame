@@ -498,14 +498,14 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* Opaque arena geometry first (ideal for Dreamcast OP_POLY / depth sort) */
-    mat4_t m_under = mat4_trs(vec3_make(0.0f, -2.55f, 0.0f),
+    mat4_t m_under = mat4_trs(vec3_make(0.0f, -2.90f, 0.0f),
                               vec3_make(DCG_PI, ctx->elapsed_time * 0.08f, 0.0f),
-                              vec3_make(ICE_ARENA_R * 0.98f, 4.4f, ICE_ARENA_R * 0.98f));
+                              vec3_make(ICE_ARENA_R * 0.98f, 2.2f, ICE_ARENA_R * 0.98f));
     r3d_draw_mesh(&a->mesh_cone, &m_under, r3d_rgb(76, 128, 190), a->tex_stone, R3D_FLAG_NONE);
 
     mat4_t m_ice = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                             vec3_make(0.0f, 0.0f, 0.0f),
-                            vec3_make(ICE_ARENA_R, 0.7f, ICE_ARENA_R));
+                            vec3_make(ICE_ARENA_R, 0.35f, ICE_ARENA_R));
     r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(205, 240, 255), a->tex_ice, R3D_FLAG_NONE);
 
     mat4_t m_core = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
