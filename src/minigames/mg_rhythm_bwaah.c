@@ -25,6 +25,7 @@ typedef struct rb_player_t {
     int     streak;
     int     perfects;
     int32_t score;
+    int8_t  prev_stick_x;
     bool    answered_beat;
     bool    bot_will_hit;
     float   bot_react_t;
@@ -142,22 +143,24 @@ static void rb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             if (p->stun_timer < 0.0f) p->stun_timer = 0.0f;
         }
 
-        if (!p->answered_beat) {
-            if (ctx->players[i].is_bot) {
-                if (st->beat_timer >= p->bot_react_t) {
-                    if (p->bot_will_hit) {
-                        chosen = (int)st->cue;
-                    } else {
-                        chosen = ((int)st->cue + 1) % RB_CUE_COUNT;
-                    }
+        if (ctx->players[i].is_bot) {
+            if (!p->answered_beat && st->beat_timer >= p->bot_react_t) {
+                if (p->bot_will_hit) {
+                    chosen = (int)st->cue;
+                } else {
+                    chosen = ((int)st->cue + 1) % RB_CUE_COUNT;
                 }
-            } else {
-                const dcg_pad_t *pad = &input->pads[i];
+            }
+        } else {
+            const dcg_pad_t *pad = &input->pads[i];
+            int8_t cur_sx = (pad->axis_x < -0.65f) ? -1 : ((pad->axis_x > 0.65f) ? 1 : 0);
+            if (!p->answered_beat) {
                 if (pad->pressed & DCG_BTN_A) chosen = RB_CUE_A;
                 else if (pad->pressed & DCG_BTN_B) chosen = RB_CUE_B;
-                else if ((pad->pressed & DCG_BTN_LEFT) || pad->axis_x < -0.65f) chosen = RB_CUE_LEFT;
-                else if ((pad->pressed & DCG_BTN_RIGHT) || pad->axis_x > 0.65f) chosen = RB_CUE_RIGHT;
+                else if ((pad->pressed & DCG_BTN_LEFT) || (cur_sx < 0 && p->prev_stick_x >= 0)) chosen = RB_CUE_LEFT;
+                else if ((pad->pressed & DCG_BTN_RIGHT) || (cur_sx > 0 && p->prev_stick_x <= 0)) chosen = RB_CUE_RIGHT;
             }
+            p->prev_stick_x = cur_sx;
         }
 
         if (chosen >= 0 && !p->answered_beat) {
@@ -186,7 +189,7 @@ static void rb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -223,12 +226,12 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
     /* Neon disco dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.18f, 0.0f),
-                     vec3_make(32.0f, 22.0f, 32.0f));
+                     vec3_make(30.0f, 22.0f, 30.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_color_lerp(r3d_rgb(48, 22, 92), cue_c, 0.25f), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Disco dancefloor stage */
+    /* Disco dancefloor stage (top at y=-0.05 so lit pads sit 5cm proud at y=0.00) */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.5f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(19.0f, 0.8f, 10.5f));
     r3d_draw_mesh(&a->mesh_cube, &m, r3d_color_lerp(r3d_rgb(56, 42, 96), cue_c, 0.22f),
@@ -246,23 +249,23 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 210), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Speaker pillars left & right */
+    /* Speaker pillars left & right (half-height ~2.0 -> spans y=0..4) */
     for (i = 0; i < 2; ++i) {
         float sx = (i == 0) ? -9.2f : 9.2f;
-        m = mat4_trs(vec3_make(sx, 2.0f, -2.5f), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(1.4f, 4.0f * (0.94f + 0.06f * pulse), 1.4f));
+        m = mat4_trs(vec3_make(sx, 1.95f, -2.5f), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.85f, 2.0f * (0.94f + 0.06f * pulse), 0.85f));
         r3d_draw_mesh(&a->mesh_pillar, &m, cue_c, a->tex_metal, R3D_FLAG_NONE);
     }
 
-    /* Dancing fighters on glowing pedestals */
+    /* Dancing fighters on glowing non-overlapping pedestals (radius 0.78, top at y=0.00) */
     for (i = 0; i < n; ++i) {
         const rb_player_t *p = &st->p[i];
         r3d_color_t pc = ctx->players[i].color;
         float groove = (p->stun_timer <= 0.0f) ? dcg_absf(sinf(beat_frac * DCG_PI)) * 0.14f : 0.0f;
 
         /* Lit floor pad */
-        m = mat4_trs(vec3_make(p->x, 0.02f, p->z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(1.45f, 0.08f, 1.45f));
+        m = mat4_trs(vec3_make(p->x, -0.025f, p->z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.78f, 0.025f, 0.78f));
         r3d_draw_mesh(&a->mesh_cylinder, &m,
                       (p->pose_timer > 0.0f) ? cue_c : r3d_color_lerp(pc, r3d_rgb(40, 40, 60), 0.5f),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT);

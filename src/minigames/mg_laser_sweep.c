@@ -608,7 +608,7 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
 
     /* Main circular deck */
     m = mat4_mul(mat4_translate(0.0f, -0.45f, 0.0f),
-                 mat4_scale(LS_ARENA_R, 0.9f, LS_ARENA_R));
+                 mat4_scale(LS_ARENA_R, 0.45f, LS_ARENA_R));
     r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(84, 118, 192),
                   assets->tex_metal, R3D_FLAG_NONE);
 

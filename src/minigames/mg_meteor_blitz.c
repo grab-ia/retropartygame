@@ -362,10 +362,11 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             }
 
             if (p->dash_timer <= 0.0f) {
-                p->vel.x += ax * 34.0f * dt;
-                p->vel.z += az * 34.0f * dt;
-                p->vel.x *= 0.85f;
-                p->vel.z *= 0.85f;
+                float drag = 1.0f - dcg_minf(1.0f, 5.5f * dt);
+                p->vel.x += ax * 48.0f * dt;
+                p->vel.z += az * 48.0f * dt;
+                p->vel.x *= drag;
+                p->vel.z *= drag;
                 {
                     float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
                     if (spd > 7.8f) {
@@ -375,8 +376,9 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 }
             }
         } else {
-            p->vel.x *= 0.90f;
-            p->vel.z *= 0.90f;
+            float stun_drag = 1.0f - dcg_minf(1.0f, 5.0f * dt);
+            p->vel.x *= stun_drag;
+            p->vel.z *= stun_drag;
         }
 
         p->pos.x += p->vel.x * dt;

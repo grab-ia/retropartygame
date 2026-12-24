@@ -339,7 +339,7 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
     if (ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
         st->finish_timer = 0.0f;
     }
@@ -373,14 +373,14 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
     /* Carnival sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.04f, 0.0f),
-                     vec3_make(36.0f, 24.0f, 36.0f));
+                     vec3_make(30.0f, 22.0f, 30.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(132, 72, 182), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Fairground arena floor + glowing border */
+    /* Fairground arena floor (radius=CP_ARENA_R, top flush at y=0.00) + glowing border */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(CP_ARENA_R * 2.0f, 0.9f, CP_ARENA_R * 2.0f));
+                 vec3_make(CP_ARENA_R, 0.45f, CP_ARENA_R));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(112, 86, 152), a->tex_checker, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
@@ -406,30 +406,30 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
             bc = r3d_rgb(245, 240, 250);
             ec = r3d_rgb(255, 152, 198);
         }
-        /* Bunny torso */
-        m = mat4_trs(vec3_make(t->pos.x, 0.65f * h, t->pos.z),
-                     vec3_make(0.0f, wobble, 0.0f), vec3_make(0.76f, 1.3f * h, 0.76f));
+        /* Bunny torso (spans y=0..1.20*h, radius 0.42) */
+        m = mat4_trs(vec3_make(t->pos.x, 0.60f * h, t->pos.z),
+                     vec3_make(0.0f, wobble, 0.0f), vec3_make(0.42f, 0.60f * h, 0.42f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, bc, R3D_TEX_NONE,
                       (t->kind == CP_TGT_GOLD) ? R3D_FLAG_SPECULAR : R3D_FLAG_NONE);
-        /* Two silly long bunny ears */
-        m = mat4_trs(vec3_make(t->pos.x - 0.22f, 1.65f * h, t->pos.z),
-                     vec3_make(0.0f, 0.0f, 0.14f + wobble), vec3_make(0.18f, 0.72f * h, 0.14f));
+        /* Two silly long bunny ears emerging cleanly above torso */
+        m = mat4_trs(vec3_make(t->pos.x - 0.20f, 1.50f * h, t->pos.z),
+                     vec3_make(0.0f, 0.0f, 0.14f + wobble), vec3_make(0.16f, 0.68f * h, 0.14f));
         r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(t->pos.x + 0.22f, 1.65f * h, t->pos.z),
-                     vec3_make(0.0f, 0.0f, -0.14f + wobble), vec3_make(0.18f, 0.72f * h, 0.14f));
+        m = mat4_trs(vec3_make(t->pos.x + 0.20f, 1.50f * h, t->pos.z),
+                     vec3_make(0.0f, 0.0f, -0.14f + wobble), vec3_make(0.16f, 0.68f * h, 0.14f));
         r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* Flying 3D Plungers (red suction cup + wooden handle) */
+    /* Flying 3D Plungers (wide red suction cup leading forward + wooden handle behind) */
     for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
         const cp_plunger_t *pl = &st->plungers[i];
         if (!pl->active) continue;
-        m = mat4_trs(pl->pos, vec3_make(DCG_PI * 0.5f, pl->yaw, 0.0f),
-                     vec3_make(0.38f, 0.36f, 0.38f));
+        m = mat4_trs(pl->pos, vec3_make(-DCG_PI * 0.5f, pl->yaw, 0.0f),
+                     vec3_make(0.24f, 0.22f, 0.24f));
         r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
-        m = mat4_trs(vec3_make(pl->pos.x - sinf(pl->yaw) * 0.32f, pl->pos.y, pl->pos.z - cosf(pl->yaw) * 0.32f),
-                     vec3_make(DCG_PI * 0.5f, pl->yaw, 0.0f),
-                     vec3_make(0.12f, 0.55f, 0.12f));
+        m = mat4_trs(vec3_make(pl->pos.x - sinf(pl->yaw) * 0.36f, pl->pos.y, pl->pos.z - cosf(pl->yaw) * 0.36f),
+                     vec3_make(-DCG_PI * 0.5f, pl->yaw, 0.0f),
+                     vec3_make(0.06f, 0.28f, 0.06f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
@@ -442,11 +442,11 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
                               ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
         if (p->stun_timer > 0.0f) {
-            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.62f, p->pos.z),
-                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.32f, 0.28f, 0.32f));
+            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.58f, p->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.22f, 0.18f, 0.22f));
             r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
-            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 2.02f, p->pos.z),
-                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.10f, 0.52f, 0.10f));
+            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.98f, p->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.055f, 0.28f, 0.055f));
             r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
         }
     }
@@ -477,7 +477,7 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
 const dcg_minigame_t MG_CARROT_PLUNGE = {
     "carrot_plunge",
     "CHASSE AUX VENTOUSES",
-    "TIREZ DES VENTOUSES SUR LES LAPINS-CIBLES ! EVITEZ LES BOMBES !",
+    "TIREZ SUR LES LAPINS-CIBLES ! EVITEZ LES BOMBES !",
     "STICK: VISER  |  A: VENTOUSE  |  B: ESQUIVE",
     40.0f,
     { 255, 118, 210, 255 },

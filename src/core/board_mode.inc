@@ -53,6 +53,15 @@ typedef struct board_state_t {
 } board_state_t;
 
 static board_state_t s_board;
+static bool          s_board_podium = false;
+
+static int board_coin_award_for_rank(int rank) {
+    static const int coin_awards[DCG_MAX_PLAYERS] = { 10, 8, 6, 5, 4, 3, 2, 1 };
+    int r = rank - 1;
+    if (r < 0) r = 0;
+    if (r >= DCG_MAX_PLAYERS) r = DCG_MAX_PLAYERS - 1;
+    return coin_awards[r];
+}
 
 static int board_cycle_turns(int cur, int dir) {
     static const int opts[3] = { 5, 10, 15 };
@@ -77,6 +86,13 @@ static void board_relocate_star(void) {
     s_board.star_space = cand;
 }
 
+static void board_sync_scores(dcg_game_t *game) {
+    int i;
+    for (i = 0; i < game->active_player_count; ++i) {
+        game->players[i].total_score = s_board.p[i].stars * 1000 + s_board.p[i].coins;
+    }
+}
+
 static void board_start(dcg_game_t *game, int total_turns) {
     static const board_space_kind_t layout[BOARD_SPACES] = {
         BS_BLUE,  BS_BLUE,  BS_BOOST, BS_BLUE,  BS_RED,   BS_EVENT,
@@ -91,6 +107,7 @@ static void board_start(dcg_game_t *game, int total_turns) {
     game->party_mode = false;
     game->paused = false;
     game->pause_cursor = 0;
+    s_board_podium = false;
 
     memset(&s_board, 0, sizeof(s_board));
     s_board.active = true;
@@ -119,6 +136,7 @@ static void board_start(dcg_game_t *game, int total_turns) {
         s_board.p[i].stars = 0;
         s_board.p[i].hop_t = 1.0f;
     }
+    board_sync_scores(game);
 
     s_board.cam_target = s_board.space_pos[0];
     s_board.cam_pos = vec3_make(s_board.cam_target.x, 15.0f, s_board.cam_target.z + 14.0f);
@@ -126,13 +144,6 @@ static void board_start(dcg_game_t *game, int total_turns) {
     s_board.toast_color = R3D_COLOR_GOLD;
     audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.05f);
     platform_set_vmu_status("MODE PLATEAU", 10);
-}
-
-static void board_sync_scores(dcg_game_t *game) {
-    int i;
-    for (i = 0; i < game->active_player_count; ++i) {
-        game->players[i].total_score = s_board.p[i].stars * 1000 + s_board.p[i].coins;
-    }
 }
 
 static vec3_t board_player_world_pos(int idx, int n) {
@@ -149,7 +160,7 @@ static vec3_t board_player_world_pos(int idx, int n) {
     return pos;
 }
 
-static void board_check_star_purchase(dcg_game_t *game, int idx) {
+static bool board_check_star_purchase(dcg_game_t *game, int idx) {
     board_player_t *bp = &s_board.p[idx];
     if (bp->space == s_board.star_space && bp->coins >= BOARD_STAR_COST) {
         bp->coins -= BOARD_STAR_COST;
@@ -158,8 +169,10 @@ static void board_check_star_purchase(dcg_game_t *game, int idx) {
         snprintf(s_board.toast, sizeof(s_board.toast),
                  "%s ACHETE UNE ETOILE ! (%d ETOILES)", game->players[idx].name, bp->stars);
         s_board.toast_color = R3D_COLOR_GOLD;
-        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.1f);
+        audio_play_sfx(SFX_PICKUP, 0.95f, 1.45f);
+        return true;
     }
+    return false;
 }
 
 static void board_resolve_space(dcg_game_t *game, int idx) {
@@ -185,17 +198,26 @@ static void board_resolve_space(dcg_game_t *game, int idx) {
         audio_play_sfx(SFX_BUZZER_FAIL, 0.7f, 0.9f);
         break;
 
-    case BS_BOOST:
+    case BS_BOOST: {
+        int s;
+        bool bought_star = false;
         bp->coins += 2;
         bp->prev_space = bp->space;
-        bp->space = (bp->space + 3) % BOARD_SPACES;
+        for (s = 0; s < 3; ++s) {
+            bp->space = (bp->space + 1) % BOARD_SPACES;
+            if (board_check_star_purchase(game, idx)) {
+                bought_star = true;
+            }
+        }
         bp->hop_t = 0.0f;
-        board_check_star_purchase(game, idx);
-        snprintf(s_board.toast, sizeof(s_board.toast), "%s : TURBO ! +2P & +3 CASES",
-                 game->players[idx].name);
-        s_board.toast_color = r3d_rgb(82, 238, 128);
-        audio_play_sfx(SFX_DASH, 0.8f, 1.25f);
+        if (!bought_star) {
+            snprintf(s_board.toast, sizeof(s_board.toast), "%s : TURBO ! +2P & +3 CASES",
+                     game->players[idx].name);
+            s_board.toast_color = r3d_rgb(82, 238, 128);
+            audio_play_sfx(SFX_DASH, 0.8f, 1.25f);
+        }
         break;
+    }
 
     case BS_TRAP:
         bp->coins -= 5;
@@ -285,17 +307,14 @@ static int board_pick_minigame(void) {
 }
 
 static void board_on_minigame_done(dcg_game_t *game) {
-    static const int coin_awards[DCG_MAX_PLAYERS] = { 10, 8, 6, 5, 4, 3, 2, 1 };
     int n = game->active_player_count;
     int i;
 
     /* Award Mario Party coins based on minigame rank */
     for (i = 0; i < n; ++i) {
-        int r = (int)game->mg_ctx.result.rank[i] - 1;
-        if (r < 0) r = 0;
-        if (r >= DCG_MAX_PLAYERS) r = DCG_MAX_PLAYERS - 1;
-        s_board.p[i].coins += coin_awards[r];
-        if (r == 0) {
+        int rank = (int)game->mg_ctx.result.rank[i];
+        s_board.p[i].coins += board_coin_award_for_rank(rank);
+        if (rank == 1) {
             game->players[i].minigames_won++;
         }
     }
@@ -303,25 +322,30 @@ static void board_on_minigame_done(dcg_game_t *game) {
     s_board.turn++;
 
     if (s_board.turn >= s_board.total_turns) {
-        /* Final Mario Party Bonus Stars: Minigame Star + Coin Star! */
-        int best_mg = -1, best_mg_idx = 0;
-        int best_c = -1, best_c_idx = 0;
+        /* Final Mario Party Bonus Stars: Minigame Star + Coin Star (ties share!) */
+        int best_mg = 0;
+        int best_c = -1;
         for (i = 0; i < n; ++i) {
             if (game->players[i].minigames_won > best_mg) {
                 best_mg = game->players[i].minigames_won;
-                best_mg_idx = i;
             }
             if (s_board.p[i].coins > best_c) {
                 best_c = s_board.p[i].coins;
-                best_c_idx = i;
             }
         }
-        s_board.p[best_mg_idx].stars++;
-        s_board.p[best_c_idx].stars++;
+        for (i = 0; i < n; ++i) {
+            if (best_mg > 0 && game->players[i].minigames_won == best_mg) {
+                s_board.p[i].stars++;
+            }
+            if (best_c >= 0 && s_board.p[i].coins == best_c) {
+                s_board.p[i].stars++;
+            }
+        }
         board_sync_scores(game);
 
         s_board.active = false;
         s_board.in_board = false;
+        s_board_podium = true;
         game->screen = SCREEN_PODIUM;
         game->screen_timer = 0.0f;
         audio_play_sfx(SFX_WIN_FANFARE, 0.95f, 1.0f);
@@ -342,8 +366,13 @@ static void board_on_minigame_done(dcg_game_t *game) {
 static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
                          uint32_t pressed, uint32_t nav) {
     int n = game->active_player_count;
-    int cur = s_board.cur_player;
+    int cur;
     vec3_t focus;
+
+    if (s_board.cur_player < 0 || s_board.cur_player >= n) {
+        s_board.cur_player = 0;
+    }
+    cur = s_board.cur_player;
 
     if (pressed & DCG_BTN_START) {
         game->paused = !game->paused;
@@ -490,38 +519,39 @@ static void board_render(const dcg_game_t *game) {
     light.ambient = r3d_rgb(76, 94, 122);
     r3d_set_light(&light);
 
-    /* Festive sky dome */
+    /* Festive sky dome (calibrated to stay inside fog distance) */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                      vec3_make(0.0f, game->global_time * 0.02f, 0.0f),
-                     vec3_make(48.0f, 28.0f, 48.0f));
+                     vec3_make(34.0f, 24.0f, 34.0f));
         r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(122, 198, 255), a->tex_sky,
-                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                      R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Tropical island base + central Golden Star Fountain */
+    /* Tropical island base (top at y=-0.06 so spaces sit 6cm proud with zero Z-fight) */
     m = mat4_trs(vec3_make(0.0f, -0.60f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(29.0f, 1.1f, 29.0f));
+                 vec3_make(15.2f, 0.54f, 15.2f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 184, 82), a->tex_stone, R3D_FLAG_NONE);
 
-    m = mat4_trs(vec3_make(0.0f, 0.4f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(4.6f, 0.8f, 4.6f));
+    /* Central Golden Star Fountain (spans y=-0.06..+0.80, radius 2.6) */
+    m = mat4_trs(vec3_make(0.0f, 0.37f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(2.6f, 0.43f, 2.6f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(228, 212, 168), a->tex_stone, R3D_FLAG_NONE);
 
-    m = mat4_trs(vec3_make(0.0f, 2.6f + sinf(game->global_time * 2.5f) * 0.3f, 0.0f),
+    m = mat4_trs(vec3_make(0.0f, 2.25f + sinf(game->global_time * 2.5f) * 0.25f, 0.0f),
                  vec3_make(0.0f, game->global_time * 1.4f, 0.0f),
-                 vec3_make(1.25f, 1.25f, 1.25f));
+                 vec3_make(1.15f, 1.15f, 1.15f));
     r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
-    /* 4 decorative corner island pillars */
+    /* 4 decorative corner island pillars (half-height 1.40 -> spans y=-0.06..+2.74) */
     for (i = 0; i < 4; ++i) {
         float ang = (float)i * (DCG_PI * 0.5f) + 0.785f;
-        m = mat4_trs(vec3_make(cosf(ang) * 6.2f, 1.4f, sinf(ang) * 6.2f),
-                     vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.75f, 2.8f, 0.75f));
+        m = mat4_trs(vec3_make(cosf(ang) * 6.2f, 1.34f, sinf(ang) * 6.2f),
+                     vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.65f, 1.40f, 0.65f));
         r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(225, 198, 138), a->tex_stone, R3D_FLAG_NONE);
     }
 
-    /* 24 colored board spaces */
+    /* 24 non-overlapping colored board spaces (radius 1.08, top flush at y=0.00) */
     for (i = 0; i < BOARD_SPACES; ++i) {
         r3d_color_t sc;
         vec3_t sp = s_board.space_pos[i];
@@ -533,20 +563,20 @@ static void board_render(const dcg_game_t *game) {
         case BS_TRAP:  sc = r3d_rgb(62, 46, 68); break;
         default:       sc = R3D_COLOR_WHITE; break;
         }
-        m = mat4_trs(vec3_make(sp.x, 0.02f, sp.z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(1.95f, 0.14f, 1.95f));
+        m = mat4_trs(vec3_make(sp.x, -0.03f, sp.z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(1.08f, 0.03f, 1.08f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, sc, R3D_TEX_NONE, R3D_FLAG_NONE);
 
         /* Highlight the Golden Star space! */
         if (i == s_board.star_space) {
-            m = mat4_trs(vec3_make(sp.x, 0.14f, sp.z),
+            m = mat4_trs(vec3_make(sp.x, 0.08f, sp.z),
                          vec3_make(0.0f, game->global_time * 2.2f, 0.0f),
-                         vec3_make(1.35f, 1.0f, 1.35f));
+                         vec3_make(1.22f, 1.0f, 1.22f));
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 230), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-            m = mat4_trs(vec3_make(sp.x, 1.95f + sinf(game->global_time * 4.0f) * 0.28f, sp.z),
+            m = mat4_trs(vec3_make(sp.x, 1.90f + sinf(game->global_time * 4.0f) * 0.26f, sp.z),
                          vec3_make(0.0f, game->global_time * 3.0f, 0.0f),
-                         vec3_make(0.85f, 0.85f, 0.85f));
+                         vec3_make(0.82f, 0.82f, 0.82f));
             r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }

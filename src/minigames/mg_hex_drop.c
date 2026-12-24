@@ -11,9 +11,9 @@
 #define HD_TILE_COUNT (HD_GRID_N * HD_GRID_N)
 #define HD_STRIDE     2.95f
 #define HD_TILE_HALF  1.36f
-#define HD_WARN_TIME  0.85f
-#define HD_REGEN_TIME 5.00f
-#define HD_SUDDEN_AT  35.0f
+#define HD_WARN_TIME  1.35f
+#define HD_REGEN_TIME 2.60f
+#define HD_SUDDEN_AT  28.0f
 
 typedef enum hd_tile_state_t {
     HD_TILE_SOLID = 0,
@@ -75,7 +75,7 @@ static void hd_init(dcg_minigame_ctx_t *ctx) {
         int gz = i / HD_GRID_N;
         st->tiles[i].x = ((float)gx - 2.0f) * HD_STRIDE;
         st->tiles[i].z = ((float)gz - 2.0f) * HD_STRIDE;
-        st->tiles[i].y = -0.32f;
+        st->tiles[i].y = -0.28f;
         st->tiles[i].timer = 0.0f;
         st->tiles[i].state = HD_TILE_SOLID;
     }
@@ -182,6 +182,7 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     hd_state_t *st = (hd_state_t *)ctx->state;
     int n = ctx->player_count;
     int i, j, alive_cnt = 0;
+    float regen_time = (n > 4) ? 1.35f : HD_REGEN_TIME;
 
     if (ctx->elapsed_time >= HD_SUDDEN_AT && !st->sudden_death) {
         st->sudden_death = true;
@@ -202,10 +203,10 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             if (t->y > -8.5f) {
                 t->y -= 14.0f * dt;
             }
-            if (!st->sudden_death && t->timer >= HD_REGEN_TIME) {
+            if (!st->sudden_death && t->timer >= regen_time) {
                 t->state = HD_TILE_SOLID;
                 t->timer = 0.0f;
-                t->y = -0.32f;
+                t->y = -0.28f;
             }
         }
     }
@@ -278,8 +279,8 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
 
         {
-            float accel = p->grounded ? 34.0f : 16.0f;
-            float drag = p->grounded ? 0.84f : 0.94f;
+            float accel = p->grounded ? 48.0f : 24.0f;
+            float drag = 1.0f - dcg_minf(1.0f, (p->grounded ? 6.0f : 1.6f) * dt);
             if (p->dash_timer <= 0.0f) {
                 p->vel.x += ax * accel * dt;
                 p->vel.z += az * accel * dt;
