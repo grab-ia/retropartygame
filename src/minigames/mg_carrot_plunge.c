@@ -1,0 +1,489 @@
+#include "core/audio.h"
+#include "core/math3d.h"
+#include "core/minigame.h"
+#include "core/render3d.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define CP_ARENA_R      10.6f
+#define CP_MAX_TARGETS  10
+#define CP_MAX_PLUNGERS 20
+
+typedef enum cp_target_kind_t {
+    CP_TGT_NORMAL = 0,
+    CP_TGT_GOLD,
+    CP_TGT_BOMB
+} cp_target_kind_t;
+
+typedef struct cp_target_t {
+    vec3_t           pos;
+    float            life;
+    float            max_life;
+    float            pop_h;
+    cp_target_kind_t kind;
+    bool             active;
+} cp_target_t;
+
+typedef struct cp_plunger_t {
+    vec3_t pos;
+    vec3_t vel;
+    float  yaw;
+    float  life;
+    int    owner;
+    bool   active;
+} cp_plunger_t;
+
+typedef struct cp_player_t {
+    vec3_t pos;
+    vec3_t vel;
+    float  yaw;
+    float  fire_cd;
+    float  dash_timer;
+    float  dash_cd;
+    float  stun_timer;
+    float  combo_timer;
+    int    combo;
+    int    hits;
+    int32_t score;
+} cp_player_t;
+
+typedef struct cp_state_t {
+    cp_player_t  p[DCG_MAX_PLAYERS];
+    cp_target_t  targets[CP_MAX_TARGETS];
+    cp_plunger_t plungers[CP_MAX_PLUNGERS];
+    float        spawn_timer;
+    float        finish_timer;
+    bool         finishing;
+} cp_state_t;
+
+static void cp_spawn_target(dcg_minigame_ctx_t *ctx, cp_state_t *st) {
+    int i;
+    for (i = 0; i < CP_MAX_TARGETS; ++i) {
+        if (!st->targets[i].active) {
+            float ang = dcg_rng_range(&ctx->rng, 0.0f, DCG_TAU);
+            float rad = dcg_rng_range(&ctx->rng, 2.2f, CP_ARENA_R - 1.4f);
+            int roll = dcg_rng_int(&ctx->rng, 0, 99);
+            cp_target_t *t = &st->targets[i];
+            t->pos = vec3_make(cosf(ang) * rad, 0.0f, sinf(ang) * rad);
+            t->pop_h = 0.0f;
+            t->active = true;
+            if (roll < 18) {
+                t->kind = CP_TGT_GOLD;
+                t->max_life = 4.2f;
+            } else if (roll < 32) {
+                t->kind = CP_TGT_BOMB;
+                t->max_life = 4.8f;
+            } else {
+                t->kind = CP_TGT_NORMAL;
+                t->max_life = 5.6f;
+            }
+            t->life = t->max_life;
+            return;
+        }
+    }
+}
+
+static void cp_fire_plunger(cp_state_t *st, int owner) {
+    int i;
+    const cp_player_t *p = &st->p[owner];
+    float fx = sinf(p->yaw);
+    float fz = cosf(p->yaw);
+    for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
+        if (!st->plungers[i].active) {
+            cp_plunger_t *pl = &st->plungers[i];
+            pl->active = true;
+            pl->owner = owner;
+            pl->yaw = p->yaw;
+            pl->life = 1.25f;
+            pl->pos = vec3_make(p->pos.x + fx * 0.85f, 0.92f, p->pos.z + fz * 0.85f);
+            pl->vel = vec3_make(fx * 19.5f, 0.0f, fz * 19.5f);
+            audio_play_sfx(SFX_LASER_DUEL, 0.55f, 1.35f);
+            return;
+        }
+    }
+}
+
+static void cp_init(dcg_minigame_ctx_t *ctx) {
+    cp_state_t *st = (cp_state_t *)ctx->state;
+    int n = ctx->player_count;
+    int i;
+
+    memset(st, 0, sizeof(*st));
+    for (i = 0; i < n; ++i) {
+        float ang = (float)i * (DCG_TAU / (float)n);
+        float rad = (n > 4) ? 6.6f : 5.2f;
+        st->p[i].pos = vec3_make(cosf(ang) * rad, 0.0f, sinf(ang) * rad);
+        st->p[i].yaw = atan2f(-st->p[i].pos.x, -st->p[i].pos.z);
+    }
+    for (i = 0; i < 6; ++i) {
+        cp_spawn_target(ctx, st);
+    }
+}
+
+static void cp_bot_input(const cp_state_t *st, int idx,
+                         float *out_ax, float *out_az, bool *out_fire, bool *out_dash) {
+    const cp_player_t *me = &st->p[idx];
+    int best = -1;
+    float best_val = -1e9f;
+    int i;
+
+    *out_ax = 0.0f;
+    *out_az = 0.0f;
+    *out_fire = false;
+    *out_dash = false;
+
+    for (i = 0; i < CP_MAX_TARGETS; ++i) {
+        const cp_target_t *t = &st->targets[i];
+        float dx, dz, dist, val;
+        if (!t->active || t->kind == CP_TGT_BOMB) continue;
+        dx = t->pos.x - me->pos.x;
+        dz = t->pos.z - me->pos.z;
+        dist = sqrtf(dx * dx + dz * dz);
+        val = (t->kind == CP_TGT_GOLD ? 28.0f : 12.0f) - dist;
+        if (val > best_val) {
+            best_val = val;
+            best = i;
+        }
+    }
+
+    if (best >= 0) {
+        float dx = st->targets[best].pos.x - me->pos.x;
+        float dz = st->targets[best].pos.z - me->pos.z;
+        float dist = sqrtf(dx * dx + dz * dz);
+        if (dist > 0.2f) {
+            float dir_x = dx / dist;
+            float dir_z = dz / dist;
+            float fx = sinf(me->yaw);
+            float fz = cosf(me->yaw);
+            *out_ax = dir_x;
+            *out_az = dir_z;
+            if (dist < 10.5f && (fx * dir_x + fz * dir_z) > 0.86f) {
+                *out_fire = true;
+            }
+            if (dist > 7.5f && me->dash_cd <= 0.0f) {
+                *out_dash = true;
+            }
+        }
+    }
+}
+
+static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
+    cp_state_t *st = (cp_state_t *)ctx->state;
+    int n = ctx->player_count;
+    int i, j;
+
+    if (st->finishing) {
+        st->finish_timer += dt;
+        if (st->finish_timer >= 1.2f) {
+            ctx->result.finished = true;
+        }
+        return;
+    }
+
+    /* Spawn & animate Lapin-Cibles */
+    st->spawn_timer += dt;
+    if (st->spawn_timer >= 0.72f) {
+        st->spawn_timer = 0.0f;
+        cp_spawn_target(ctx, st);
+    }
+    for (i = 0; i < CP_MAX_TARGETS; ++i) {
+        cp_target_t *t = &st->targets[i];
+        if (!t->active) continue;
+        t->life -= dt;
+        if (t->life <= 0.0f) {
+            t->active = false;
+            continue;
+        }
+        if (t->pop_h < 1.0f) {
+            t->pop_h += dt * 5.5f;
+            if (t->pop_h > 1.0f) t->pop_h = 1.0f;
+        }
+    }
+
+    /* Update fighters */
+    for (i = 0; i < n; ++i) {
+        cp_player_t *p = &st->p[i];
+        float ax = 0.0f, az = 0.0f;
+        bool fire = false, dash = false;
+        float mag, r;
+
+        if (p->fire_cd > 0.0f) p->fire_cd -= dt;
+        if (p->dash_cd > 0.0f) p->dash_cd -= dt;
+        if (p->dash_timer > 0.0f) p->dash_timer -= dt;
+        if (p->stun_timer > 0.0f) {
+            p->stun_timer -= dt;
+            if (p->stun_timer < 0.0f) p->stun_timer = 0.0f;
+        }
+        if (p->combo_timer > 0.0f) {
+            p->combo_timer -= dt;
+            if (p->combo_timer <= 0.0f) p->combo = 0;
+        }
+
+        if (p->stun_timer <= 0.0f) {
+            if (ctx->players[i].is_bot) {
+                cp_bot_input(st, i, &ax, &az, &fire, &dash);
+            } else {
+                const dcg_pad_t *pad = &input->pads[i];
+                ax = pad->axis_x;
+                az = pad->axis_y;
+                if (pad->held & DCG_BTN_LEFT)  ax -= 1.0f;
+                if (pad->held & DCG_BTN_RIGHT) ax += 1.0f;
+                if (pad->held & DCG_BTN_UP)    az -= 1.0f;
+                if (pad->held & DCG_BTN_DOWN)  az += 1.0f;
+                fire = (pad->pressed & DCG_BTN_A) != 0u;
+                dash = (pad->pressed & DCG_BTN_B) != 0u;
+            }
+        }
+
+        mag = sqrtf(ax * ax + az * az);
+        if (mag > 1.0f) { ax /= mag; az /= mag; mag = 1.0f; }
+
+        if (mag > 0.15f) {
+            p->yaw = atan2f(ax, az);
+        }
+        if (dash && p->dash_cd <= 0.0f && p->stun_timer <= 0.0f) {
+            p->dash_timer = 0.22f;
+            p->dash_cd = 1.15f;
+            p->vel.x = sinf(p->yaw) * 15.5f;
+            p->vel.z = cosf(p->yaw) * 15.5f;
+            audio_play_sfx(SFX_DASH, 0.7f, 1.15f);
+        }
+        if (fire && p->fire_cd <= 0.0f && p->stun_timer <= 0.0f) {
+            p->fire_cd = 0.34f;
+            cp_fire_plunger(st, i);
+        }
+
+        if (p->dash_timer <= 0.0f) {
+            float spd = (p->stun_timer > 0.0f) ? 0.0f : 7.8f;
+            p->vel.x += (ax * spd - p->vel.x) * dcg_minf(1.0f, 11.0f * dt);
+            p->vel.z += (az * spd - p->vel.z) * dcg_minf(1.0f, 11.0f * dt);
+        }
+
+        p->pos.x += p->vel.x * dt;
+        p->pos.z += p->vel.z * dt;
+        p->pos.y = 0.0f;
+        r = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
+        if (r > CP_ARENA_R - 0.65f) {
+            float sc = (CP_ARENA_R - 0.65f) / r;
+            p->pos.x *= sc;
+            p->pos.z *= sc;
+        }
+    }
+
+    /* Update flying plungers & collisions */
+    for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
+        cp_plunger_t *pl = &st->plungers[i];
+        if (!pl->active) continue;
+        pl->life -= dt;
+        pl->pos.x += pl->vel.x * dt;
+        pl->pos.z += pl->vel.z * dt;
+        if (pl->life <= 0.0f ||
+            pl->pos.x * pl->pos.x + pl->pos.z * pl->pos.z > (CP_ARENA_R + 1.5f) * (CP_ARENA_R + 1.5f)) {
+            pl->active = false;
+            continue;
+        }
+
+        /* Hit targets */
+        for (j = 0; j < CP_MAX_TARGETS; ++j) {
+            cp_target_t *t = &st->targets[j];
+            float dx, dz;
+            if (!t->active) continue;
+            dx = pl->pos.x - t->pos.x;
+            dz = pl->pos.z - t->pos.z;
+            if (dx * dx + dz * dz < 1.35f) {
+                cp_player_t *owner = &st->p[pl->owner];
+                t->active = false;
+                pl->active = false;
+                if (t->kind == CP_TGT_BOMB) {
+                    owner->score -= 100;
+                    if (owner->score < 0) owner->score = 0;
+                    owner->combo = 0;
+                    owner->stun_timer = 0.70f;
+                    audio_play_sfx(SFX_BUZZER_FAIL, 0.8f, 0.9f);
+                } else {
+                    int base = (t->kind == CP_TGT_GOLD) ? 300 : 100;
+                    owner->combo++;
+                    if (owner->combo > 4) owner->combo = 4;
+                    owner->combo_timer = 3.0f;
+                    owner->hits++;
+                    owner->score += base * owner->combo;
+                    audio_play_sfx(SFX_PICKUP, 0.8f, 0.95f + (float)owner->combo * 0.12f);
+                }
+                break;
+            }
+        }
+        if (!pl->active) continue;
+
+        /* Hit rival fighters -> hilarious plunger-on-head stun! */
+        for (j = 0; j < n; ++j) {
+            cp_player_t *rp = &st->p[j];
+            float dx, dz;
+            if (j == pl->owner || rp->stun_timer > 0.0f || rp->dash_timer > 0.0f) continue;
+            dx = pl->pos.x - rp->pos.x;
+            dz = pl->pos.z - rp->pos.z;
+            if (dx * dx + dz * dz < 0.85f) {
+                rp->stun_timer = 0.65f;
+                st->p[pl->owner].score += 50;
+                pl->active = false;
+                audio_play_sfx(SFX_HIT_BUMP, 0.75f, 1.3f);
+                break;
+            }
+        }
+    }
+
+    for (i = 0; i < n; ++i) {
+        ctx->result.scores[i] = st->p[i].score;
+    }
+
+    if (ctx->elapsed_time >= ctx->duration_limit) {
+        dcg_compute_rankings_count(&ctx->result, n, true);
+        audio_play_sfx(SFX_WIN_FANFARE, 0.9f, 1.0f);
+        st->finishing = true;
+        st->finish_timer = 0.0f;
+    }
+}
+
+static void cp_render(const dcg_minigame_ctx_t *ctx) {
+    const cp_state_t *st = (const cp_state_t *)ctx->state;
+    const r3d_assets_t *a = r3d_assets_get();
+    int n = ctx->player_count;
+    int i;
+    r3d_camera_t cam;
+    r3d_light_t light;
+    mat4_t m;
+    char buf[64];
+    float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
+
+    r3d_begin_frame(r3d_rgb(38, 18, 62));
+    cam.pos = vec3_make(0.0f, 17.0f, 17.5f);
+    cam.target = vec3_make(0.0f, 0.6f, 0.5f);
+    cam.up = vec3_make(0.0f, 1.0f, 0.0f);
+    cam.fov_deg = 48.0f;
+    cam.znear = 0.4f;
+    cam.zfar = 110.0f;
+    r3d_set_camera(&cam);
+
+    light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.40f));
+    light.diffuse = r3d_rgb(255, 238, 224);
+    light.ambient = r3d_rgb(76, 62, 108);
+    r3d_set_light(&light);
+
+    /* Carnival sky dome */
+    if (a->mesh_dome.vertex_count > 0) {
+        m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.04f, 0.0f),
+                     vec3_make(36.0f, 24.0f, 36.0f));
+        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(132, 72, 182), a->tex_sky,
+                      R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    }
+
+    /* Fairground arena floor + glowing border */
+    m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(CP_ARENA_R * 2.0f, 0.9f, CP_ARENA_R * 2.0f));
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(112, 86, 152), a->tex_checker, R3D_FLAG_NONE);
+
+    m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(CP_ARENA_R * 1.01f, 1.0f, CP_ARENA_R * 1.01f));
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 118, 210, 210), R3D_TEX_NONE,
+                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Pop-up Lapin-Cibles (tall bunny body + two long ears!) */
+    for (i = 0; i < CP_MAX_TARGETS; ++i) {
+        const cp_target_t *t = &st->targets[i];
+        r3d_color_t bc, ec;
+        float h, wobble;
+        if (!t->active) continue;
+        h = t->pop_h;
+        wobble = sinf(ctx->elapsed_time * 8.0f + (float)i) * 0.14f;
+        if (t->kind == CP_TGT_GOLD) {
+            bc = R3D_COLOR_GOLD;
+            ec = r3d_rgb(255, 245, 160);
+        } else if (t->kind == CP_TGT_BOMB) {
+            bc = r3d_rgb(48, 42, 54);
+            ec = r3d_rgb(255, 58, 42);
+        } else {
+            bc = r3d_rgb(245, 240, 250);
+            ec = r3d_rgb(255, 152, 198);
+        }
+        /* Bunny torso */
+        m = mat4_trs(vec3_make(t->pos.x, 0.65f * h, t->pos.z),
+                     vec3_make(0.0f, wobble, 0.0f), vec3_make(0.76f, 1.3f * h, 0.76f));
+        r3d_draw_mesh(&a->mesh_cylinder, &m, bc, R3D_TEX_NONE,
+                      (t->kind == CP_TGT_GOLD) ? R3D_FLAG_SPECULAR : R3D_FLAG_NONE);
+        /* Two silly long bunny ears */
+        m = mat4_trs(vec3_make(t->pos.x - 0.22f, 1.65f * h, t->pos.z),
+                     vec3_make(0.0f, 0.0f, 0.14f + wobble), vec3_make(0.18f, 0.72f * h, 0.14f));
+        r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(t->pos.x + 0.22f, 1.65f * h, t->pos.z),
+                     vec3_make(0.0f, 0.0f, -0.14f + wobble), vec3_make(0.18f, 0.72f * h, 0.14f));
+        r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
+    }
+
+    /* Flying 3D Plungers (red suction cup + wooden handle) */
+    for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
+        const cp_plunger_t *pl = &st->plungers[i];
+        if (!pl->active) continue;
+        m = mat4_trs(pl->pos, vec3_make(DCG_PI * 0.5f, pl->yaw, 0.0f),
+                     vec3_make(0.38f, 0.36f, 0.38f));
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        m = mat4_trs(vec3_make(pl->pos.x - sinf(pl->yaw) * 0.32f, pl->pos.y, pl->pos.z - cosf(pl->yaw) * 0.32f),
+                     vec3_make(DCG_PI * 0.5f, pl->yaw, 0.0f),
+                     vec3_make(0.12f, 0.55f, 0.12f));
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
+    }
+
+    /* Fighters (+ hilarious plunger stuck on head when stunned!) */
+    for (i = 0; i < n; ++i) {
+        const cp_player_t *p = &st->p[i];
+        float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
+        float bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
+        float tilt = dcg_clampf(spd * 0.022f, 0.0f, 0.22f);
+        r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
+                              ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
+        if (p->stun_timer > 0.0f) {
+            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.62f, p->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.32f, 0.28f, 0.32f));
+            r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 2.02f, p->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.10f, 0.52f, 0.10f));
+            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
+        }
+    }
+
+    /* HUD */
+    r3d_begin_2d();
+    r3d_draw_rect_2d(142.0f, 10.0f, 356.0f, 36.0f, r3d_rgba(18, 10, 34, 215));
+    r3d_draw_rect_outline_2d(142.0f, 10.0f, 356.0f, 36.0f, 2.0f, r3d_rgb(255, 118, 210));
+    snprintf(buf, sizeof(buf), "CHASSE AUX VENTOUSES  %02dS", (int)rem);
+    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, r3d_rgb(255, 190, 238), buf);
+
+    for (i = 0; i < n; ++i) {
+        const cp_player_t *p = &st->p[i];
+        float x, y, w, h;
+        r3d_get_hud_slot(i, n, &x, &y, &w, &h);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(14, 10, 32, 205));
+        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        if (p->combo > 1) {
+            snprintf(buf, sizeof(buf), "%s %4d x%d", ctx->players[i].name, (int)p->score, p->combo);
+        } else {
+            snprintf(buf, sizeof(buf), "%s %4d", ctx->players[i].name, (int)p->score);
+        }
+        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+    }
+    r3d_end_2d();
+}
+
+const dcg_minigame_t MG_CARROT_PLUNGE = {
+    "carrot_plunge",
+    "CHASSE AUX VENTOUSES",
+    "TIREZ DES VENTOUSES SUR LES LAPINS-CIBLES ! EVITEZ LES BOMBES !",
+    "STICK: VISER  |  A: VENTOUSE  |  B: ESQUIVE",
+    40.0f,
+    { 255, 118, 210, 255 },
+    cp_init,
+    cp_update,
+    cp_render,
+    NULL,
+    sizeof(cp_state_t)
+};

@@ -1053,10 +1053,124 @@ int sw_pipeline_transform_mesh(const r3d_mesh_t *mesh,
 
         if ((aabb_or & SW_OUT_NEAR) == 0u) {
             bool check_far = (aabb_or & SW_OUT_FAR) != 0u;
-            for (vi = 0; vi < mesh->vertex_count; ++vi) {
-                transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
-                                            half_w, half_h, check_far,
-                                            &g_vscreen[vi], &g_vout[vi]);
+            if (lc.kind == SW_LIGHT_UNLIT) {
+                const float tint_r = lc.tint_r;
+                const float tint_g = lc.tint_g;
+                const float tint_b = lc.tint_b;
+                const float tint_a = lc.tint_a;
+#ifndef DCG_PLATFORM_DC
+                const float *m = mvp.m;
+#endif
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    const r3d_vertex_t *v = &mesh->vertices[vi];
+                    sw_screen_vert_t *sv = &g_vscreen[vi];
+                    float cx, cy, cw, inv_w;
+                    uint8_t oc = 0u;
+#ifdef DCG_PLATFORM_DC
+                    float cz = v->z;
+                    cx = v->x;
+                    cy = v->y;
+                    cw = 1.0f;
+                    mat_trans_nodiv(cx, cy, cz, cw);
+#else
+                    float vx = v->x, vy = v->y, vz = v->z;
+                    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+                    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+                    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+                    if (cx < -cw) oc |= SW_OUT_LEFT;
+                    if (cx >  cw) oc |= SW_OUT_RIGHT;
+                    if (cy < -cw) oc |= SW_OUT_BOTTOM;
+                    if (cy >  cw) oc |= SW_OUT_TOP;
+                    if (check_far) {
+#ifndef DCG_PLATFORM_DC
+                        float cz = m[2] * vx + m[6] * vy + m[10] * vz + m[14];
+#endif
+                        if (cz > cw) oc |= SW_OUT_FAR;
+                    }
+                    g_vout[vi] = oc;
+                    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+                    sv->sx = (cx * inv_w + 1.0f) * half_w;
+                    sv->sy = (1.0f - cy * inv_w) * half_h;
+                    sv->inv_w = inv_w;
+                    sv->u = v->u;
+                    sv->v = v->v;
+                    sv->r = clamp_u8((float)v->color.r * tint_r);
+                    sv->g = clamp_u8((float)v->color.g * tint_g);
+                    sv->b = clamp_u8((float)v->color.b * tint_b);
+                    sv->a = clamp_u8((float)v->color.a * tint_a);
+                    sv->spec = 0u;
+                }
+            } else if (lc.kind == SW_LIGHT_OBJ_UNIFORM_UNIT && !lc.spec_on) {
+                const float tint_r = lc.tint_r;
+                const float tint_g = lc.tint_g;
+                const float tint_b = lc.tint_b;
+                const float tint_a = lc.tint_a;
+                const float amb_r = lc.amb_r;
+                const float amb_g = lc.amb_g;
+                const float amb_b = lc.amb_b;
+                const float dif_r = lc.dif_r;
+                const float dif_g = lc.dif_g;
+                const float dif_b = lc.dif_b;
+                const float lx = lc.l_obj.x, ly = lc.l_obj.y, lz = lc.l_obj.z;
+                const float fx = lc.fill_obj.x, fy = lc.fill_obj.y, fz = lc.fill_obj.z;
+#ifndef DCG_PLATFORM_DC
+                const float *m = mvp.m;
+#endif
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    const r3d_vertex_t *v = &mesh->vertices[vi];
+                    sw_screen_vert_t *sv = &g_vscreen[vi];
+                    float cx, cy, cw, inv_w;
+                    float ndotl, ndotf, lr, lg, lb;
+                    uint8_t oc = 0u;
+#ifdef DCG_PLATFORM_DC
+                    float cz = v->z;
+                    cx = v->x;
+                    cy = v->y;
+                    cw = 1.0f;
+                    mat_trans_nodiv(cx, cy, cz, cw);
+#else
+                    float vx = v->x, vy = v->y, vz = v->z;
+                    cx = m[0] * vx + m[4] * vy + m[8]  * vz + m[12];
+                    cy = m[1] * vx + m[5] * vy + m[9]  * vz + m[13];
+                    cw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
+#endif
+                    if (cx < -cw) oc |= SW_OUT_LEFT;
+                    if (cx >  cw) oc |= SW_OUT_RIGHT;
+                    if (cy < -cw) oc |= SW_OUT_BOTTOM;
+                    if (cy >  cw) oc |= SW_OUT_TOP;
+                    if (check_far) {
+#ifndef DCG_PLATFORM_DC
+                        float cz = m[2] * vx + m[6] * vy + m[10] * vz + m[14];
+#endif
+                        if (cz > cw) oc |= SW_OUT_FAR;
+                    }
+                    g_vout[vi] = oc;
+                    inv_w = 1.0f / ((cw > 1e-5f) ? cw : 1e-5f);
+                    ndotl = sw_dot3(v->nx, v->ny, v->nz, lx, ly, lz);
+                    ndotf = sw_dot3(v->nx, v->ny, v->nz, fx, fy, fz);
+                    if (ndotl < 0.0f) ndotl = 0.0f;
+                    if (ndotf < 0.0f) ndotf = 0.0f;
+                    lr = amb_r + dif_r * ndotl + SW_FILL_R * ndotf; if (lr > 1.0f) lr = 1.0f;
+                    lg = amb_g + dif_g * ndotl + SW_FILL_G * ndotf; if (lg > 1.0f) lg = 1.0f;
+                    lb = amb_b + dif_b * ndotl + SW_FILL_B * ndotf; if (lb > 1.0f) lb = 1.0f;
+                    sv->sx = (cx * inv_w + 1.0f) * half_w;
+                    sv->sy = (1.0f - cy * inv_w) * half_h;
+                    sv->inv_w = inv_w;
+                    sv->u = v->u;
+                    sv->v = v->v;
+                    sv->r = clamp_u8(((float)v->color.r * tint_r) * lr);
+                    sv->g = clamp_u8(((float)v->color.g * tint_g) * lg);
+                    sv->b = clamp_u8(((float)v->color.b * tint_b) * lb);
+                    sv->a = clamp_u8((float)v->color.a * tint_a);
+                    sv->spec = 0u;
+                }
+            } else {
+                for (vi = 0; vi < mesh->vertex_count; ++vi) {
+                    transform_one_screen_vertex(&mesh->vertices[vi], &mvp, model, &lc,
+                                                half_w, half_h, check_far,
+                                                &g_vscreen[vi], &g_vout[vi]);
+                }
             }
             for (idx = 0; idx + 2u < (uint32_t)mesh->index_count; idx += 3u) {
                 uint16_t i0 = mesh->indices[idx + 0u];
