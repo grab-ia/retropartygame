@@ -16,6 +16,8 @@ extern const dcg_minigame_t MG_COW_TOSS;
 extern const dcg_minigame_t MG_CARROT_PLUNGE;
 extern const dcg_minigame_t MG_RHYTHM_BWAAH;
 extern const dcg_minigame_t MG_PIG_RODEO;
+extern const dcg_minigame_t MG_COIN_FRENZY;
+extern const dcg_minigame_t MG_BUMPER_BALLS;
 
 static const dcg_minigame_t *const g_minigames[] = {
     &MG_ARENA_BRAWL,
@@ -33,7 +35,9 @@ static const dcg_minigame_t *const g_minigames[] = {
     &MG_COW_TOSS,
     &MG_CARROT_PLUNGE,
     &MG_RHYTHM_BWAAH,
-    &MG_PIG_RODEO
+    &MG_PIG_RODEO,
+    &MG_COIN_FRENZY,
+    &MG_BUMPER_BALLS
 };
 
 int mg_registry_count(void) {

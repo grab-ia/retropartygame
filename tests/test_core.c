@@ -737,8 +737,8 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(game.screen == SCREEN_PODIUM);
     printf("[PASS] full 8-player Party Tour state machine reached SCREEN_PODIUM\n");
 
-    /* Verify 16-minigame registration and deterministic Party Tour shuffle */
-    assert(cnt >= 16);
+    /* Verify 18-minigame registration and deterministic Party Tour shuffle */
+    assert(cnt >= 18);
     assert(mg_registry_find("laser_sweep") != NULL);
     assert(mg_registry_find("ice_drift") != NULL);
     assert(mg_registry_find("cyber_dodge") != NULL);
@@ -748,9 +748,11 @@ static void test_minigame_and_party_tour_sim(void) {
     assert(mg_registry_find("carrot_plunge") != NULL);
     assert(mg_registry_find("rhythm_bwaah") != NULL);
     assert(mg_registry_find("pig_rodeo") != NULL);
+    assert(mg_registry_find("coin_frenzy") != NULL);
+    assert(mg_registry_find("bumper_balls") != NULL);
     {
         int order_a[16], order_b[16], order_c[16];
-        int seen[16];
+        int seen[32];
         int k;
         int total;
 
@@ -761,10 +763,10 @@ static void test_minigame_and_party_tour_sim(void) {
         memset(seen, 0, sizeof(seen));
         for (k = 0; k < total; ++k) {
             order_a[k] = game.party_order[k];
-            assert(order_a[k] >= 0 && order_a[k] < total);
+            assert(order_a[k] >= 0 && order_a[k] < cnt);
             seen[order_a[k]]++;
+            assert(seen[order_a[k]] == 1);
         }
-        for (k = 0; k < total; ++k) assert(seen[k] == 1);
 
         game_start_party_tour(&game);
         for (k = 0; k < total; ++k) order_b[k] = game.party_order[k];
@@ -774,22 +776,22 @@ static void test_minigame_and_party_tour_sim(void) {
         game_start_party_tour(&game);
         for (k = 0; k < total; ++k) order_c[k] = game.party_order[k];
         assert(memcmp(order_a, order_c, (size_t)total * sizeof(int)) == 0);
-        printf("[PASS] deterministic Party Tour shuffle (16 minigames)\n");
+        printf("[PASS] deterministic Party Tour shuffle (18 minigames)\n");
     }
 
     /* Verify analog stick navigation & L/R page-scroll in SCREEN_MENU */
     {
-        int total_items = cnt + 3;
+        int total_items = cnt + 4;
         game_init(&game, 0x778899AAu);
         input_init(&in);
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.screen == SCREEN_MENU && game.menu_cursor == 0);
 
-        /* Shoulder R jumps forward by 4 items, shoulder L jumps back to 0 */
+        /* Shoulder R jumps forward by 3 items (MENU_VISIBLE_MGS), shoulder L jumps back to 0 */
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_R, true);
         game_update(&game, &in, DCG_FIXED_DT);
-        assert(game.menu_cursor == 4);
+        assert(game.menu_cursor == 3);
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_L, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.menu_cursor == 0);
@@ -868,13 +870,46 @@ static void test_minigame_and_party_tour_sim(void) {
         printf("[PASS] analog stick menu, L/R scroll, 3/5/16-round Party Tour & B/skip fixes verified\n");
     }
 
-    /* #90: verify grounded walking across 5 minigames never levitates fighters */
+    /* Full 5-turn 8-player Mario Party Mode Plateau simulation -> SCREEN_PODIUM */
     {
-        static const char *walk_ids[5] = {
-            "laser_sweep", "cyber_dodge", "hex_drop", "meteor_blitz", "carrot_plunge"
+        game_init(&game, 0xB0A4D777u);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
+        input_init(&in);
+        /* Title -> Menu */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MENU);
+        /* Move down to Item 1 (MODE PLATEAU, 5 turns) and press A */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_DOWN, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == 1);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        game_render(&game); /* Render 3D Mario Party Board */
+
+        for (tick = 0; tick < 35000; ++tick) {
+            uint32_t btn = ((tick % 30) == 0) ? DCG_BTN_A : 0u;
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            if ((tick % 120) == 0) {
+                game_render(&game);
+            }
+            if (game.screen == SCREEN_PODIUM) {
+                game_render(&game);
+                break;
+            }
+        }
+        assert(game.screen == SCREEN_PODIUM);
+        printf("[PASS] full 5-turn 8-player Mode Plateau (Mario Party) reached SCREEN_PODIUM\n");
+    }
+
+    /* #90: verify grounded walking across 6 minigames never levitates fighters */
+    {
+        static const char *walk_ids[6] = {
+            "laser_sweep", "cyber_dodge", "hex_drop", "meteor_blitz", "carrot_plunge", "coin_frenzy"
         };
         int m_idx;
-        for (m_idx = 0; m_idx < 5; ++m_idx) {
+        for (m_idx = 0; m_idx < 6; ++m_idx) {
             game_init(&game, 0x9090u + (uint32_t)m_idx);
             for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = false;
             game_set_player_count(&game, 4);
@@ -889,7 +924,7 @@ static void test_minigame_and_party_tour_sim(void) {
             game_render(&game);
             assert(g_stub_max_torso_y >= 0.50f && g_stub_max_torso_y <= 0.85f);
         }
-        printf("[PASS] #90 grounded walk altitude check across 5 minigames (max torso Y = %.2f)\n",
+        printf("[PASS] #90 grounded walk altitude check across 6 minigames (max torso Y = %.2f)\n",
                (double)g_stub_max_torso_y);
     }
 
