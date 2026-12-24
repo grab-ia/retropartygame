@@ -8,7 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MENU_VISIBLE_MGS 4
+#define MENU_VISIBLE_MGS 3
+
+static int s_board_turns = 5;
+static void render_hud_debug(const dcg_game_t *game);
 
 static const int32_t DCG_AWARD_TABLE[DCG_MAX_PLAYERS] = { 15, 12, 9, 7, 5, 3, 2, 1 };
 
@@ -89,8 +92,8 @@ static uint32_t any_stick_nav(const dcg_input_t *in, float dt) {
 }
 
 static int menu_item_count(void) {
-    /* 0 = Party Tour, 1..N = Individual Minigames, N+1 = Total Players, N+2 = Human/Bot config */
-    return mg_registry_count() + 3;
+    /* 0 = Party Tour, 1 = Mode Plateau, 2..N+1 = Minigames, N+2 = Players, N+3 = Human/Bot */
+    return mg_registry_count() + 4;
 }
 
 static int cycle_party_rounds(int cur, int max_r, int dir) {
@@ -188,10 +191,14 @@ static void start_minigame_index(dcg_game_t *game, int mg_idx, bool skip_intro) 
     platform_set_vmu_status(mg->title, game->players[0].total_score);
 }
 
+#include "core/board_mode.inc"
+
 void game_init(dcg_game_t *game, uint32_t seed) {
     int i;
     int cnt = mg_registry_count();
     memset(game, 0, sizeof(*game));
+    memset(&s_board, 0, sizeof(s_board));
+    s_board_turns = 5;
     s_prev_stick_dir = 0u;
     s_stick_rep_timer = 0.0f;
     game->screen = SCREEN_TITLE;
@@ -214,6 +221,8 @@ void game_shutdown(dcg_game_t *game) {
         game->active_mg->cleanup(&game->mg_ctx);
     }
     game->active_mg = NULL;
+    s_board.active = false;
+    s_board.in_board = false;
 }
 
 bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intro) {
@@ -221,6 +230,8 @@ bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intr
     for (i = 0; i < cnt; ++i) {
         const dcg_minigame_t *mg = mg_registry_get(i);
         if (mg && strcmp(mg->id, id) == 0) {
+            s_board.active = false;
+            s_board.in_board = false;
             game->party_mode = false;
             start_minigame_index(game, i, skip_intro);
             return true;
@@ -232,29 +243,37 @@ bool game_launch_minigame_by_id(dcg_game_t *game, const char *id, bool skip_intr
 void game_start_party_tour(dcg_game_t *game) {
     int cnt = mg_registry_count();
     int max_rounds;
+    int pool[32];
+    int pool_n;
     int i;
     if (cnt <= 0) return;
 
+    s_board.active = false;
+    s_board.in_board = false;
     max_rounds = (cnt <= 16) ? cnt : 16;
+    pool_n = (cnt <= 32) ? cnt : 32;
     reset_party_scores(game);
     game->party_mode = true;
     game->party_round = 0;
     if (game->party_total_rounds < 1 || game->party_total_rounds > max_rounds) {
         game->party_total_rounds = max_rounds;
     }
-    for (i = 0; i < max_rounds; ++i) {
-        game->party_order[i] = i;
+    for (i = 0; i < pool_n; ++i) {
+        pool[i] = i;
     }
     {
         dcg_rng_t shuffle_rng;
         uint32_t seed = 0x9E3779B9u ^ ((++game->seed_counter) * 7919u);
         dcg_rng_seed(&shuffle_rng, seed ? seed : 1u);
-        for (i = max_rounds - 1; i > 0; --i) {
+        for (i = pool_n - 1; i > 0; --i) {
             int j = dcg_rng_int(&shuffle_rng, 0, i);
-            int tmp = game->party_order[i];
-            game->party_order[i] = game->party_order[j];
-            game->party_order[j] = tmp;
+            int tmp = pool[i];
+            pool[i] = pool[j];
+            pool[j] = tmp;
         }
+    }
+    for (i = 0; i < max_rounds; ++i) {
+        game->party_order[i] = pool[i];
     }
     start_minigame_index(game, game->party_order[0], false);
 }
@@ -280,10 +299,12 @@ static void commit_minigame_results(dcg_game_t *game) {
     int i;
     int n = game->active_player_count;
     if (game->score_committed) return;
-    for (i = 0; i < n; ++i) {
-        game->players[i].total_score += game->mg_ctx.result.award_points[i];
-        if (game->mg_ctx.result.rank[i] == 1) {
-            game->players[i].minigames_won += 1;
+    if (!s_board.active) {
+        for (i = 0; i < n; ++i) {
+            game->players[i].total_score += game->mg_ctx.result.award_points[i];
+            if (game->mg_ctx.result.rank[i] == 1) {
+                game->players[i].minigames_won += 1;
+            }
         }
     }
     game->score_committed = true;
@@ -308,6 +329,11 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
             game->players[i].is_bot = !game->players[i].is_bot;
             audio_play_sfx(SFX_MENU_MOVE, 0.55f, 1.2f);
         }
+    }
+
+    if (s_board.active && s_board.in_board) {
+        board_update(game, input, dt, pressed, nav);
+        return;
     }
 
     switch (game->screen) {
@@ -341,8 +367,8 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.08f);
         }
 
-        if (game->menu_cursor >= 1 && game->menu_cursor <= mg_cnt) {
-            int idx = game->menu_cursor - 1;
+        if (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1) {
+            int idx = game->menu_cursor - 2;
             game->selected_minigame = idx;
             if (idx < game->menu_scroll) game->menu_scroll = idx;
             if (idx >= game->menu_scroll + MENU_VISIBLE_MGS) {
@@ -359,7 +385,11 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
                             ? game->party_total_rounds : max_r;
             game->party_total_rounds = cycle_party_rounds(cur_r, max_r, dir);
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.15f);
-        } else if (game->menu_cursor == mg_cnt + 1) {
+        } else if (game->menu_cursor == 1 && (nav & (DCG_BTN_LEFT | DCG_BTN_RIGHT))) {
+            int dir = (nav & DCG_BTN_LEFT) ? -1 : 1;
+            s_board_turns = board_cycle_turns(s_board_turns, dir);
+            audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.15f);
+        } else if (game->menu_cursor == mg_cnt + 2) {
             int cnt = game->active_player_count;
             if (nav & DCG_BTN_LEFT) {
                 game_set_player_count(game, (cnt > 2) ? (cnt - 1) : DCG_MAX_PLAYERS);
@@ -368,7 +398,7 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
                 game_set_player_count(game, (cnt < DCG_MAX_PLAYERS) ? (cnt + 1) : 2);
                 audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.15f);
             }
-        } else if (game->menu_cursor == mg_cnt + 2) {
+        } else if (game->menu_cursor == mg_cnt + 3) {
             int humans = count_human_players(game);
             int max_h = game->active_player_count;
             if (nav & DCG_BTN_LEFT) {
@@ -382,10 +412,12 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
             audio_play_sfx(SFX_MENU_CONFIRM, 0.85f, 1.0f);
             if (game->menu_cursor == 0) {
                 game_start_party_tour(game);
-            } else if (game->menu_cursor >= 1 && game->menu_cursor <= mg_cnt) {
+            } else if (game->menu_cursor == 1) {
+                board_start(game, s_board_turns);
+            } else if (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1) {
                 reset_party_scores(game);
                 game->party_mode = false;
-                start_minigame_index(game, game->menu_cursor - 1, false);
+                start_minigame_index(game, game->menu_cursor - 2, false);
             }
         }
         if (pressed & DCG_BTN_B) {
@@ -444,6 +476,8 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
                     start_minigame_index(game, game->selected_minigame, false);
                 } else {
                     game->paused = false;
+                    s_board.active = false;
+                    s_board.in_board = false;
                     game->screen = SCREEN_MENU;
                     game->screen_timer = 0.0f;
                     platform_set_vmu_status("MENU PARTY", game->players[0].total_score);
@@ -466,7 +500,9 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
     case SCREEN_MINIGAME_RESULTS:
         if (game->screen_timer >= 0.45f && (pressed & (DCG_BTN_A | DCG_BTN_START))) {
             audio_play_sfx(SFX_MENU_CONFIRM, 0.85f, 1.0f);
-            if (game->party_mode) {
+            if (s_board.active) {
+                board_on_minigame_done(game);
+            } else if (game->party_mode) {
                 game->party_round++;
                 if (game->party_round < game->party_total_rounds) {
                     start_minigame_index(game, game->party_order[game->party_round], false);
@@ -710,6 +746,11 @@ void game_render(const dcg_game_t *game) {
     int i;
     char line[128];
 
+    if (s_board.active && s_board.in_board) {
+        board_render(game);
+        return;
+    }
+
     switch (game->screen) {
     case SCREEN_TITLE: {
         const r3d_assets_t *a = r3d_assets_get();
@@ -744,63 +785,78 @@ void game_render(const dcg_game_t *game) {
     case SCREEN_MENU: {
         int mg_cnt = mg_registry_count();
         const dcg_minigame_t *preview_mg = mg_registry_get(game->selected_minigame);
-        r3d_color_t accent = preview_mg ? preview_mg->theme_color : R3D_COLOR_GOLD;
+        r3d_color_t accent = (game->menu_cursor == 1)
+                                 ? r3d_rgb(72, 232, 138)
+                                 : (preview_mg ? preview_mg->theme_color : R3D_COLOR_GOLD);
         int visible = (mg_cnt < MENU_VISIBLE_MGS) ? mg_cnt : MENU_VISIBLE_MGS;
 
         render_stage_showcase(game, accent);
         r3d_begin_2d();
 
-        r3d_draw_rect_2d(36.0f, 18.0f, 568.0f, 54.0f, r3d_rgba(10, 14, 34, 225));
-        r3d_draw_rect_outline_2d(36.0f, 18.0f, 568.0f, 54.0f, 2.0f, accent);
-        r3d_draw_text_centered_2d(320.0f, 28.0f, 2.25f, R3D_COLOR_GOLD, "CHOIX DU MODE");
-        r3d_draw_text_centered_2d(320.0f, 54.0f, 1.0f, R3D_COLOR_CYAN,
+        r3d_draw_rect_2d(36.0f, 14.0f, 568.0f, 54.0f, r3d_rgba(10, 14, 34, 225));
+        r3d_draw_rect_outline_2d(36.0f, 14.0f, 568.0f, 54.0f, 2.0f, accent);
+        r3d_draw_text_centered_2d(320.0f, 24.0f, 2.25f, R3D_COLOR_GOLD, "CHOIX DU MODE");
+        r3d_draw_text_centered_2d(320.0f, 50.0f, 1.0f, R3D_COLOR_CYAN,
                                   "HAUT/BAS: CHOISIR   A/ENTREE: LANCER   B: TITRE");
 
         /* Item 0: Party Tour */
         {
-            float y = 84.0f;
+            float y = 76.0f;
             bool sel = (game->menu_cursor == 0);
             int max_r = (mg_cnt <= 16) ? mg_cnt : 16;
             int cur_r = (game->party_total_rounds >= 1 && game->party_total_rounds <= max_r)
                             ? game->party_total_rounds : max_r;
-            r3d_draw_rect_2d(54.0f, y, 532.0f, 40.0f,
+            r3d_draw_rect_2d(54.0f, y, 532.0f, 38.0f,
                              sel ? r3d_rgba(255, 198, 40, 230) : r3d_rgba(18, 24, 52, 210));
-            r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 40.0f, 2.0f,
+            r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 38.0f, 2.0f,
                                      sel ? R3D_COLOR_WHITE : r3d_rgb(90, 120, 180));
             snprintf(line, sizeof(line), "< TOURNOI PARTY (%d MANCHES) >", cur_r);
-            r3d_draw_text_2d(74.0f, y + 12.0f, 1.75f,
+            r3d_draw_text_2d(74.0f, y + 11.0f, 1.75f,
                              sel ? R3D_COLOR_BLACK : R3D_COLOR_GOLD, line);
         }
 
-        /* Visible window of individual minigames */
+        /* Item 1: Mario Party-style 3D Board Mode */
+        {
+            float y = 120.0f;
+            bool sel = (game->menu_cursor == 1);
+            r3d_draw_rect_2d(54.0f, y, 532.0f, 38.0f,
+                             sel ? r3d_rgba(64, 224, 132, 235) : r3d_rgba(18, 34, 48, 215));
+            r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 38.0f, 2.0f,
+                                     sel ? R3D_COLOR_WHITE : r3d_rgb(72, 224, 138));
+            snprintf(line, sizeof(line), "< * MODE PLATEAU (%d TOURS) * >", s_board_turns);
+            r3d_draw_text_2d(74.0f, y + 11.0f, 1.75f,
+                             sel ? R3D_COLOR_BLACK : r3d_rgb(108, 248, 162), line);
+        }
+
+        /* Visible window of individual minigames (items 2 .. mg_cnt + 1) */
         for (i = 0; i < visible; ++i) {
             int mg_idx = game->menu_scroll + i;
             const dcg_minigame_t *mg = mg_registry_get(mg_idx);
-            float y = 132.0f + (float)i * 46.0f;
-            bool sel = (game->menu_cursor == (mg_idx + 1));
+            float y = 166.0f + (float)i * 48.0f;
+            bool sel = (game->menu_cursor == (mg_idx + 2));
             if (!mg) continue;
-            r3d_draw_rect_2d(54.0f, y, 532.0f, 40.0f,
+            r3d_draw_rect_2d(54.0f, y, 532.0f, 42.0f,
                              sel ? r3d_rgba(56, 148, 255, 230) : r3d_rgba(18, 24, 52, 205));
-            r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 40.0f, 2.0f,
+            r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 42.0f, 2.0f,
                                      sel ? R3D_COLOR_WHITE : mg->theme_color);
             snprintf(line, sizeof(line), "%d/%d %s", mg_idx + 1, mg_cnt, mg->title);
             r3d_draw_text_2d(74.0f, y + 6.0f, 1.5f,
                              sel ? R3D_COLOR_WHITE : mg->theme_color, line);
-            r3d_draw_text_2d(74.0f, y + 24.0f, 1.0f,
+            r3d_draw_text_2d(74.0f, y + 25.0f, 1.0f,
                              sel ? r3d_rgb(230, 245, 255) : r3d_rgb(180, 195, 220),
                              mg->subtitle);
         }
         if (game->menu_scroll > 0) {
-            r3d_draw_text_2d(560.0f, 134.0f, 1.25f, R3D_COLOR_GOLD, "^");
+            r3d_draw_text_2d(560.0f, 168.0f, 1.25f, R3D_COLOR_GOLD, "^");
         }
         if (game->menu_scroll + MENU_VISIBLE_MGS < mg_cnt) {
-            r3d_draw_text_2d(560.0f, 296.0f, 1.25f, R3D_COLOR_GOLD, "v");
+            r3d_draw_text_2d(560.0f, 290.0f, 1.25f, R3D_COLOR_GOLD, "v");
         }
 
-        /* Item mg_cnt + 1: Active Player Count (2..8) */
+        /* Item mg_cnt + 2: Active Player Count (2..8) */
         {
             float y = 324.0f;
-            bool sel = (game->menu_cursor == mg_cnt + 1);
+            bool sel = (game->menu_cursor == mg_cnt + 2);
             r3d_draw_rect_2d(54.0f, y, 532.0f, 36.0f,
                              sel ? r3d_rgba(255, 130, 48, 230) : r3d_rgba(18, 24, 52, 210));
             r3d_draw_rect_outline_2d(54.0f, y, 532.0f, 36.0f, 2.0f,
@@ -811,10 +867,10 @@ void game_render(const dcg_game_t *game) {
                              sel ? R3D_COLOR_BLACK : R3D_COLOR_WHITE, line);
         }
 
-        /* Item mg_cnt + 2: Human / Bot mix */
+        /* Item mg_cnt + 3: Human / Bot mix */
         {
             float y = 368.0f;
-            bool sel = (game->menu_cursor == mg_cnt + 2);
+            bool sel = (game->menu_cursor == mg_cnt + 3);
             int humans = count_human_players(game);
             int bots = game->active_player_count - humans;
             int pos = 0;
@@ -920,7 +976,11 @@ void game_render(const dcg_game_t *game) {
         r3d_draw_rect_2d(46.0f, 32.0f, 548.0f, 412.0f, r3d_rgba(12, 18, 44, 235));
         r3d_draw_rect_outline_2d(46.0f, 32.0f, 548.0f, 412.0f, 3.0f, R3D_COLOR_GOLD);
 
-        if (game->party_mode) {
+        if (s_board.active) {
+            snprintf(line, sizeof(line), "RESULTATS - TOUR %d / %d (PLATEAU)",
+                     s_board.turn + 1, s_board.total_turns);
+            r3d_draw_text_centered_2d(320.0f, 46.0f, 1.85f, R3D_COLOR_GOLD, line);
+        } else if (game->party_mode) {
             snprintf(line, sizeof(line), "RESULTATS - MANCHE %d / %d",
                      game->party_round + 1, game->party_total_rounds);
             r3d_draw_text_centered_2d(320.0f, 46.0f, 2.0f, R3D_COLOR_GOLD, line);
