@@ -345,6 +345,113 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 }
 
+/* Sculpted cartoon bunny target static mesh (facing +Z, base at y=0.00, <= 220 verts) */
+#define CP_BUNNY_MAX_VERTS 220
+#define CP_BUNNY_MAX_IDXS  340
+
+static r3d_vertex_t s_bunny_verts[CP_BUNNY_MAX_VERTS];
+static uint16_t     s_bunny_idxs[CP_BUNNY_MAX_IDXS];
+static r3d_mesh_t   s_bunny_mesh;
+static bool         s_bunny_mesh_ready = false;
+
+static void cp_mesh_quad(vec3_t a, vec3_t b, vec3_t c, vec3_t d, r3d_color_t col) {
+    vec3_t n = vec3_norm(vec3_cross(vec3_sub(b, a), vec3_sub(c, a)));
+    uint16_t base = s_bunny_mesh.vertex_count;
+    int k;
+    static const float uvs[4][2] = {{0,1},{1,1},{1,0},{0,0}};
+    if (base + 4 > CP_BUNNY_MAX_VERTS || s_bunny_mesh.index_count + 6 > CP_BUNNY_MAX_IDXS) return;
+    s_bunny_verts[base + 0].x = a.x; s_bunny_verts[base + 0].y = a.y; s_bunny_verts[base + 0].z = a.z;
+    s_bunny_verts[base + 1].x = b.x; s_bunny_verts[base + 1].y = b.y; s_bunny_verts[base + 1].z = b.z;
+    s_bunny_verts[base + 2].x = c.x; s_bunny_verts[base + 2].y = c.y; s_bunny_verts[base + 2].z = c.z;
+    s_bunny_verts[base + 3].x = d.x; s_bunny_verts[base + 3].y = d.y; s_bunny_verts[base + 3].z = d.z;
+    for (k = 0; k < 4; ++k) {
+        s_bunny_verts[base + k].nx = n.x;
+        s_bunny_verts[base + k].ny = n.y;
+        s_bunny_verts[base + k].nz = n.z;
+        s_bunny_verts[base + k].u = uvs[k][0];
+        s_bunny_verts[base + k].v = uvs[k][1];
+        s_bunny_verts[base + k].color = col;
+    }
+    s_bunny_idxs[s_bunny_mesh.index_count + 0] = (uint16_t)(base + 0);
+    s_bunny_idxs[s_bunny_mesh.index_count + 1] = (uint16_t)(base + 1);
+    s_bunny_idxs[s_bunny_mesh.index_count + 2] = (uint16_t)(base + 2);
+    s_bunny_idxs[s_bunny_mesh.index_count + 3] = (uint16_t)(base + 0);
+    s_bunny_idxs[s_bunny_mesh.index_count + 4] = (uint16_t)(base + 2);
+    s_bunny_idxs[s_bunny_mesh.index_count + 5] = (uint16_t)(base + 3);
+    s_bunny_mesh.vertex_count = (uint16_t)(base + 4);
+    s_bunny_mesh.index_count  = (uint16_t)(s_bunny_mesh.index_count + 6);
+}
+
+static void cp_mesh_box_rot(vec3_t center, vec3_t size, vec3_t rot, r3d_color_t col) {
+    mat4_t m = mat4_trs(center, rot, size);
+    static const int fq[6][4] = {
+        {0, 1, 2, 3}, {5, 4, 7, 6}, {1, 5, 6, 2},
+        {4, 0, 3, 7}, {3, 2, 6, 7}, {4, 5, 1, 0}
+    };
+    vec3_t p[8];
+    int i;
+    for (i = 0; i < 8; ++i) {
+        float x = (i == 1 || i == 2 || i == 5 || i == 6) ? 0.5f : -0.5f;
+        float y = (i == 2 || i == 3 || i == 6 || i == 7) ? 0.5f : -0.5f;
+        float z = (i < 4) ? 0.5f : -0.5f;
+        p[i] = mat4_transform_point(&m, vec3_make(x, y, z));
+    }
+    for (i = 0; i < 6; ++i) {
+        cp_mesh_quad(p[fq[i][0]], p[fq[i][1]], p[fq[i][2]], p[fq[i][3]], col);
+    }
+}
+
+static void cp_init_bunny_mesh(void) {
+    r3d_color_t fur   = r3d_rgb(255, 255, 255);
+    r3d_color_t inner = r3d_rgb(255, 178, 212);
+    r3d_color_t eye   = r3d_rgb(24, 20, 30);
+    r3d_color_t nose  = r3d_rgb(255, 140, 182);
+
+    if (s_bunny_mesh_ready) return;
+    s_bunny_mesh.vertices = s_bunny_verts;
+    s_bunny_mesh.indices  = s_bunny_idxs;
+    s_bunny_mesh.vertex_count = 0;
+    s_bunny_mesh.index_count  = 0;
+
+    /* Plump body, round head & fluffy cotton tail (base at y=0.00) */
+    cp_mesh_box_rot(vec3_make(0.0f, 0.42f, 0.0f), vec3_make(0.72f, 0.84f, 0.58f),
+                    vec3_make(0.0f, 0.0f, 0.0f), fur);
+    cp_mesh_box_rot(vec3_make(0.0f, 1.06f, 0.04f), vec3_make(0.62f, 0.56f, 0.52f),
+                    vec3_make(0.0f, 0.0f, 0.0f), fur);
+    cp_mesh_box_rot(vec3_make(0.0f, 0.24f, -0.36f), vec3_make(0.24f, 0.24f, 0.22f),
+                    vec3_make(0.0f, 0.0f, 0.0f), fur);
+
+    /* Two tall tilted cartoon bunny ears */
+    cp_mesh_box_rot(vec3_make(-0.18f, 1.66f, 0.0f), vec3_make(0.18f, 0.72f, 0.14f),
+                    vec3_make(0.0f, 0.0f, 0.14f), fur);
+    cp_mesh_box_rot(vec3_make( 0.18f, 1.66f, 0.0f), vec3_make(0.18f, 0.72f, 0.14f),
+                    vec3_make(0.0f, 0.0f, -0.14f), fur);
+
+    /* Inner pink ear panels (+Z) */
+    cp_mesh_quad(vec3_make(-0.22f, 1.40f, 0.08f), vec3_make(-0.11f, 1.40f, 0.08f),
+                 vec3_make(-0.17f, 1.92f, 0.08f), vec3_make(-0.27f, 1.92f, 0.08f), inner);
+    cp_mesh_quad(vec3_make( 0.11f, 1.40f, 0.08f), vec3_make( 0.22f, 1.40f, 0.08f),
+                 vec3_make( 0.27f, 1.92f, 0.08f), vec3_make( 0.17f, 1.92f, 0.08f), inner);
+
+    /* Goofy wide eyes + glints + pink nose + buck teeth (+Z) */
+    cp_mesh_quad(vec3_make(-0.20f, 1.08f, 0.31f), vec3_make(-0.07f, 1.08f, 0.31f),
+                 vec3_make(-0.07f, 1.24f, 0.31f), vec3_make(-0.20f, 1.24f, 0.31f), eye);
+    cp_mesh_quad(vec3_make( 0.07f, 1.08f, 0.31f), vec3_make( 0.20f, 1.08f, 0.31f),
+                 vec3_make( 0.20f, 1.24f, 0.31f), vec3_make( 0.07f, 1.24f, 0.31f), eye);
+    cp_mesh_quad(vec3_make(-0.16f, 1.16f, 0.316f), vec3_make(-0.11f, 1.16f, 0.316f),
+                 vec3_make(-0.11f, 1.21f, 0.316f), vec3_make(-0.16f, 1.21f, 0.316f), fur);
+    cp_mesh_quad(vec3_make( 0.11f, 1.16f, 0.316f), vec3_make( 0.16f, 1.16f, 0.316f),
+                 vec3_make( 0.16f, 1.21f, 0.316f), vec3_make( 0.11f, 1.21f, 0.316f), fur);
+    cp_mesh_quad(vec3_make(-0.06f, 0.96f, 0.31f), vec3_make(0.06f, 0.96f, 0.31f),
+                 vec3_make(0.06f, 1.03f, 0.31f), vec3_make(-0.06f, 1.03f, 0.31f), nose);
+    cp_mesh_quad(vec3_make(-0.09f, 0.85f, 0.312f), vec3_make(-0.01f, 0.85f, 0.312f),
+                 vec3_make(-0.01f, 0.94f, 0.312f), vec3_make(-0.09f, 0.94f, 0.312f), fur);
+    cp_mesh_quad(vec3_make( 0.01f, 0.85f, 0.312f), vec3_make( 0.09f, 0.85f, 0.312f),
+                 vec3_make( 0.09f, 0.94f, 0.312f), vec3_make( 0.01f, 0.94f, 0.312f), fur);
+
+    s_bunny_mesh_ready = true;
+}
+
 static void cp_render(const dcg_minigame_ctx_t *ctx) {
     const cp_state_t *st = (const cp_state_t *)ctx->state;
     const r3d_assets_t *a = r3d_assets_get();
@@ -356,6 +463,7 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
+    cp_init_bunny_mesh();
     r3d_begin_frame(r3d_rgb(38, 18, 62));
     cam.pos = vec3_make(0.0f, 17.0f, 17.5f);
     cam.target = vec3_make(0.0f, 0.6f, 0.5f);
@@ -388,36 +496,53 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 118, 210, 210), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Pop-up Lapin-Cibles (tall bunny body + two long ears!) */
+    /* 8 colorful carnival perimeter posts with glowing bulbs */
+    for (i = 0; i < 8; ++i) {
+        float ang = (float)i * (DCG_TAU / 8.0f);
+        float px = cosf(ang) * (CP_ARENA_R + 0.18f);
+        float pz = sinf(ang) * (CP_ARENA_R + 0.18f);
+        r3d_color_t pc = (i & 1) ? r3d_rgb(255, 112, 208) : r3d_rgb(255, 214, 64);
+        m = mat4_trs(vec3_make(px, 0.95f, pz), vec3_make(0.0f, ang, 0.0f),
+                     vec3_make(0.24f, 0.95f, 0.24f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, pc, a->tex_metal, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(px, 2.02f, pz), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.24f, 0.24f, 0.24f));
+        r3d_draw_mesh(&a->mesh_sphere, &m, pc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+    }
+
+    /* Sculpted pop-up Lapin-Cibles */
     for (i = 0; i < CP_MAX_TARGETS; ++i) {
         const cp_target_t *t = &st->targets[i];
-        r3d_color_t bc, ec;
-        float h, wobble;
+        r3d_color_t bc;
+        float h, wobble, yaw;
         if (!t->active) continue;
-        h = t->pop_h;
+        h = dcg_maxf(0.12f, t->pop_h);
         wobble = sinf(ctx->elapsed_time * 8.0f + (float)i) * 0.14f;
+        yaw = atan2f(-t->pos.x, 16.0f - t->pos.z) + wobble;
         if (t->kind == CP_TGT_GOLD) {
             bc = R3D_COLOR_GOLD;
-            ec = r3d_rgb(255, 245, 160);
         } else if (t->kind == CP_TGT_BOMB) {
-            bc = r3d_rgb(48, 42, 54);
-            ec = r3d_rgb(255, 58, 42);
+            bc = r3d_rgb(54, 44, 62);
         } else {
-            bc = r3d_rgb(245, 240, 250);
-            ec = r3d_rgb(255, 152, 198);
+            bc = r3d_rgb(248, 244, 252);
         }
-        /* Bunny torso (spans y=0..1.20*h, radius 0.42) */
-        m = mat4_trs(vec3_make(t->pos.x, 0.60f * h, t->pos.z),
-                     vec3_make(0.0f, wobble, 0.0f), vec3_make(0.42f, 0.60f * h, 0.42f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, bc, R3D_TEX_NONE,
+        /* Ground drop shadow */
+        m = mat4_trs(vec3_make(t->pos.x, 0.025f, t->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.55f * h, 1.0f, 0.55f * h));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(20, 10, 32, 120), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+        /* Sculpted bunny target */
+        m = mat4_trs(vec3_make(t->pos.x, 0.0f, t->pos.z), vec3_make(0.0f, yaw, 0.0f),
+                     vec3_make(0.95f, 0.95f * h, 0.95f));
+        r3d_draw_mesh(&s_bunny_mesh, &m, bc, R3D_TEX_NONE,
                       (t->kind == CP_TGT_GOLD) ? R3D_FLAG_SPECULAR : R3D_FLAG_NONE);
-        /* Two silly long bunny ears emerging cleanly above torso */
-        m = mat4_trs(vec3_make(t->pos.x - 0.20f, 1.50f * h, t->pos.z),
-                     vec3_make(0.0f, 0.0f, 0.14f + wobble), vec3_make(0.16f, 0.68f * h, 0.14f));
-        r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(t->pos.x + 0.20f, 1.50f * h, t->pos.z),
-                     vec3_make(0.0f, 0.0f, -0.14f + wobble), vec3_make(0.16f, 0.68f * h, 0.14f));
-        r3d_draw_mesh(&a->mesh_cube, &m, ec, R3D_TEX_NONE, R3D_FLAG_NONE);
+        /* Glowing fuse spark on bomb targets */
+        if (t->kind == CP_TGT_BOMB) {
+            float pulse = 0.16f + sinf(ctx->elapsed_time * 18.0f + (float)i) * 0.05f;
+            m = mat4_trs(vec3_make(t->pos.x, 2.02f * h, t->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(pulse, pulse, pulse));
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 88, 36), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        }
     }
 
     /* Flying 3D Plungers (wide red suction cup leading forward + wooden handle behind) */

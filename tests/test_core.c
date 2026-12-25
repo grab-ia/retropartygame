@@ -863,28 +863,53 @@ static void test_minigame_and_party_tour_sim(void) {
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.party_total_rounds == 3);
 
-        /* Launch 3-round Party Tour: early skip in intro sets countdown_stage == 3, 3 rounds reach SCREEN_PODIUM */
+        /* Launch 3-round Party Tour: briefing -> countdown -> early skip -> 3 rounds reach SCREEN_PODIUM */
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.screen == SCREEN_MINIGAME_INTRO && game.party_mode && game.party_total_rounds == 3);
+        assert(game.intro_countdown_stage == -1);
         assert(game.party_order[0] != game.party_order[1] && game.party_order[1] != game.party_order[2] &&
                game.party_order[0] != game.party_order[2]);
+        game_render(&game); /* Render briefing card ("COMMENT JOUER") */
+        for (tick = 0; tick < 12; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        assert(game.screen == SCREEN_MINIGAME_INTRO && game.intro_countdown_stage == -1);
+        /* Confirm briefing -> enters 3-2-1 countdown */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+        game_update(&game, &in, DCG_FIXED_DT);
         for (tick = 0; tick < 30; ++tick) {
             input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
             game_update(&game, &in, DCG_FIXED_DT);
         }
-        assert(game.screen == SCREEN_MINIGAME_INTRO && game.intro_countdown_stage < 3);
+        assert(game.screen == SCREEN_MINIGAME_INTRO &&
+               game.intro_countdown_stage >= 0 && game.intro_countdown_stage < 3);
+        game_render(&game); /* Render countdown banner */
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.screen == SCREEN_MINIGAME_PLAY && game.intro_countdown_stage == 3);
         for (tick = 0; tick < 12000; ++tick) {
-            uint32_t btn = (tick & 1) ? 0u : DCG_BTN_A;
+            uint32_t btn = ((tick % 20) == 0) ? DCG_BTN_A : 0u;
             input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
             game_update(&game, &in, DCG_FIXED_DT);
             if (game.screen == SCREEN_PODIUM) break;
         }
         assert(game.screen == SCREEN_PODIUM && game.party_round == 3);
-        printf("[PASS] analog stick menu, L/R scroll, 3/5/16-round Party Tour & B/skip fixes verified\n");
+        game_render(&game);
+
+        /* Solo briefing: pressing B returns cleanly to SCREEN_MENU */
+        assert(game_launch_minigame_by_id(&game, "cow_toss", false));
+        assert(game.screen == SCREEN_MINIGAME_INTRO && game.intro_countdown_stage == -1);
+        game_render(&game);
+        for (tick = 0; tick < 12; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_B, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.screen == SCREEN_MENU);
+        printf("[PASS] analog stick menu, L/R scroll, 2-phase briefing+countdown & B-back verified\n");
     }
 
     /* Full 5-turn 8-player Mario Party Mode Plateau simulation -> SCREEN_PODIUM */
@@ -903,12 +928,12 @@ static void test_minigame_and_party_tour_sim(void) {
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.players[0].total_score == 10); /* Starting 10 coins synced immediately */
-        game_render(&game); /* Render 3D Mario Party Board */
+        game_render(&game); /* Render 3D Mode Plateau BP_BRIEFING */
 
         {
             bool rendered_results = false;
             bool rendered_intro = false;
-            for (tick = 0; tick < 35000; ++tick) {
+            for (tick = 0; tick < 38000; ++tick) {
                 uint32_t btn = ((tick % 30) == 0) ? DCG_BTN_A : 0u;
                 input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
                 game_update(&game, &in, DCG_FIXED_DT);
@@ -918,8 +943,8 @@ static void test_minigame_and_party_tour_sim(void) {
                 } else if (game.screen == SCREEN_MINIGAME_RESULTS && !rendered_results) {
                     game_render(&game);
                     rendered_results = true;
-                } else if ((tick % 120) == 0) {
-                    game_render(&game);
+                } else if ((tick % 45) == 0) {
+                    game_render(&game); /* Covers BP_WAIT_ROLL, BP_ROLL_POP 3D dice, BP_MOVE */
                 }
                 if (game.screen == SCREEN_PODIUM) {
                     game_render(&game);
@@ -929,7 +954,7 @@ static void test_minigame_and_party_tour_sim(void) {
             assert(rendered_intro && rendered_results);
         }
         assert(game.screen == SCREEN_PODIUM);
-        printf("[PASS] full 5-turn 8-player Mode Plateau (Mario Party) reached SCREEN_PODIUM\n");
+        printf("[PASS] full 5-turn 8-player Mode Plateau (briefing, 3D dice, mini-games) reached SCREEN_PODIUM\n");
     }
 
     /* Regression: 8-player bumper_balls and hex_drop must not instant-wipeout (< 3s) */

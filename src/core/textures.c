@@ -1,5 +1,6 @@
 #include "core/textures.h"
 #include "core/font8x8.h"
+#include "core/math3d.h"
 
 #include <math.h>
 
@@ -71,25 +72,58 @@ void tex_gen_hazard_64(uint8_t *rgba_out, r3d_color_t c0, r3d_color_t c1) {
 }
 
 void tex_gen_star_64(uint8_t *rgba_out, r3d_color_t core, r3d_color_t glow) {
+    const float r_outer = 0.94f;
+    const float r_inner = 0.42f;
+    const float k5 = DCG_PI / 5.0f;
+    const float sec_w = DCG_TAU / 5.0f;
+    const float s5 = sinf(k5);
+    const r3d_color_t rim_c = r3d_rgb(168, 92, 10);
     int x, y;
+
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
-            float dx = ((float)x + 0.5f - 32.0f) / 30.0f;
-            float dy = ((float)y + 0.5f - 32.0f) / 30.0f;
-            float dist = sqrtf(dx * dx + dy * dy);
-            float cross_glow = 0.0f;
-            float intensity;
+            float dx = ((float)x - 31.5f) / 31.5f;
+            float dy = ((float)y - 31.5f) / 31.5f;
+            float r = sqrtf(dx * dx + dy * dy);
+            float theta = atan2f(dy, dx) + DCG_PI * 0.5f;
+            float sec, a, denom, r_edge, u;
             r3d_color_t px;
 
-            if (dist < 1.0f) {
-                float ax = (dx < 0.0f) ? -dx : dx;
-                float ay = (dy < 0.0f) ? -dy : dy;
-                if (ax < 0.14f) cross_glow += (1.0f - ay) * 0.45f;
-                if (ay < 0.14f) cross_glow += (1.0f - ax) * 0.45f;
-                intensity = (1.0f - dist) * (1.0f - dist) + cross_glow;
-                if (intensity > 1.0f) intensity = 1.0f;
-                px = r3d_color_lerp(glow, core, intensity);
-                px.a = (uint8_t)(intensity * 255.0f);
+            if (theta < 0.0f) theta += DCG_TAU;
+            if (theta >= DCG_TAU) theta -= DCG_TAU;
+
+            sec = fmodf(theta + k5, sec_w);
+            a = fabsf(sec - k5);
+            denom = r_inner * sinf(k5 - a) + r_outer * sinf(a);
+            r_edge = (denom > 1e-5f) ? ((r_outer * r_inner * s5) / denom) : r_inner;
+            u = r / r_edge;
+
+            if (u <= 1.04f) {
+                float alpha_f = (u <= 0.94f) ? 1.0f : (1.04f - u) / 0.10f;
+                if (alpha_f < 0.0f) alpha_f = 0.0f;
+                if (alpha_f > 1.0f) alpha_f = 1.0f;
+
+                if (u > 0.78f) {
+                    float t = (u - 0.78f) / 0.26f;
+                    if (t > 1.0f) t = 1.0f;
+                    px = r3d_color_lerp(glow, rim_c, t);
+                } else {
+                    float facet = (sec < k5) ? 1.0f : 0.0f;
+                    r3d_color_t base = facet
+                        ? r3d_color_lerp(glow, core, 0.42f)
+                        : r3d_color_lerp(rim_c, glow, 0.76f);
+                    if (u < 0.35f) {
+                        float ct = (0.35f - u) / 0.35f;
+                        base = r3d_color_lerp(base, core, ct * 0.85f);
+                    }
+                    if (dx + dy < -0.15f) {
+                        float sheen = (-0.15f - (dx + dy)) * 0.22f;
+                        if (sheen > 0.28f) sheen = 0.28f;
+                        base = r3d_color_lerp(base, R3D_COLOR_WHITE, sheen);
+                    }
+                    px = base;
+                }
+                px.a = (uint8_t)(alpha_f * 255.0f);
             } else {
                 px = r3d_rgba(0, 0, 0, 0);
             }
