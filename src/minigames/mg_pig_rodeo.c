@@ -264,35 +264,163 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 }
 
+/* Sculpted cartoon pig static mesh (facing +Z, hooves bottom at y=0.00, <= 420 verts) */
+#define PR_PIG_MAX_VERTS 420
+#define PR_PIG_MAX_IDXS  640
+
+static r3d_vertex_t s_pig_verts[PR_PIG_MAX_VERTS];
+static uint16_t     s_pig_idxs[PR_PIG_MAX_IDXS];
+static r3d_mesh_t   s_pig_mesh;
+static bool         s_pig_mesh_ready = false;
+
+static void pr_mesh_quad(vec3_t a, vec3_t b, vec3_t c, vec3_t d, r3d_color_t col) {
+    vec3_t n = vec3_norm(vec3_cross(vec3_sub(b, a), vec3_sub(c, a)));
+    uint16_t base = s_pig_mesh.vertex_count;
+    int k;
+    static const float uvs[4][2] = {{0,1},{1,1},{1,0},{0,0}};
+    if (base + 4 > PR_PIG_MAX_VERTS || s_pig_mesh.index_count + 6 > PR_PIG_MAX_IDXS) return;
+    s_pig_verts[base + 0].x = a.x; s_pig_verts[base + 0].y = a.y; s_pig_verts[base + 0].z = a.z;
+    s_pig_verts[base + 1].x = b.x; s_pig_verts[base + 1].y = b.y; s_pig_verts[base + 1].z = b.z;
+    s_pig_verts[base + 2].x = c.x; s_pig_verts[base + 2].y = c.y; s_pig_verts[base + 2].z = c.z;
+    s_pig_verts[base + 3].x = d.x; s_pig_verts[base + 3].y = d.y; s_pig_verts[base + 3].z = d.z;
+    for (k = 0; k < 4; ++k) {
+        s_pig_verts[base + k].nx = n.x;
+        s_pig_verts[base + k].ny = n.y;
+        s_pig_verts[base + k].nz = n.z;
+        s_pig_verts[base + k].u = uvs[k][0];
+        s_pig_verts[base + k].v = uvs[k][1];
+        s_pig_verts[base + k].color = col;
+    }
+    s_pig_idxs[s_pig_mesh.index_count + 0] = (uint16_t)(base + 0);
+    s_pig_idxs[s_pig_mesh.index_count + 1] = (uint16_t)(base + 1);
+    s_pig_idxs[s_pig_mesh.index_count + 2] = (uint16_t)(base + 2);
+    s_pig_idxs[s_pig_mesh.index_count + 3] = (uint16_t)(base + 0);
+    s_pig_idxs[s_pig_mesh.index_count + 4] = (uint16_t)(base + 2);
+    s_pig_idxs[s_pig_mesh.index_count + 5] = (uint16_t)(base + 3);
+    s_pig_mesh.vertex_count = (uint16_t)(base + 4);
+    s_pig_mesh.index_count  = (uint16_t)(s_pig_mesh.index_count + 6);
+}
+
+static void pr_mesh_box_rot(vec3_t center, vec3_t size, vec3_t rot, r3d_color_t col) {
+    mat4_t m = mat4_trs(center, rot, size);
+    static const int fq[6][4] = {
+        {0, 1, 2, 3}, {5, 4, 7, 6}, {1, 5, 6, 2},
+        {4, 0, 3, 7}, {3, 2, 6, 7}, {4, 5, 1, 0}
+    };
+    vec3_t p[8];
+    int i;
+    for (i = 0; i < 8; ++i) {
+        float x = (i == 1 || i == 2 || i == 5 || i == 6) ? 0.5f : -0.5f;
+        float y = (i == 2 || i == 3 || i == 6 || i == 7) ? 0.5f : -0.5f;
+        float z = (i < 4) ? 0.5f : -0.5f;
+        p[i] = mat4_transform_point(&m, vec3_make(x, y, z));
+    }
+    for (i = 0; i < 6; ++i) {
+        pr_mesh_quad(p[fq[i][0]], p[fq[i][1]], p[fq[i][2]], p[fq[i][3]], col);
+    }
+}
+
+static void pr_init_pig_mesh(void) {
+    r3d_color_t body   = r3d_rgb(255, 255, 255);
+    r3d_color_t snout  = r3d_rgb(255, 206, 218);
+    r3d_color_t hoof   = r3d_rgb(86, 66, 62);
+    r3d_color_t saddle = r3d_rgb(138, 96, 64);
+    r3d_color_t dark   = r3d_rgb(38, 24, 30);
+    r3d_color_t nose   = r3d_rgb(120, 48, 68);
+    int side, fb;
+
+    if (s_pig_mesh_ready) return;
+    s_pig_mesh.vertices = s_pig_verts;
+    s_pig_mesh.indices  = s_pig_idxs;
+    s_pig_mesh.vertex_count = 0;
+    s_pig_mesh.index_count  = 0;
+
+    /* Chubby barrel body, rounded head & big snout (facing +Z) */
+    pr_mesh_box_rot(vec3_make(0.0f, 0.52f, 0.0f), vec3_make(0.76f, 0.54f, 1.06f),
+                    vec3_make(0.0f, 0.0f, 0.0f), body);
+    pr_mesh_box_rot(vec3_make(0.0f, 0.62f, 0.64f), vec3_make(0.56f, 0.48f, 0.42f),
+                    vec3_make(0.0f, 0.0f, 0.0f), body);
+    pr_mesh_box_rot(vec3_make(0.0f, 0.54f, 0.92f), vec3_make(0.38f, 0.24f, 0.20f),
+                    vec3_make(0.0f, 0.0f, 0.0f), snout);
+
+    /* Leather saddle */
+    pr_mesh_box_rot(vec3_make(0.0f, 0.81f, -0.02f), vec3_make(0.62f, 0.08f, 0.48f),
+                    vec3_make(0.0f, 0.0f, 0.0f), saddle);
+
+    /* Floppy ears */
+    pr_mesh_box_rot(vec3_make(-0.30f, 0.86f, 0.62f), vec3_make(0.20f, 0.14f, 0.12f),
+                    vec3_make(0.25f, 0.0f, 0.45f), snout);
+    pr_mesh_box_rot(vec3_make( 0.30f, 0.86f, 0.62f), vec3_make(0.20f, 0.14f, 0.12f),
+                    vec3_make(0.25f, 0.0f, -0.45f), snout);
+
+    /* 4 stubby legs + dark hooves (bottom flush at y=0.00) */
+    for (side = -1; side <= 1; side += 2) {
+        for (fb = -1; fb <= 1; fb += 2) {
+            float lx = (float)side * 0.24f;
+            float lz = (float)fb * 0.34f;
+            pr_mesh_box_rot(vec3_make(lx, 0.19f, lz), vec3_make(0.16f, 0.20f, 0.16f),
+                            vec3_make(0.0f, 0.0f, 0.0f), body);
+            pr_mesh_box_rot(vec3_make(lx, 0.05f, lz), vec3_make(0.17f, 0.10f, 0.17f),
+                            vec3_make(0.0f, 0.0f, 0.0f), hoof);
+        }
+    }
+
+    /* Curly tail behind (-Z) */
+    pr_mesh_box_rot(vec3_make(0.0f, 0.60f, -0.60f), vec3_make(0.14f, 0.18f, 0.16f),
+                    vec3_make(-0.45f, 0.0f, 0.40f), snout);
+
+    /* Nostrils on snout front (+Z) */
+    pr_mesh_quad(vec3_make(-0.11f, 0.50f, 1.03f), vec3_make(-0.04f, 0.50f, 1.03f),
+                 vec3_make(-0.04f, 0.58f, 1.03f), vec3_make(-0.11f, 0.58f, 1.03f), nose);
+    pr_mesh_quad(vec3_make( 0.04f, 0.50f, 1.03f), vec3_make( 0.11f, 0.50f, 1.03f),
+                 vec3_make( 0.11f, 0.58f, 1.03f), vec3_make( 0.04f, 0.58f, 1.03f), nose);
+
+    /* Cartoon eyes + white glints (+Z) */
+    pr_mesh_quad(vec3_make(-0.19f, 0.68f, 0.86f), vec3_make(-0.10f, 0.68f, 0.86f),
+                 vec3_make(-0.10f, 0.78f, 0.86f), vec3_make(-0.19f, 0.78f, 0.86f), dark);
+    pr_mesh_quad(vec3_make( 0.10f, 0.68f, 0.86f), vec3_make( 0.19f, 0.68f, 0.86f),
+                 vec3_make( 0.19f, 0.78f, 0.86f), vec3_make( 0.10f, 0.78f, 0.86f), dark);
+    pr_mesh_quad(vec3_make(-0.16f, 0.73f, 0.866f), vec3_make(-0.12f, 0.73f, 0.866f),
+                 vec3_make(-0.12f, 0.77f, 0.866f), vec3_make(-0.16f, 0.77f, 0.866f), body);
+    pr_mesh_quad(vec3_make( 0.12f, 0.73f, 0.866f), vec3_make( 0.16f, 0.73f, 0.866f),
+                 vec3_make( 0.16f, 0.77f, 0.866f), vec3_make( 0.12f, 0.77f, 0.866f), body);
+
+    s_pig_mesh_ready = true;
+}
+
 static void pr_draw_pig_racer(const r3d_assets_t *a, vec3_t pos, float yaw,
                               r3d_color_t rider_col, bool boosting, bool mudded) {
     mat4_t m;
     float fx = sinf(yaw), fz = cosf(yaw);
     r3d_color_t pig_c = mudded ? r3d_rgb(156, 108, 86) : r3d_rgb(255, 148, 178);
+    pr_init_pig_mesh();
 
-    /* Chunky pink pig body (unit sphere radius 1.0 -> half-extents 0.58 x 0.44 x 0.86) */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 0.48f, pos.z),
-                 vec3_make(0.0f, yaw, 0.0f), vec3_make(0.58f, 0.44f, 0.86f));
-    r3d_draw_mesh(&a->mesh_sphere, &m, pig_c, R3D_TEX_NONE, R3D_FLAG_NONE);
+    /* Ground drop shadow */
+    {
+        float sh_sc = dcg_clampf(1.0f - pos.y * 0.10f, 0.45f, 1.0f);
+        m = mat4_trs(vec3_make(pos.x, 0.03f, pos.z), vec3_make(0.0f, yaw, 0.0f),
+                     vec3_make(0.68f * sh_sc, 1.0f, 0.96f * sh_sc));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(24, 16, 10, 125), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+    }
 
-    /* Big round pig snout */
-    m = mat4_trs(vec3_make(pos.x + fx * 0.84f, pos.y + 0.52f, pos.z + fz * 0.84f),
-                 vec3_make(DCG_PI * 0.5f, yaw, 0.0f), vec3_make(0.20f, 0.14f, 0.18f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(255, 118, 152), R3D_TEX_NONE, R3D_FLAG_NONE);
+    /* Sculpted pig body */
+    m = mat4_trs(pos, vec3_make(0.0f, yaw, 0.0f), vec3_make(1.05f, 1.05f, 1.05f));
+    r3d_draw_mesh(&s_pig_mesh, &m, pig_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
     /* Turbo flame behind pig tail */
     if (boosting) {
-        m = mat4_trs(vec3_make(pos.x - fx * 0.98f, pos.y + 0.46f, pos.z - fz * 0.98f),
-                     vec3_make(0.0f, yaw, 0.0f), vec3_make(0.24f, 0.24f, 0.42f));
+        m = mat4_trs(vec3_make(pos.x - fx * 0.96f, pos.y + 0.56f, pos.z - fz * 0.96f),
+                     vec3_make(0.0f, yaw, 0.0f), vec3_make(0.28f, 0.28f, 0.48f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 188, 52, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Rider helmet & torso seated on pig */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 1.05f, pos.z),
+    /* Rider helmet & torso seated on saddle */
+    m = mat4_trs(vec3_make(pos.x, pos.y + 1.12f, pos.z),
                  vec3_make(0.18f, yaw, 0.0f), vec3_make(0.75f, 0.75f, 0.75f));
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, rider_col, a->tex_fighter_suit, R3D_FLAG_NONE);
-    m = mat4_trs(vec3_make(pos.x, pos.y + 1.48f, pos.z),
+    m = mat4_trs(vec3_make(pos.x, pos.y + 1.55f, pos.z),
                  vec3_make(0.12f, yaw, 0.0f), vec3_make(0.78f, 0.78f, 0.78f));
     r3d_draw_mesh(&a->mesh_fighter_head, &m, r3d_color_lerp(rider_col, R3D_COLOR_WHITE, 0.2f),
                   a->tex_fighter_suit, R3D_FLAG_NONE);
@@ -342,9 +470,18 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
                            PR_TRACK_RZ - PR_TRACK_HALF - 0.3f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 178, 72), a->tex_stone, R3D_FLAG_NONE);
 
-    /* Checkered start/finish line */
+    /* Checkered start/finish line + overhead gantry arch */
     m = mat4_trs(vec3_make(PR_TRACK_RX, 0.03f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(PR_TRACK_HALF * 2.0f, 0.06f, 1.0f));
+    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_UNLIT);
+    m = mat4_trs(vec3_make(PR_TRACK_RX - PR_TRACK_HALF - 0.35f, 2.2f, 0.0f),
+                 vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 2.2f, 0.32f));
+    r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+    m = mat4_trs(vec3_make(PR_TRACK_RX + PR_TRACK_HALF + 0.35f, 2.2f, 0.0f),
+                 vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 2.2f, 0.32f));
+    r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+    m = mat4_trs(vec3_make(PR_TRACK_RX, 4.45f, 0.0f),
+                 vec3_make(0.0f, 0.0f, 0.0f), vec3_make(PR_TRACK_HALF * 2.0f + 1.4f, 0.72f, 0.44f));
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_UNLIT);
 
     /* Center barn hay-stack landmark */
@@ -352,13 +489,23 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(2.4f, 2.0f, 2.4f));
     r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(232, 188, 74), a->tex_hazard, R3D_FLAG_NONE);
 
-    /* Golden carrot turbo pads */
+    /* Golden carrot turbo pads with floating 3D orange carrots */
     for (i = 0; i < PR_PAD_COUNT; ++i) {
         vec3_t pp = pr_track_pos(st->pad_ang[i], st->pad_lane[i], 0.05f);
-        m = mat4_trs(pp, vec3_make(0.0f, pr_track_yaw(st->pad_ang[i]), 0.0f),
-                     vec3_make(1.1f, 1.0f, 1.1f));
+        float yaw = pr_track_yaw(st->pad_ang[i]);
+        float bob = sinf(ctx->elapsed_time * 3.8f + (float)i) * 0.16f;
+        m = mat4_trs(pp, vec3_make(0.0f, yaw, 0.0f), vec3_make(1.1f, 1.0f, 1.1f));
         r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 198, 42, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        /* 3D carrot body (cone tip pointing down) + green leaf tuft */
+        m = mat4_trs(vec3_make(pp.x, 0.72f + bob, pp.z),
+                     vec3_make(DCG_PI, ctx->elapsed_time * 2.2f + (float)i, 0.25f),
+                     vec3_make(0.24f, 0.48f, 0.24f));
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(255, 132, 28), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        m = mat4_trs(vec3_make(pp.x, 1.24f + bob, pp.z),
+                     vec3_make(0.0f, ctx->elapsed_time * 2.2f + (float)i, 0.25f),
+                     vec3_make(0.22f, 0.16f, 0.22f));
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(64, 214, 72), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
     /* Mud puddles */

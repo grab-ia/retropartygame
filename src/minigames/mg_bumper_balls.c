@@ -261,21 +261,30 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Shrinking sky-island platform (radius=arena_r, top flush at y=0.00) + rim ring */
+    /* Shrinking sky-island platform (top flush at y=0.00) + rocky cliff underside + rim ring */
     m = mat4_trs(vec3_make(0.0f, -0.55f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_r, 0.55f, st->arena_r));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(118, 206, 98), a->tex_checker, R3D_FLAG_NONE);
+    m = mat4_trs(vec3_make(0.0f, -3.55f, 0.0f), vec3_make(DCG_PI, 0.0f, 0.0f),
+                 vec3_make(st->arena_r * 0.96f, 2.5f, st->arena_r * 0.96f));
+    r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(122, 92, 68), a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_r * 1.01f, 1.0f, st->arena_r * 1.01f));
     r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 192, 52, 220), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Fighters inside glossy translucent Bumper Balls */
+    /* Fighters inside glossy translucent Bumper Balls with equator stripe & shadows */
     for (i = 0; i < n; ++i) {
         const bb_player_t *p = &st->p[i];
         r3d_color_t col = ctx->players[i].color;
         if (!p->alive) continue;
+        if (!p->falling) {
+            m = mat4_trs(vec3_make(p->pos.x, 0.025f, p->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
+                         vec3_make(BB_BALL_R * 0.95f, 1.0f, BB_BALL_R * 0.95f));
+            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(14, 24, 18, 125), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+        }
         /* Fighter torso & head inside the ball */
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 0.68f, p->pos.z),
                      vec3_make(0.15f, p->yaw, 0.0f), vec3_make(0.62f, 0.62f, 0.62f));
@@ -284,6 +293,13 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
                      vec3_make(0.10f, p->yaw, 0.0f), vec3_make(0.64f, 0.64f, 0.64f));
         r3d_draw_mesh(&a->mesh_fighter_head, &m, r3d_color_lerp(col, R3D_COLOR_WHITE, 0.25f),
                       a->tex_fighter_suit, R3D_FLAG_NONE);
+
+        /* Rolling equator accent ring */
+        m = mat4_trs(vec3_make(p->pos.x, p->pos.y + BB_BALL_R, p->pos.z),
+                     vec3_make(p->roll_x, p->yaw, 0.0f),
+                     vec3_make(BB_BALL_R * 1.07f, 1.0f, BB_BALL_R * 1.07f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_color_lerp(col, R3D_COLOR_WHITE, 0.5f),
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
         /* Glossy Bumper Ball shell (unit sphere radius 1.0 -> scaled to ~BB_BALL_R) */
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + BB_BALL_R, p->pos.z),

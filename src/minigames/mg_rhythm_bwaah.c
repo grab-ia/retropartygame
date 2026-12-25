@@ -237,6 +237,11 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_cube, &m, r3d_color_lerp(r3d_rgb(56, 42, 96), cue_c, 0.22f),
                   a->tex_checker, R3D_FLAG_NONE);
 
+    /* Hanging rod above disco ball */
+    m = mat4_trs(vec3_make(0.0f, 8.6f, -1.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(0.09f, 2.2f, 0.09f));
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(190, 200, 224), a->tex_metal, R3D_FLAG_SPECULAR);
+
     /* Giant rotating Disco Ball overhead + pulsing spotlight halo */
     m = mat4_trs(vec3_make(0.0f, 6.2f, -1.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 2.2f, 0.0f),
@@ -249,12 +254,38 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 210), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Speaker pillars left & right (half-height ~2.0 -> spans y=0..4) */
+    /* Two sweeping additive disco spotlight beam cones */
+    for (i = 0; i < 2; ++i) {
+        float dir = (i == 0) ? -1.0f : 1.0f;
+        float sway = sinf(ctx->elapsed_time * 1.6f + (float)i * DCG_PI) * 0.28f;
+        m = mat4_trs(vec3_make(dir * 2.6f, 2.9f, -1.0f),
+                     vec3_make(0.18f, 0.0f, dir * 0.52f + sway),
+                     vec3_make(1.9f, 3.8f, 1.9f));
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 48), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    }
+
+    /* Speaker pillars left & right with glowing woofer cones */
     for (i = 0; i < 2; ++i) {
         float sx = (i == 0) ? -9.2f : 9.2f;
+        float sc = 0.94f + 0.06f * pulse;
         m = mat4_trs(vec3_make(sx, 1.95f, -2.5f), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.85f, 2.0f * (0.94f + 0.06f * pulse), 0.85f));
+                     vec3_make(0.85f, 2.0f * sc, 0.85f));
         r3d_draw_mesh(&a->mesh_pillar, &m, cue_c, a->tex_metal, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(sx, 1.3f, -1.62f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                     vec3_make(0.54f * pulse, 1.0f, 0.54f * pulse));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(28, 22, 40), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        m = mat4_trs(vec3_make(sx, 2.75f, -1.62f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                     vec3_make(0.46f * pulse, 1.0f, 0.46f * pulse));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(28, 22, 40), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        m = mat4_trs(vec3_make(sx, 1.3f, -1.58f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                     vec3_make(0.58f * pulse, 1.0f, 0.58f * pulse));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 240, 120, 210), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        m = mat4_trs(vec3_make(sx, 2.75f, -1.58f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                     vec3_make(0.50f * pulse, 1.0f, 0.50f * pulse));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 118, 240, 210), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Dancing fighters on glowing non-overlapping pedestals (radius 0.78, top at y=0.00) */

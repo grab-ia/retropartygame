@@ -16,7 +16,9 @@ typedef enum board_space_kind_t {
 } board_space_kind_t;
 
 typedef enum board_phase_t {
-    BP_WAIT_ROLL = 0,
+    BP_BRIEFING = 0,
+    BP_WAIT_ROLL,
+    BP_ROLL_POP,
     BP_MOVE,
     BP_EVENT,
     BP_TURN_END
@@ -54,6 +56,171 @@ typedef struct board_state_t {
 
 static board_state_t s_board;
 static bool          s_board_podium = false;
+
+/* Static procedural 3D Numbered Dice Block meshes (1..10, zero malloc). */
+static bool         s_dice_ready = false;
+static r3d_vertex_t s_dice_body_v[48];
+static uint16_t     s_dice_body_i[72];
+static r3d_mesh_t   s_dice_body_mesh;
+
+static r3d_vertex_t s_dice_num_v[1200];
+static uint16_t     s_dice_num_i[1800];
+static r3d_mesh_t   s_dice_num_meshes[10];
+
+typedef struct dice_face_basis_t {
+    float nx, ny, nz;
+    float rx, ry, rz;
+    float ux, uy, uz;
+} dice_face_basis_t;
+
+static void dice_add_face_quad(r3d_vertex_t *vb, uint16_t *vb_cnt,
+                               uint16_t *ib, uint16_t *ib_cnt,
+                               const dice_face_basis_t *f,
+                               float d, float x0, float y0, float x1, float y1,
+                               r3d_color_t col) {
+    uint16_t b = *vb_cnt;
+    uint16_t ii = *ib_cnt;
+    float xs[4] = { x0, x1, x1, x0 };
+    float ys[4] = { y0, y0, y1, y1 };
+    float us[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+    float vs[4] = { 1.0f, 1.0f, 0.0f, 0.0f };
+    int k;
+    for (k = 0; k < 4; ++k) {
+        r3d_vertex_t *v = &vb[b + k];
+        v->x = f->nx * d + f->rx * xs[k] + f->ux * ys[k];
+        v->y = f->ny * d + f->ry * xs[k] + f->uy * ys[k];
+        v->z = f->nz * d + f->rz * xs[k] + f->uz * ys[k];
+        v->nx = f->nx;
+        v->ny = f->ny;
+        v->nz = f->nz;
+        v->u = us[k];
+        v->v = vs[k];
+        v->color = col;
+    }
+    ib[ii + 0] = b + 0;
+    ib[ii + 1] = b + 1;
+    ib[ii + 2] = b + 2;
+    ib[ii + 3] = b + 0;
+    ib[ii + 4] = b + 2;
+    ib[ii + 5] = b + 3;
+    *vb_cnt = (uint16_t)(b + 4);
+    *ib_cnt = (uint16_t)(ii + 6);
+}
+
+static void dice_emit_digit_bars(r3d_vertex_t *vb, uint16_t *vc,
+                                 uint16_t *ib, uint16_t *ic,
+                                 const dice_face_basis_t *f, int value) {
+    /* 7-seg / arcade bars in face coordinates [-0.22..+0.22] x [-0.30..+0.30] */
+    static const float SEG_X0[9] = { -0.20f,  0.10f,  0.10f, -0.20f, -0.20f, -0.20f, -0.20f, -0.20f,  0.10f };
+    static const float SEG_Y0[9] = {  0.20f, -0.02f, -0.30f, -0.30f, -0.30f, -0.02f, -0.05f, -0.30f, -0.30f };
+    static const float SEG_X1[9] = {  0.20f,  0.20f,  0.20f,  0.20f, -0.10f, -0.10f,  0.20f, -0.10f,  0.20f };
+    static const float SEG_Y1[9] = {  0.30f,  0.30f,  0.04f, -0.20f,  0.04f,  0.30f,  0.05f,  0.30f,  0.30f };
+    /* Indices 0=top, 1=topR, 2=botR, 3=bot, 4=botL, 5=topL, 6=mid, 7=fullL, 8=fullR */
+    const float d = 0.516f;
+    r3d_color_t w = R3D_COLOR_WHITE;
+    int s;
+    uint16_t mask = 0u;
+
+    if (value == 10) {
+        /* '1' on left [-0.29..-0.18], '0' on right [-0.04..+0.29] */
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.28f, -0.29f, -0.18f,  0.29f, w);
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.04f,  0.20f,  0.29f,  0.29f, w);
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.04f, -0.29f,  0.29f, -0.20f, w);
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.04f, -0.29f,  0.05f,  0.29f, w);
+        dice_add_face_quad(vb, vc, ib, ic, f, d,  0.20f, -0.29f,  0.29f,  0.29f, w);
+        return;
+    }
+
+    switch (value) {
+    case 1:
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.06f, -0.30f,  0.06f,  0.30f, w);
+        dice_add_face_quad(vb, vc, ib, ic, f, d, -0.16f, -0.30f,  0.16f, -0.20f, w);
+        return;
+    case 2: mask = (1u<<0)|(1u<<1)|(1u<<6)|(1u<<4)|(1u<<3); break;
+    case 3: mask = (1u<<0)|(1u<<1)|(1u<<6)|(1u<<2)|(1u<<3); break;
+    case 4: mask = (1u<<5)|(1u<<6)|(1u<<8);                 break;
+    case 5: mask = (1u<<0)|(1u<<5)|(1u<<6)|(1u<<2)|(1u<<3); break;
+    case 6: mask = (1u<<0)|(1u<<7)|(1u<<6)|(1u<<2)|(1u<<3); break;
+    case 7: mask = (1u<<0)|(1u<<8);                         break;
+    case 8: mask = (1u<<0)|(1u<<6)|(1u<<3)|(1u<<7)|(1u<<8); break;
+    case 9: mask = (1u<<0)|(1u<<5)|(1u<<6)|(1u<<8)|(1u<<3); break;
+    default: mask = (1u<<0)|(1u<<6)|(1u<<3)|(1u<<7)|(1u<<8); break;
+    }
+    for (s = 0; s < 9; ++s) {
+        if ((mask & (1u << s)) != 0u) {
+            dice_add_face_quad(vb, vc, ib, ic, f, d,
+                               SEG_X0[s], SEG_Y0[s], SEG_X1[s], SEG_Y1[s], w);
+        }
+    }
+}
+
+static void board_dice_ensure_meshes(void) {
+    /* Right-handed outward face bases (R x U = N) so digits read upright on all 6 faces */
+    static const dice_face_basis_t faces[6] = {
+        {  0.0f,  0.0f,  1.0f,   1.0f, 0.0f,  0.0f,   0.0f, 1.0f,  0.0f }, /* +Z */
+        {  0.0f,  0.0f, -1.0f,  -1.0f, 0.0f,  0.0f,   0.0f, 1.0f,  0.0f }, /* -Z */
+        {  1.0f,  0.0f,  0.0f,   0.0f, 0.0f, -1.0f,   0.0f, 1.0f,  0.0f }, /* +X */
+        { -1.0f,  0.0f,  0.0f,   0.0f, 0.0f,  1.0f,   0.0f, 1.0f,  0.0f }, /* -X */
+        {  0.0f,  1.0f,  0.0f,   1.0f, 0.0f,  0.0f,   0.0f, 0.0f, -1.0f }, /* +Y */
+        {  0.0f, -1.0f,  0.0f,   1.0f, 0.0f,  0.0f,   0.0f, 0.0f,  1.0f }  /* -Y */
+    };
+    uint16_t bvc = 0u, bic = 0u;
+    uint16_t nvp = 0u, nip = 0u;
+    int fi, val;
+
+    if (s_dice_ready) return;
+
+    /* Golden outer frame cube + 6 bright cream face panels */
+    for (fi = 0; fi < 6; ++fi) {
+        dice_add_face_quad(s_dice_body_v, &bvc, s_dice_body_i, &bic,
+                           &faces[fi], 0.50f, -0.50f, -0.50f, 0.50f, 0.50f,
+                           r3d_rgb(255, 206, 56));
+    }
+    for (fi = 0; fi < 6; ++fi) {
+        dice_add_face_quad(s_dice_body_v, &bvc, s_dice_body_i, &bic,
+                           &faces[fi], 0.506f, -0.39f, -0.39f, 0.39f, 0.39f,
+                           r3d_rgb(252, 250, 240));
+    }
+    s_dice_body_mesh.vertices = s_dice_body_v;
+    s_dice_body_mesh.indices = s_dice_body_i;
+    s_dice_body_mesh.vertex_count = bvc;
+    s_dice_body_mesh.index_count = bic;
+
+    /* 10 number overlay meshes (values 1..10) packed sequentially into static pool */
+    for (val = 1; val <= 10; ++val) {
+        uint16_t v_start = nvp;
+        uint16_t i_start = nip;
+        uint16_t local_vc = 0u;
+        uint16_t local_ic = 0u;
+        r3d_vertex_t *vb = &s_dice_num_v[v_start];
+        uint16_t *ib = &s_dice_num_i[i_start];
+        for (fi = 0; fi < 6; ++fi) {
+            dice_emit_digit_bars(vb, &local_vc, ib, &local_ic, &faces[fi], val);
+        }
+        s_dice_num_meshes[val - 1].vertices = vb;
+        s_dice_num_meshes[val - 1].indices = ib;
+        s_dice_num_meshes[val - 1].vertex_count = local_vc;
+        s_dice_num_meshes[val - 1].index_count = local_ic;
+        nvp = (uint16_t)(nvp + local_vc);
+        nip = (uint16_t)(nip + local_ic);
+    }
+
+    s_dice_ready = true;
+}
+
+static void board_draw_3d_dice(vec3_t pos, vec3_t rot, float scale, int value) {
+    mat4_t m;
+    int v = value;
+    r3d_color_t num_c;
+
+    board_dice_ensure_meshes();
+    if (v < 1) v = 1;
+    if (v > 10) v = 10;
+    num_c = (v >= 8) ? r3d_rgb(235, 38, 48) : r3d_rgb(24, 92, 232);
+    m = mat4_trs(pos, rot, vec3_make(scale, scale, scale));
+    r3d_draw_mesh(&s_dice_body_mesh, &m, R3D_COLOR_WHITE, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&s_dice_num_meshes[v - 1], &m, num_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+}
 
 static int board_coin_award_for_rank(int rank) {
     static const int coin_awards[DCG_MAX_PLAYERS] = { 10, 8, 6, 5, 4, 3, 2, 1 };
@@ -110,12 +277,13 @@ static void board_start(dcg_game_t *game, int total_turns) {
     s_board_podium = false;
 
     memset(&s_board, 0, sizeof(s_board));
+    board_dice_ensure_meshes();
     s_board.active = true;
     s_board.in_board = true;
     s_board.turn = 0;
     s_board.total_turns = (total_turns == 5 || total_turns == 10 || total_turns == 15) ? total_turns : 5;
     s_board.cur_player = 0;
-    s_board.phase = BP_WAIT_ROLL;
+    s_board.phase = BP_BRIEFING;
     s_board.phase_timer = 0.0f;
     s_board.dice_value = 1;
     dcg_rng_seed(&s_board.rng, 0xB0A4D001u ^ ((++game->seed_counter) * 7919u));
@@ -138,8 +306,8 @@ static void board_start(dcg_game_t *game, int total_turns) {
     }
     board_sync_scores(game);
 
-    s_board.cam_target = s_board.space_pos[0];
-    s_board.cam_pos = vec3_make(s_board.cam_target.x, 15.0f, s_board.cam_target.z + 14.0f);
+    s_board.cam_target = vec3_make(0.0f, 0.5f, 0.0f);
+    s_board.cam_pos = vec3_make(0.0f, 18.0f, 22.0f);
     snprintf(s_board.toast, sizeof(s_board.toast), "BIENVENUE SUR LE PLATEAU (%dJ) !", n);
     s_board.toast_color = R3D_COLOR_GOLD;
     audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.05f);
@@ -375,6 +543,12 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
     cur = s_board.cur_player;
 
     if (pressed & DCG_BTN_START) {
+        if (s_board.phase == BP_BRIEFING && s_board.phase_timer >= 0.20f) {
+            s_board.phase = BP_WAIT_ROLL;
+            s_board.phase_timer = 0.0f;
+            audio_play_sfx(SFX_MENU_CONFIRM, 0.75f, 1.08f);
+            return;
+        }
         game->paused = !game->paused;
         game->pause_cursor = 0;
         audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.0f);
@@ -399,22 +573,39 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         return;
     }
 
-    /* Smoothly track active player with 3D board camera */
-    focus = board_player_world_pos(cur, n);
-    {
-        vec3_t want_target = vec3_make(focus.x * 0.55f, 0.5f, focus.z * 0.55f);
-        vec3_t want_pos = vec3_make(focus.x * 0.65f, 14.5f, focus.z * 0.65f + 13.5f);
-        float k = dcg_minf(1.0f, 4.5f * dt);
-        s_board.cam_target = vec3_lerp(s_board.cam_target, want_target, k);
-        s_board.cam_pos = vec3_lerp(s_board.cam_pos, want_pos, k);
-    }
-
     s_board.phase_timer += dt;
 
+    /* Orbiting overview camera during briefing; tracking camera otherwise */
+    if (s_board.phase == BP_BRIEFING) {
+        float ang = game->global_time * 0.22f;
+        s_board.cam_pos = vec3_make(sinf(ang) * 23.0f, 18.0f, cosf(ang) * 23.0f);
+        s_board.cam_target = vec3_make(0.0f, 0.5f, 0.0f);
+    } else {
+        focus = board_player_world_pos(cur, n);
+        {
+            vec3_t want_target = vec3_make(focus.x * 0.55f, 0.5f, focus.z * 0.55f);
+            vec3_t want_pos = vec3_make(focus.x * 0.65f, 14.2f, focus.z * 0.65f + 13.0f);
+            float k = dcg_minf(1.0f, 4.5f * dt);
+            s_board.cam_target = vec3_lerp(s_board.cam_target, want_target, k);
+            s_board.cam_pos = vec3_lerp(s_board.cam_pos, want_pos, k);
+        }
+    }
+
     switch (s_board.phase) {
+    case BP_BRIEFING: {
+        bool all_bots = (count_human_players(game) == 0);
+        if ((s_board.phase_timer >= 0.20f && (pressed & DCG_BTN_A)) ||
+            (all_bots && s_board.phase_timer >= 1.6f)) {
+            s_board.phase = BP_WAIT_ROLL;
+            s_board.phase_timer = 0.0f;
+            audio_play_sfx(SFX_MENU_CONFIRM, 0.75f, 1.08f);
+        }
+        break;
+    }
+
     case BP_WAIT_ROLL: {
         bool roll = false;
-        s_board.dice_value = 1 + ((int)(game->global_time * 18.0f) % 10);
+        s_board.dice_value = 1 + ((int)(game->global_time * 16.0f) % 10);
         if (game->players[cur].is_bot) {
             if (s_board.phase_timer >= 0.45f) roll = true;
         } else {
@@ -425,7 +616,7 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         if (roll) {
             s_board.dice_value = dcg_rng_int(&s_board.rng, 1, 10);
             s_board.steps_left = s_board.dice_value;
-            s_board.phase = BP_MOVE;
+            s_board.phase = BP_ROLL_POP;
             s_board.phase_timer = 0.0f;
             s_board.p[cur].prev_space = s_board.p[cur].space;
             s_board.p[cur].hop_t = 1.0f;
@@ -436,6 +627,13 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         }
         break;
     }
+
+    case BP_ROLL_POP:
+        if (s_board.phase_timer >= 0.55f) {
+            s_board.phase = BP_MOVE;
+            s_board.phase_timer = 0.0f;
+        }
+        break;
 
     case BP_MOVE: {
         board_player_t *bp = &s_board.p[cur];
@@ -528,7 +726,15 @@ static void board_render(const dcg_game_t *game) {
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Tropical island base (top at y=-0.06 so spaces sit 6cm proud with zero Z-fight) */
+    /* Tropical ocean disc, sandy beach rim & lush green island (top at y=-0.06) */
+    m = mat4_trs(vec3_make(0.0f, -0.68f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(32.0f, 1.0f, 32.0f));
+    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(28, 122, 206), a->tex_ice, R3D_FLAG_UNLIT);
+
+    m = mat4_trs(vec3_make(0.0f, -0.62f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(16.4f, 0.50f, 16.4f));
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(232, 208, 138), a->tex_stone, R3D_FLAG_NONE);
+
     m = mat4_trs(vec3_make(0.0f, -0.60f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(15.2f, 0.54f, 15.2f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 184, 82), a->tex_stone, R3D_FLAG_NONE);
@@ -538,23 +744,41 @@ static void board_render(const dcg_game_t *game) {
                  vec3_make(2.6f, 0.43f, 2.6f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(228, 212, 168), a->tex_stone, R3D_FLAG_NONE);
 
+    m = mat4_trs(vec3_make(0.0f, 0.82f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(2.15f, 1.0f, 2.15f));
+    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(72, 182, 242), a->tex_ice, R3D_FLAG_SPECULAR);
+
     m = mat4_trs(vec3_make(0.0f, 2.25f + sinf(game->global_time * 2.5f) * 0.25f, 0.0f),
                  vec3_make(0.0f, game->global_time * 1.4f, 0.0f),
                  vec3_make(1.15f, 1.15f, 1.15f));
     r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
-    /* 4 decorative corner island pillars (half-height 1.40 -> spans y=-0.06..+2.74) */
+    /* 4 Tropical Palm Trees (brown trunk + leafy crown + coconuts) */
     for (i = 0; i < 4; ++i) {
         float ang = (float)i * (DCG_PI * 0.5f) + 0.785f;
-        m = mat4_trs(vec3_make(cosf(ang) * 6.2f, 1.34f, sinf(ang) * 6.2f),
-                     vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.65f, 1.40f, 0.65f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(225, 198, 138), a->tex_stone, R3D_FLAG_NONE);
+        float tx = cosf(ang) * 6.2f;
+        float tz = sinf(ang) * 6.2f;
+        int lf;
+        m = mat4_trs(vec3_make(tx, 1.39f, tz),
+                     vec3_make(0.0f, ang, 0.0f), vec3_make(0.36f, 1.45f, 0.36f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(138, 92, 52), a->tex_stone, R3D_FLAG_NONE);
+        for (lf = 0; lf < 3; ++lf) {
+            float la = ang + (float)lf * (DCG_TAU / 3.0f);
+            m = mat4_trs(vec3_make(tx + cosf(la) * 0.72f, 2.85f, tz + sinf(la) * 0.72f),
+                         vec3_make(0.42f, -la, 0.0f), vec3_make(0.92f, 0.30f, 0.58f));
+            r3d_draw_mesh(&a->mesh_sphere, &m, (lf & 1) ? r3d_rgb(56, 178, 64) : r3d_rgb(42, 152, 54),
+                          R3D_TEX_NONE, R3D_FLAG_NONE);
+        }
+        m = mat4_trs(vec3_make(tx + 0.24f, 2.55f, tz + 0.20f),
+                     vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.18f, 0.18f, 0.18f));
+        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(98, 58, 28), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* 24 non-overlapping colored board spaces (radius 1.08, top flush at y=0.00) */
+    /* 24 non-overlapping colored board spaces + stepping-stone path connectors */
     for (i = 0; i < BOARD_SPACES; ++i) {
         r3d_color_t sc;
         vec3_t sp = s_board.space_pos[i];
+        vec3_t np = s_board.space_pos[(i + 1) % BOARD_SPACES];
         switch (s_board.spaces[i]) {
         case BS_BLUE:  sc = r3d_rgb(56, 152, 255); break;
         case BS_RED:   sc = r3d_rgb(238, 68, 72); break;
@@ -563,82 +787,210 @@ static void board_render(const dcg_game_t *game) {
         case BS_TRAP:  sc = r3d_rgb(62, 46, 68); break;
         default:       sc = R3D_COLOR_WHITE; break;
         }
+        /* Stone stepping connector midway to next space */
+        m = mat4_trs(vec3_make((sp.x + np.x) * 0.5f, -0.045f, (sp.z + np.z) * 0.5f),
+                     vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.42f, 0.015f, 0.42f));
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(220, 212, 190), R3D_TEX_NONE, R3D_FLAG_NONE);
+
         m = mat4_trs(vec3_make(sp.x, -0.03f, sp.z), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(1.08f, 0.03f, 1.08f));
         r3d_draw_mesh(&a->mesh_cylinder, &m, sc, R3D_TEX_NONE, R3D_FLAG_NONE);
+
+        /* Distinct 3D props for special spaces */
+        if (s_board.spaces[i] == BS_BOOST) {
+            m = mat4_trs(vec3_make(sp.x, 0.06f, sp.z),
+                         vec3_make(0.0f, -game->global_time * 2.5f, 0.0f),
+                         vec3_make(0.95f, 1.0f, 0.95f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(92, 255, 138, 190), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        } else if (s_board.spaces[i] == BS_EVENT) {
+            m = mat4_trs(vec3_make(sp.x, 0.52f + sinf(game->global_time * 3.8f + (float)i) * 0.12f, sp.z),
+                         vec3_make(game->global_time * 1.8f, game->global_time * 2.6f, 0.0f),
+                         vec3_make(0.36f, 0.36f, 0.36f));
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(218, 128, 255), a->tex_hazard, R3D_FLAG_SPECULAR);
+        } else if (s_board.spaces[i] == BS_TRAP) {
+            m = mat4_trs(vec3_make(sp.x, 0.06f, sp.z), vec3_make(0.0f, 0.0f, 0.0f),
+                         vec3_make(1.02f, 1.0f, 1.02f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 62, 108, 195), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
 
         /* Highlight the Golden Star space! */
         if (i == s_board.star_space) {
             m = mat4_trs(vec3_make(sp.x, 0.08f, sp.z),
                          vec3_make(0.0f, game->global_time * 2.2f, 0.0f),
-                         vec3_make(1.22f, 1.0f, 1.22f));
+                         vec3_make(1.25f, 1.0f, 1.25f));
             r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 230), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-            m = mat4_trs(vec3_make(sp.x, 1.90f + sinf(game->global_time * 4.0f) * 0.26f, sp.z),
+            m = mat4_trs(vec3_make(sp.x, 1.92f + sinf(game->global_time * 4.0f) * 0.26f, sp.z),
                          vec3_make(0.0f, game->global_time * 3.0f, 0.0f),
-                         vec3_make(0.82f, 0.82f, 0.82f));
-            r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+                         vec3_make(0.88f, 0.88f, 0.88f));
+            r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         }
     }
 
-    /* Players on board + floating 3D Dice Block above active player */
+    /* Players on board + orbiting mini-stars + real 3D Numbered Dice Block */
     for (i = 0; i < n; ++i) {
         vec3_t pos = board_player_world_pos(i, n);
         bool is_cur = (i == s_board.cur_player);
         float yaw = atan2f(s_board.cam_pos.x - pos.x, s_board.cam_pos.z - pos.z);
         float bob = is_cur ? dcg_absf(sinf(game->global_time * 7.0f)) * 0.12f : 0.0f;
+        int owned = s_board.p[i].stars;
+        int st_i;
+
+        if (is_cur && s_board.phase == BP_ROLL_POP) {
+            float pt = dcg_clampf(s_board.phase_timer / 0.55f, 0.0f, 1.0f);
+            pos.y += sinf(pt * DCG_PI) * 0.85f;
+        }
 
         r3d_draw_fighter_pawn(pos, yaw, bob, is_cur ? 0.12f : 0.0f,
                               game->players[i].color,
                               is_cur && s_board.phase == BP_MOVE, false);
 
+        /* Orbiting golden 3D mini-stars above owners */
+        if (owned > 3) owned = 3;
+        for (st_i = 0; st_i < owned; ++st_i) {
+            float sa = game->global_time * 2.8f + (float)st_i * (DCG_TAU / (float)owned);
+            m = mat4_trs(vec3_make(pos.x + cosf(sa) * 0.55f, pos.y + 1.85f, pos.z + sinf(sa) * 0.55f),
+                         vec3_make(0.0f, game->global_time * 3.5f, 0.0f),
+                         vec3_make(0.22f, 0.22f, 0.22f));
+            r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        }
+
         if (is_cur && s_board.phase == BP_WAIT_ROLL) {
-            m = mat4_trs(vec3_make(pos.x, pos.y + 2.55f + sinf(game->global_time * 6.0f) * 0.15f, pos.z),
-                         vec3_make(game->global_time * 3.5f, game->global_time * 4.5f, 0.0f),
-                         vec3_make(0.75f, 0.75f, 0.75f));
-            r3d_draw_mesh(&a->mesh_crate, &m, R3D_COLOR_GOLD, a->tex_hazard, R3D_FLAG_SPECULAR);
+            float dy = pos.y + 2.65f + sinf(game->global_time * 5.8f) * 0.16f;
+            board_draw_3d_dice(vec3_make(pos.x, dy, pos.z),
+                               vec3_make(sinf(game->global_time * 2.4f) * 0.22f,
+                                         game->global_time * 3.8f, 0.0f),
+                               0.92f, s_board.dice_value);
+        } else if (is_cur && s_board.phase == BP_ROLL_POP) {
+            float pt = dcg_clampf(s_board.phase_timer / 0.55f, 0.0f, 1.0f);
+            float ds = 0.96f + sinf(pt * DCG_PI) * 0.30f;
+            float dy = pos.y + 2.75f + sinf(pt * DCG_PI) * 0.35f;
+            board_draw_3d_dice(vec3_make(pos.x, dy, pos.z),
+                               vec3_make(0.0f, yaw, 0.0f), ds, s_board.dice_value);
+            m = mat4_trs(vec3_make(pos.x, dy, pos.z),
+                         vec3_make(DCG_PI * 0.5f, yaw, 0.0f),
+                         vec3_make(0.75f + pt * 1.45f, 1.0f, 0.75f + pt * 1.45f));
+            r3d_draw_mesh(&a->mesh_ring, &m,
+                          r3d_rgba(255, 224, 68, (uint8_t)(220.0f * (1.0f - pt))),
+                          R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        } else if (is_cur && s_board.phase == BP_MOVE && s_board.steps_left > 0) {
+            board_draw_3d_dice(vec3_make(pos.x, pos.y + 2.42f, pos.z),
+                               vec3_make(0.0f, yaw, 0.0f), 0.52f, s_board.steps_left);
         }
     }
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(96.0f, 8.0f, 448.0f, 54.0f, r3d_rgba(10, 16, 40, 225));
-    r3d_draw_rect_outline_2d(96.0f, 8.0f, 448.0f, 54.0f, 2.0f, s_board.toast_color);
-    snprintf(buf, sizeof(buf), "MODE PLATEAU  -  TOUR %d / %d  (ETOILE: %dP)",
-             s_board.turn + 1, s_board.total_turns, BOARD_STAR_COST);
-    r3d_draw_text_centered_2d(320.0f, 15.0f, 1.0f, R3D_COLOR_CYAN, buf);
+    if (s_board.phase == BP_BRIEFING) {
+        static const struct { const char *lbl; r3d_color_t c; } leg[5] = {
+            { "+3",       {  56, 152, 255, 255 } },
+            { "-3",       { 238,  68,  72, 255 } },
+            { "TURBO",    {  68, 224, 118, 255 } },
+            { "? EVENT",  { 198,  92, 255, 255 } },
+            { "PIEGE -5", {  96,  68, 108, 255 } }
+        };
+        r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(4, 10, 26, 145));
+        draw_panel_framed(44.0f, 46.0f, 552.0f, 386.0f,
+                          r3d_rgba(10, 18, 44, 236), R3D_COLOR_GOLD);
+
+        draw_ui_star_icon(78.0f, 64.0f, 28.0f);
+        draw_ui_star_icon(534.0f, 64.0f, 28.0f);
+        r3d_draw_text_centered_2d(320.0f, 64.0f, 2.25f, R3D_COLOR_GOLD, "REGLES DU PLATEAU");
+        snprintf(buf, sizeof(buf), "%d TOURS  -  %d JOUEURS", s_board.total_turns, n);
+        r3d_draw_text_centered_2d(320.0f, 94.0f, 1.25f, R3D_COLOR_CYAN, buf);
+
+        r3d_draw_rect_2d(68.0f, 120.0f, 504.0f, 134.0f, r3d_rgba(18, 28, 62, 220));
+        r3d_draw_rect_outline_2d(68.0f, 120.0f, 504.0f, 134.0f, 2.0f, r3d_rgb(76, 126, 200));
+
+        draw_ui_star_icon(84.0f, 134.0f, 22.0f);
+        r3d_draw_text_2d(114.0f, 138.0f, 1.35f, R3D_COLOR_GOLD,
+                         "BUT : GAGNEZ LE PLUS D'ETOILES !");
+
+        r3d_draw_text_2d(90.0f, 170.0f, 1.25f, R3D_COLOR_WHITE,
+                         "1. LANCEZ LE DE 3D (1 A 10)");
+        r3d_draw_text_2d(90.0f, 196.0f, 1.25f, R3D_COLOR_WHITE,
+                         "2. ETOILE D'OR = 15 PIECES");
+        draw_ui_coin_icon(428.0f, 196.0f, 15.0f);
+        r3d_draw_text_2d(90.0f, 222.0f, 1.25f, R3D_COLOR_WHITE,
+                         "3. MINI-JEU EN FIN DE TOUR (+10 A +1)");
+        draw_ui_coin_icon(536.0f, 222.0f, 15.0f);
+
+        /* Visual color-coded legend of the 5 board spaces */
+        r3d_draw_text_centered_2d(320.0f, 270.0f, 1.25f, R3D_COLOR_CYAN, "CASES DU PLATEAU");
+        for (i = 0; i < 5; ++i) {
+            float lx = 68.0f + (float)i * 102.0f;
+            r3d_draw_rect_2d(lx, 294.0f, 94.0f, 54.0f, r3d_rgba(16, 24, 54, 225));
+            r3d_draw_rect_outline_2d(lx, 294.0f, 94.0f, 54.0f, 2.0f, leg[i].c);
+            r3d_draw_rect_2d(lx + 35.0f, 302.0f, 24.0f, 18.0f, leg[i].c);
+            r3d_draw_text_centered_2d(lx + 47.0f, 328.0f, 1.0f, R3D_COLOR_WHITE, leg[i].lbl);
+        }
+
+        if (((int)(game->global_time * 2.5f) & 1) == 0) {
+            r3d_draw_rect_2d(140.0f, 372.0f, 360.0f, 38.0f, r3d_rgb(64, 210, 120));
+            r3d_draw_rect_outline_2d(140.0f, 372.0f, 360.0f, 38.0f, 2.0f, R3D_COLOR_WHITE);
+            r3d_draw_text_centered_2d(320.0f, 384.0f, 1.5f, R3D_COLOR_BLACK,
+                                      "A / ENTREE : COMMENCER !");
+        }
+        render_hud_debug(game);
+        r3d_end_2d();
+        return;
+    }
+
+    draw_panel_framed(84.0f, 8.0f, 472.0f, 54.0f,
+                      r3d_rgba(10, 16, 40, 225), s_board.toast_color);
+    snprintf(buf, sizeof(buf), "MODE PLATEAU - TOUR %d/%d", s_board.turn + 1, s_board.total_turns);
+    r3d_draw_text_2d(104.0f, 16.0f, 1.0f, R3D_COLOR_CYAN, buf);
+    draw_ui_star_icon(434.0f, 13.0f, 16.0f);
+    snprintf(buf, sizeof(buf), "= %d", BOARD_STAR_COST);
+    r3d_draw_text_2d(454.0f, 16.0f, 1.0f, R3D_COLOR_GOLD, buf);
+    draw_ui_coin_icon(508.0f, 14.0f, 14.0f);
 
     if (s_board.phase == BP_WAIT_ROLL) {
-        snprintf(buf, sizeof(buf), "%s : [A] LANCER LE DE !  [ %d ]",
+        snprintf(buf, sizeof(buf), "%s : [A] FRAPPER LE DE !",
+                 game->players[s_board.cur_player].name);
+        r3d_draw_text_centered_2d(320.0f, 35.0f, 1.45f, R3D_COLOR_GOLD, buf);
+    } else if (s_board.phase == BP_ROLL_POP) {
+        snprintf(buf, sizeof(buf), "%s FAIT UN %d !",
                  game->players[s_board.cur_player].name, s_board.dice_value);
-        r3d_draw_text_centered_2d(320.0f, 34.0f, 1.5f, R3D_COLOR_GOLD, buf);
+        r3d_draw_text_centered_2d(320.0f, 35.0f, 1.5f, game->players[s_board.cur_player].color, buf);
     } else if (s_board.phase == BP_MOVE) {
-        snprintf(buf, sizeof(buf), "%s AVANCE... (%d CASES RESTANTES)",
+        snprintf(buf, sizeof(buf), "%s AVANCE... (%d RESTANTES)",
                  game->players[s_board.cur_player].name, s_board.steps_left);
-        r3d_draw_text_centered_2d(320.0f, 34.0f, 1.5f, game->players[s_board.cur_player].color, buf);
+        r3d_draw_text_centered_2d(320.0f, 35.0f, 1.45f, game->players[s_board.cur_player].color, buf);
     } else {
-        r3d_draw_text_centered_2d(320.0f, 34.0f, 1.35f, s_board.toast_color, s_board.toast);
+        r3d_draw_text_centered_2d(320.0f, 35.0f, 1.35f, s_board.toast_color, s_board.toast);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         bool is_cur = (i == s_board.cur_player);
+        float ts = (n > 4) ? 1.0f : 1.25f;
+        float isz = (n > 4) ? 14.0f : 18.0f;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
         r3d_draw_rect_2d(x, y, w, h,
                          is_cur ? r3d_rgba(32, 42, 82, 235) : r3d_rgba(10, 16, 36, 205));
         r3d_draw_rect_outline_2d(x, y, w, h, is_cur ? 3.0f : 2.0f,
                                  is_cur ? R3D_COLOR_GOLD : game->players[i].color);
-        snprintf(buf, sizeof(buf), "%s *%d %2dP",
-                 game->players[i].name, s_board.p[i].stars, s_board.p[i].coins);
-        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f,
-                         game->players[i].color, buf);
+        r3d_draw_text_2d(x + 8.0f, y + (h - 10.0f) * 0.5f, ts,
+                         game->players[i].color, game->players[i].name);
+        draw_ui_star_icon(x + (n > 4 ? 44.0f : 50.0f), y + (h - isz) * 0.5f, isz);
+        snprintf(buf, sizeof(buf), "%d", s_board.p[i].stars);
+        r3d_draw_text_2d(x + (n > 4 ? 61.0f : 72.0f), y + (h - 10.0f) * 0.5f, ts,
+                         R3D_COLOR_GOLD, buf);
+        draw_ui_coin_icon(x + (n > 4 ? 86.0f : 96.0f), y + (h - (isz - 2.0f)) * 0.5f, isz - 2.0f);
+        snprintf(buf, sizeof(buf), "%2d", s_board.p[i].coins);
+        r3d_draw_text_2d(x + (n > 4 ? 104.0f : 116.0f), y + (h - 10.0f) * 0.5f, ts,
+                         R3D_COLOR_WHITE, buf);
     }
 
     if (game->paused) {
         static const char *opts[2] = { "REPRENDRE", "MENU PRINCIPAL" };
         r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(0, 0, 0, 150));
-        r3d_draw_rect_2d(170.0f, 150.0f, 300.0f, 160.0f, r3d_rgba(14, 20, 48, 240));
-        r3d_draw_rect_outline_2d(170.0f, 150.0f, 300.0f, 160.0f, 3.0f, R3D_COLOR_GOLD);
+        draw_panel_framed(170.0f, 150.0f, 300.0f, 160.0f,
+                          r3d_rgba(14, 20, 48, 240), R3D_COLOR_GOLD);
         r3d_draw_text_centered_2d(320.0f, 170.0f, 2.25f, R3D_COLOR_GOLD, "PAUSE PLATEAU");
         for (i = 0; i < 2; ++i) {
             bool sel = (game->pause_cursor == i);

@@ -310,24 +310,54 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Treasure arena floor (radius=CF_ARENA_R, top flush at y=0.00) */
+    /* Treasure arena floor (radius=CF_ARENA_R, top flush at y=0.00) + glowing golden rim */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CF_ARENA_R, 0.45f, CF_ARENA_R));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(86, 104, 146), a->tex_stone, R3D_FLAG_NONE);
+    m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                 vec3_make(CF_ARENA_R * 1.01f, 1.0f, CF_ARENA_R * 1.01f));
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 212, 62, 215), R3D_TEX_NONE,
+                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Central Golden Treasure Chest */
+    /* Detailed Central Treasure Chest (wood base + arched gold lid + lock clasp) */
     {
         float sc = 1.0f + st->chest_pulse * 0.25f;
-        m = mat4_trs(vec3_make(0.0f, 0.825f * sc, 0.0f),
-                     vec3_make(0.0f, ctx->elapsed_time * 0.8f, 0.0f),
-                     vec3_make(1.85f * sc, 1.65f * sc, 1.85f * sc));
-        r3d_draw_mesh(&a->mesh_crate, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_SPECULAR);
+        float ry = ctx->elapsed_time * 0.75f;
+        float fx = sinf(ry), fz = cosf(ry);
+        /* Ground pedestal glow */
+        m = mat4_trs(vec3_make(0.0f, 0.05f, 0.0f), vec3_make(0.0f, ry, 0.0f),
+                     vec3_make(1.75f * sc, 1.0f, 1.75f * sc));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 220, 72, 180), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        /* Dark wood chest base */
+        m = mat4_trs(vec3_make(0.0f, 0.54f * sc, 0.0f), vec3_make(0.0f, ry, 0.0f),
+                     vec3_make(1.92f * sc, 1.08f * sc, 1.38f * sc));
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(122, 72, 34), a->tex_stone, R3D_FLAG_NONE);
+        /* Gold rim band */
+        m = mat4_trs(vec3_make(0.0f, 1.08f * sc, 0.0f), vec3_make(0.0f, ry, 0.0f),
+                     vec3_make(2.00f * sc, 0.14f * sc, 1.46f * sc));
+        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_SPECULAR);
+        /* Arched gold-trimmed lid */
+        m = mat4_trs(vec3_make(0.0f, 1.16f * sc, 0.0f), vec3_make(0.0f, ry, DCG_PI * 0.5f),
+                     vec3_make(0.68f * sc, 0.96f * sc, 0.72f * sc));
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(148, 88, 38), a->tex_metal, R3D_FLAG_SPECULAR);
+        /* Golden front lock clasp */
+        m = mat4_trs(vec3_make(fx * 0.74f * sc, 1.04f * sc, fz * 0.74f * sc),
+                     vec3_make(0.0f, ry, 0.0f),
+                     vec3_make(0.32f * sc, 0.36f * sc, 0.16f * sc));
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 224, 68), a->tex_metal, R3D_FLAG_SPECULAR);
     }
 
-    /* Flying & bouncing Coins / Rubies / Bombs */
+    /* Flying & bouncing Coins / Rubies / Bombs with drop shadows */
     for (i = 0; i < CF_MAX_LOOT; ++i) {
         const cf_loot_t *l = &st->loot[i];
+        float sh_sc;
         if (!l->active) continue;
+        sh_sc = dcg_clampf(1.0f - l->pos.y * 0.12f, 0.35f, 1.0f);
+        m = mat4_trs(vec3_make(l->pos.x, 0.025f, l->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.42f * sh_sc, 1.0f, 0.42f * sh_sc));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(12, 16, 36, 125), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
         if (l->kind == CF_LOOT_COIN) {
             m = mat4_trs(l->pos, vec3_make(DCG_PI * 0.5f, ctx->elapsed_time * 4.5f + (float)i, 0.0f),
                          vec3_make(0.36f, 0.09f, 0.36f));
