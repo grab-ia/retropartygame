@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -127,7 +128,7 @@ static void bt_bot_think(const bt_state_t *st, int idx, int n, dcg_rng_t *rng,
         if (best_t >= 0) {
             dx = st->p[best_t].pos.x - me->pos.x;
             dz = st->p[best_t].pos.z - me->pos.z;
-            if (best_d < 3.4f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.16f) {
+            if (best_d < 3.4f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.16f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         }
@@ -145,7 +146,7 @@ static void bt_bot_think(const bt_state_t *st, int idx, int n, dcg_rng_t *rng,
         if (nearest_b >= 0 && min_bd < 8.5f) {
             dx = me->pos.x - st->p[nearest_b].pos.x;
             dz = me->pos.z - st->p[nearest_b].pos.z;
-            if (min_bd < 2.6f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.12f) {
+            if (min_bd < 2.6f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.12f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         } else {
@@ -202,6 +203,7 @@ static void bt_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (!st->finishing) {
             if (ctx->players[i].is_bot) {
                 bt_bot_think(st, i, n, &ctx->rng, &ax, &ay, &want_dash);
+                mg_bot_temper_move(&ax, &ay, i, ctx->elapsed_time);
             } else if (input->pads[i].connected) {
                 ax = input->pads[i].axis_x;
                 ay = input->pads[i].axis_y;

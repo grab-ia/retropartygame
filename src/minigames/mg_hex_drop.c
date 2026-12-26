@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -161,17 +162,20 @@ static void hd_bot_input(const dcg_minigame_ctx_t *ctx, const hd_state_t *st, in
             float dir_z = dz / len;
             *out_ax = dir_x;
             *out_az = dir_z;
+            mg_bot_temper_move(out_ax, out_az, idx, ctx->elapsed_time);
             /* Jump over missing tile directly ahead */
             if (me->grounded && hd_tile_at(st, me->pos.x + dir_x * 1.45f, me->pos.z + dir_z * 1.45f) < 0) {
-                *out_jump = true;
-                if (len > 3.2f && me->dash_cd <= 0.0f) {
+                if (mg_bot_skill() > 0.45f || (((int)(ctx->elapsed_time * 3.0f) + idx) % 10) < 7) {
+                    *out_jump = true;
+                }
+                if (len > 3.2f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.35f) {
                     *out_dash = true;
                 }
             }
         } else if (me->grounded) {
             int cur = hd_tile_at(st, me->pos.x, me->pos.z);
             if (cur >= 0 && st->tiles[cur].state == HD_TILE_CRACKING &&
-                st->tiles[cur].timer > HD_WARN_TIME * 0.65f) {
+                st->tiles[cur].timer > HD_WARN_TIME * (0.85f - 0.25f * mg_bot_skill())) {
                 *out_jump = true;
             }
         }

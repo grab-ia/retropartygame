@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -136,6 +137,13 @@ static void cf_bot_think(const cf_state_t *st, int idx, dcg_rng_t *rng,
     int i;
 
     *out_dash = false;
+    *out_ax = 0.0f;
+    *out_ay = 0.0f;
+
+    /* Reaction delay when a new target color is announced */
+    if (st->phase == CF_PHASE_ANNOUNCE && st->phase_timer < (1.0f - mg_bot_skill()) * 0.90f) {
+        return;
+    }
 
     for (i = 0; i < CF_TILE_COUNT; ++i) {
         const cf_tile_t *t = &st->tiles[i];
@@ -157,16 +165,12 @@ static void cf_bot_think(const cf_state_t *st, int idx, dcg_rng_t *rng,
         if (best_d > 0.35f) {
             *out_ax = dx / best_d;
             *out_ay = dz / best_d;
-            if (best_d > 3.2f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.10f) {
+            mg_bot_temper_move(out_ax, out_ay, idx, st->phase_timer + (float)st->wave);
+            if (best_d > 3.2f && me->dash_cd <= 0.0f &&
+                dcg_rng_float(rng) < 0.10f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
-        } else {
-            *out_ax = 0.0f;
-            *out_ay = 0.0f;
         }
-    } else {
-        *out_ax = 0.0f;
-        *out_ay = 0.0f;
     }
 }
 

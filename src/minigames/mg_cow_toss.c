@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -39,10 +40,13 @@ typedef struct ct_player_t {
     int        bounces;
     bool       flag_active;
     float      flag_z;
+    float      aim_x;
+    bool       perfect_throw;
 
     /* Bot personality */
     float      bot_target_rpm;
     float      bot_mash_accum;
+    bool       bot_will_over;
 } ct_player_t;
 
 typedef struct ct_ring_t {
@@ -60,22 +64,37 @@ typedef struct ct_state_t {
 } ct_state_t;
 
 static void ct_reset_throw(ct_player_t *p, dcg_rng_t *rng) {
+    mg_bot_diff_t diff = mg_bot_get_difficulty();
+    float lo = (diff == MG_BOT_EASY) ? 0.42f : (diff == MG_BOT_NORMAL ? 0.64f : 0.78f);
+    float hi = (diff == MG_BOT_EASY) ? 0.70f : (diff == MG_BOT_NORMAL ? 0.85f : 0.96f);
+    float over_p = (diff == MG_BOT_EASY) ? 0.18f : (diff == MG_BOT_NORMAL ? 0.08f : 0.02f);
+
     p->phase = CT_SPIN;
     p->rpm = 0.14f;
     p->over_timer = 0.0f;
     p->bounces = 0;
     p->rings_mask = 0u;
     p->cow_rot = 0.0f;
-    p->bot_target_rpm = 0.74f + dcg_rng_range(rng, 0.0f, 0.22f);
+    p->aim_x = 0.0f;
+    p->perfect_throw = false;
+    p->bot_will_over = (dcg_rng_float(rng) < over_p);
+    p->bot_target_rpm = p->bot_will_over ? 1.08f : dcg_rng_range(rng, lo, hi);
 }
 
 static void ct_launch_cow(ct_player_t *p, float power, bool slip) {
-    float pwr = dcg_clampf(power, 0.18f, 1.0f);
+    float pwr = dcg_clampf(power, 0.12f, 1.0f);
+    bool perfect = (!slip && pwr >= 0.72f && pwr <= 0.98f);
     float spd_z = 11.5f + pwr * 22.0f;
     float spd_y = 6.5f + pwr * 10.5f;
-    float drift_x = slip ? (sinf(p->spin_ang) * 4.5f) : (sinf(p->spin_ang) * 1.4f);
+    float drift_x = slip ? (sinf(p->spin_ang) * 4.5f) : (p->aim_x * 1.15f);
+
+    if (perfect) {
+        spd_z *= 1.18f;
+        spd_y *= 1.10f;
+    }
 
     p->phase = CT_FLY;
+    p->perfect_throw = perfect;
     p->cow_pos = vec3_make(p->lane_x, 1.35f, CT_START_Z - 1.2f);
     p->cow_vel = vec3_make(drift_x, spd_y, -spd_z);
     p->bounces = 0;
@@ -84,6 +103,9 @@ static void ct_launch_cow(ct_player_t *p, float power, bool slip) {
     if (slip) {
         p->dizzy_timer = 0.85f;
         audio_play_sfx(SFX_BUZZER_FAIL, 0.7f, 1.05f);
+    } else if (perfect) {
+        audio_play_sfx(SFX_PICKUP, 0.85f, 1.35f);
+        audio_play_sfx(SFX_DASH, 0.85f, 1.25f);
     } else {
         audio_play_sfx(SFX_DASH, 0.85f, 0.85f + pwr * 0.45f);
     }
@@ -116,6 +138,9 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     ct_state_t *st = (ct_state_t *)ctx->state;
     int n = ctx->player_count;
     int i, r;
+    mg_bot_diff_t diff = mg_bot_get_difficulty();
+    float bot_base_rate = (diff == MG_BOT_EASY) ? 2.8f : (diff == MG_BOT_NORMAL ? 5.0f : 7.2f);
+    float bot_step_rate = (diff == MG_BOT_EASY) ? 0.5f : (diff == MG_BOT_NORMAL ? 0.7f : 0.8f);
 
     for (r = 0; r < CT_RING_COUNT; ++r) {
         st->rings[r].phase += dt * (1.25f + (float)r * 0.2f);
@@ -142,27 +167,43 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (ctx->players[i].is_bot) {
             if (p->phase == CT_SPIN && p->dizzy_timer <= 0.0f) {
-                p->bot_mash_accum += dt * (7.0f + (float)(i % 3) * 1.1f);
+                p->bot_mash_accum += dt * (bot_base_rate + (float)(i % 3) * bot_step_rate);
                 if (p->bot_mash_accum >= 1.0f) {
                     p->bot_mash_accum -= 1.0f;
                     mash = true;
                 }
-                if (p->rpm >= p->bot_target_rpm) {
+                if (!p->bot_will_over && p->rpm >= p->bot_target_rpm) {
                     release = true;
                 }
             }
         } else {
             const dcg_pad_t *pad = &input->pads[i];
+            float sx = pad->axis_x;
+            float sy = pad->axis_y;
+            if (pad->held & DCG_BTN_LEFT)  sx -= 1.0f;
+            if (pad->held & DCG_BTN_RIGHT) sx += 1.0f;
+            if (pad->held & DCG_BTN_UP)    sy -= 1.0f;
+            if (pad->held & DCG_BTN_DOWN)  sy += 1.0f;
+            sx = dcg_clampf(sx, -1.0f, 1.0f);
+
             if (pad->pressed & DCG_BTN_A) mash = true;
-            if (fabsf(pad->axis_x) > 0.65f || fabsf(pad->axis_y) > 0.65f) {
-                p->rpm += 0.28f * dt;
+            if (p->phase == CT_SPIN && p->dizzy_timer <= 0.0f) {
+                if (pad->held & DCG_BTN_A) {
+                    p->rpm += 0.55f * dt;
+                }
+                if (fabsf(sx) > 0.35f || fabsf(sy) > 0.35f) {
+                    p->rpm += 0.55f * dt;
+                }
+                if (fabsf(sx) > 0.15f) {
+                    p->aim_x = dcg_clampf(p->aim_x + sx * 4.5f * dt, -4.2f, 4.2f);
+                }
             }
             if (pad->pressed & DCG_BTN_B) release = true;
         }
 
         if (p->phase == CT_SPIN) {
             if (mash && p->dizzy_timer <= 0.0f) {
-                p->rpm += 0.085f;
+                p->rpm += 0.13f;
                 audio_play_sfx(SFX_COUNTDOWN_TICK, 0.35f, 0.75f + dcg_clampf(p->rpm, 0.0f, 1.0f) * 0.7f);
             }
             p->rpm -= 0.14f * dt;
@@ -170,7 +211,7 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
             if (p->rpm > 1.0f) {
                 p->over_timer += dt;
-                if (p->over_timer >= 0.42f) {
+                if (p->over_timer >= 0.68f) {
                     /* Rabbids slapstick dizzy slip! */
                     ct_launch_cow(p, 0.28f, true);
                 }
@@ -188,7 +229,7 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     CT_START_Z + sinf(p->spin_ang) * (1.25f + p->rpm * 0.45f)
                 );
                 p->cow_rot = p->spin_ang;
-                if (release && p->rpm >= 0.22f) {
+                if (release && p->rpm >= 0.12f) {
                     ct_launch_cow(p, dcg_minf(p->rpm, 1.0f), false);
                 }
             }
@@ -220,9 +261,9 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 }
             }
 
-            /* Bouncy turf landing */
-            if (p->cow_pos.y <= 0.55f) {
-                p->cow_pos.y = 0.55f;
+            /* Bouncy turf landing (sculpted cow hooves sit flush at y=0.60) */
+            if (p->cow_pos.y <= 0.60f) {
+                p->cow_pos.y = 0.60f;
                 if (p->bounces < 3 && fabsf(p->cow_vel.y) > 2.6f) {
                     p->cow_vel.y = fabsf(p->cow_vel.y) * 0.52f;
                     p->cow_vel.z *= 0.72f;
@@ -628,6 +669,14 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
 
         ct_draw_cow(a, p->cow_pos, p->cow_rot, col, p->phase == CT_FLY);
 
+        /* Bright player marker above human players' flying cows */
+        if (!ctx->players[i].is_bot && p->phase == CT_FLY) {
+            m = mat4_trs(vec3_make(p->cow_pos.x, p->cow_pos.y + 1.35f, p->cow_pos.z),
+                         vec3_make(0.0f, ctx->elapsed_time * 4.5f, 0.0f),
+                         vec3_make(0.45f, 0.45f, 0.45f));
+            r3d_draw_mesh(&a->mesh_star, &m, col, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        }
+
         /* Best distance flag */
         if (p->flag_active) {
             m = mat4_trs(vec3_make(p->lane_x, 1.1f, p->flag_z),
@@ -643,6 +692,57 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, R3D_COLOR_GOLD);
     snprintf(buf, sizeof(buf), "LANCER DE VACHE   %02d SEC", (int)rem);
     r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, R3D_COLOR_GOLD, buf);
+
+    /* Centered live power gauge & step prompt for first human player (or J1) */
+    {
+        int focus = 0;
+        for (i = 0; i < n; ++i) {
+            if (!ctx->players[i].is_bot) { focus = i; break; }
+        }
+        {
+            const ct_player_t *fp = &st->p[focus];
+            float gx = 130.0f, gy = 352.0f, gw = 380.0f, gh = 48.0f;
+            float bx = gx + 14.0f, by = gy + 28.0f, bw = gw - 28.0f, bh = 12.0f;
+            float needle_x = bx + dcg_clampf(fp->rpm, 0.0f, 1.0f) * bw;
+            r3d_color_t msg_c = R3D_COLOR_WHITE;
+            const char *msg = NULL;
+
+            if (fp->phase == CT_SPIN) {
+                if (fp->rpm > 0.98f) {
+                    msg = "TROP FORT ! [B] VITE !";
+                    msg_c = (((int)(ctx->elapsed_time * 10.0f) & 1) == 0)
+                                ? r3d_rgb(255, 76, 64) : R3D_COLOR_GOLD;
+                } else if (fp->rpm >= 0.72f) {
+                    msg = "ZONE OR ! [B] POUR LANCER !";
+                    msg_c = R3D_COLOR_GOLD;
+                } else {
+                    msg = "1. TAPOTEZ / MAINTENEZ [A] !";
+                    msg_c = R3D_COLOR_CYAN;
+                }
+            } else if (fp->phase == CT_FLY) {
+                int cur_m = (int)dcg_clampf(CT_START_Z - fp->cow_pos.z, 0.0f, CT_RUNWAY_LEN);
+                snprintf(buf, sizeof(buf), fp->perfect_throw ? "ZONE OR ! EN VOL : %dm" : "EN VOL ! %dm", cur_m);
+                msg = buf;
+                msg_c = fp->perfect_throw ? R3D_COLOR_GOLD : r3d_rgb(120, 240, 150);
+            } else {
+                snprintf(buf, sizeof(buf), "LANCER : %dm  (RECORD : %dm)",
+                         (int)fp->last_dist, (int)fp->best_dist);
+                msg = buf;
+                msg_c = R3D_COLOR_WHITE;
+            }
+
+            r3d_draw_rect_2d(gx, gy, gw, gh, r3d_rgba(10, 16, 36, 224));
+            r3d_draw_rect_outline_2d(gx, gy, gw, gh, 2.0f, ctx->players[focus].color);
+            r3d_draw_text_centered_2d(320.0f, gy + 8.0f, 1.15f, msg_c, msg);
+
+            /* Segmented power bar: Blue (0..72%), Gold sweet spot (72..96%), Red danger (96..100%) */
+            r3d_draw_rect_2d(bx, by, bw * 0.72f, bh, r3d_rgb(48, 128, 224));
+            r3d_draw_rect_2d(bx + bw * 0.72f, by, bw * 0.24f, bh, r3d_rgb(255, 206, 48));
+            r3d_draw_rect_2d(bx + bw * 0.96f, by, bw * 0.04f, bh, r3d_rgb(238, 56, 56));
+            r3d_draw_rect_outline_2d(bx, by, bw, bh, 1.5f, r3d_rgb(220, 232, 255));
+            r3d_draw_rect_2d(needle_x - 2.5f, by - 3.0f, 5.0f, bh + 6.0f, R3D_COLOR_WHITE);
+        }
+    }
 
     for (i = 0; i < n; ++i) {
         const ct_player_t *p = &st->p[i];
@@ -664,8 +764,8 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
 const dcg_minigame_t MG_COW_TOSS = {
     "cow_toss",
     "LANCER DE VACHE",
-    "FAITES TOURNER LA VACHE ET LANCEZ-LA LOIN !",
-    "MASH A: TOURNER  |  B: LANCER (ZONE OR !)",
+    "CHARGEZ EN ZONE OR PUIS LANCEZ DANS LES ANNEAUX !",
+    "A / STICK: CHARGER  |  < >: VISER  |  B: LANCER",
     38.0f,
     { 118, 224, 92, 255 },
     ct_init,

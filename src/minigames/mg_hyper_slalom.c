@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -127,7 +128,8 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
     int i;
 
     *out_jump = false;
-    *out_turbo = (me->turbo > 72.0f && me->hit_stun <= 0.0f && dcg_rng_float(rng) < 0.08f);
+    *out_turbo = (me->turbo > 72.0f && me->hit_stun <= 0.0f &&
+                  dcg_rng_float(rng) < 0.08f * mg_bot_action_chance());
 
     for (i = 0; i < st->obj_count; ++i) {
         const slalom_obj_t *o = &st->objs[i];
@@ -136,19 +138,21 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
         if (dz < -0.5f || dz > best_look) continue;
 
         if (o->type == SL_BOOST_PAD || o->type == SL_BONUS_RING) {
-            if (!(o->collected_mask & (1u << idx)) && dcg_absf(dx) < 3.6f) {
+            if (!(o->collected_mask & (1u << idx)) && dcg_absf(dx) < 3.6f && mg_bot_skill() > 0.45f) {
                 steer += dcg_clampf(dx * 0.7f, -1.0f, 1.0f);
             }
         } else {
             float danger_w = o->half_w + 0.9f;
             if (dcg_absf(dx) < danger_w) {
                 if (o->type == SL_OBS_BEAM && me->grounded && dz < 4.5f) {
-                    *out_jump = true;
+                    if (dcg_rng_float(rng) < 0.25f + 0.75f * mg_bot_skill()) {
+                        *out_jump = true;
+                    }
                 } else {
                     float avoid_dir = (me->pos.x > o->x) ? 1.0f : -1.0f;
                     if (me->pos.x > SLALOM_HALF_W - 1.6f) avoid_dir = -1.0f;
                     if (me->pos.x < -SLALOM_HALF_W + 1.6f) avoid_dir = 1.0f;
-                    steer += avoid_dir * (1.25f - dz / best_look);
+                    steer += avoid_dir * (1.25f - dz / best_look) * (0.55f + 0.45f * mg_bot_skill());
                 }
             }
         }
@@ -220,6 +224,9 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
         {
             float target_spd = (r->hit_stun > 0.0f) ? 7.0f
                              : (r->turbo_active > 0.0f ? 26.0f : 17.5f);
+            if (ctx->players[i].is_bot) {
+                target_spd *= (0.76f + 0.24f * mg_bot_skill());
+            }
             r->speed = dcg_lerpf(r->speed, target_spd, dt * 5.0f);
         }
 

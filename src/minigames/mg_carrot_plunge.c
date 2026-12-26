@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -159,10 +160,11 @@ static void cp_bot_input(const cp_state_t *st, int idx,
             float fz = cosf(me->yaw);
             *out_ax = dir_x;
             *out_az = dir_z;
-            if (dist < 10.5f && (fx * dir_x + fz * dir_z) > 0.86f) {
-                *out_fire = true;
+            mg_bot_temper_move(out_ax, out_az, idx, st->spawn_timer + (float)me->hits);
+            if (dist < 10.5f && (fx * dir_x + fz * dir_z) > (0.94f - 0.08f * mg_bot_skill())) {
+                *out_fire = (((int)(me->fire_cd * 100.0f) + idx) % 10) < (int)(2 + mg_bot_skill() * 8);
             }
-            if (dist > 7.5f && me->dash_cd <= 0.0f) {
+            if (dist > 7.5f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.4f) {
                 *out_dash = true;
             }
         }

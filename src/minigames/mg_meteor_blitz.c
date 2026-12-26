@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -219,7 +220,8 @@ static void mb_bot_input(const mb_state_t *st, int idx,
         if (len > 0.05f) {
             *out_ax = fx / len;
             *out_az = fz / len;
-            if (imminent && me->dash_cd <= 0.0f) {
+            mg_bot_temper_move(out_ax, out_az, idx, st->spawn_timer + (float)me->crystals);
+            if (imminent && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.35f) {
                 *out_dash = true;
             }
         }

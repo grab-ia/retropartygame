@@ -101,10 +101,10 @@ static const mg_guide_t g_mg_guides[] = {
     },
     {
         "cow_toss", "LANCER",
-        "FAITES TOURNER LA VACHE PUIS LANCEZ-LA !",
-        "TRAVERSEZ LES ANNEAUX D'OR POUR BOOSTER.",
-        "LACHEZ EN ZONE OR (ZONE ROUGE = GLISSE).",
-        "AIDER ROT", "MASH ROT", "LANCER !"
+        "1. CHARGEZ [A] OU STICK EN ZONE OR.",
+        "2. VISEZ < > ET LANCEZ AVEC [B] !",
+        "ZONE OR = +18% ! ANNEAUX = BOOST + PTS.",
+        "CHARGER/<>", "CHARGER", "LANCER !"
     },
     {
         "carrot_plunge", "TIR",
@@ -115,10 +115,10 @@ static const mg_guide_t g_mg_guides[] = {
     },
     {
         "rhythm_bwaah", "RYTHME",
-        "APPUYEZ SUR LA TOUCHE AFFICHEE EN HAUT !",
-        "SUIVEZ LE TEMPO DE LA BARRE DE RYTHME.",
-        "SERIE DE REUSSITES = BONUS x4 !",
-        "< GAU/DRO >", "SAUTE", "BWAAAH"
+        "ANTICIPEZ LES NOTES QUI DESCENDENT !",
+        "FRAPPEZ < / A / B / > SUR LA LIGNE.",
+        "PARFAIT (+200) / BIEN (+120) / COMBO x4.",
+        "< GAU/DRO >", "PISTE A", "PISTE B"
     },
     {
         "pig_rodeo", "COURSE",

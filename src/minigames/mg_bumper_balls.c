@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -119,9 +120,11 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     if (d > 0.1f) {
                         ax = dx / d;
                         az = dz / d;
-                        if (d < 4.2f && dist_c < st->arena_r * 0.65f && p->boost_cd <= 0.0f) {
+                        if (d < 4.2f && dist_c < st->arena_r * 0.65f && p->boost_cd <= 0.0f &&
+                            dcg_rng_float(&ctx->rng) < mg_bot_action_chance()) {
                             boost = true;
                         }
+                        mg_bot_temper_move(&ax, &az, i, ctx->elapsed_time);
                     }
                 }
             }

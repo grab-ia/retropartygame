@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -128,10 +129,11 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (ctx->players[i].is_bot) {
             float desired_lane = r->bot_lane_pref;
+            float skill = mg_bot_skill();
             /* Aim for nearby carrot boost pad or dodge mud */
             for (j = 0; j < PR_PAD_COUNT; ++j) {
                 float da = pr_ang_diff(st->pad_ang[j], r->angle);
-                if (da > 0.05f && da < 0.65f) {
+                if (da > 0.05f && da < 0.65f && skill > 0.45f) {
                     desired_lane = st->pad_lane[j];
                     break;
                 }
@@ -139,11 +141,14 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             for (j = 0; j < PR_MUD_COUNT; ++j) {
                 float da = pr_ang_diff(st->mud_ang[j], r->angle);
                 if (da > 0.02f && da < 0.35f && fabsf(r->lane - st->mud_lane[j]) < 1.25f) {
-                    want_hop = true;
+                    if (dcg_rng_float(&ctx->rng) < 0.08f + 0.65f * skill) {
+                        want_hop = true;
+                    }
                 }
             }
-            steer = dcg_clampf((desired_lane - r->lane) * 1.4f, -1.0f, 1.0f);
-            if (r->boost_fuel >= 0.72f && r->mud_timer <= 0.0f) {
+            steer = dcg_clampf((desired_lane - r->lane) * 1.4f, -1.0f, 1.0f) * mg_bot_speed_scale();
+            if (r->boost_fuel >= (0.95f - 0.25f * skill) && r->mud_timer <= 0.0f &&
+                dcg_rng_float(&ctx->rng) < mg_bot_action_chance()) {
                 want_boost = true;
             }
         } else {
@@ -181,6 +186,9 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         target_spd = 8.8f;
         if (r->boost_timer > 0.0f) target_spd = 14.8f;
         if (r->mud_timer > 0.0f && r->boost_timer <= 0.0f) target_spd = 4.6f;
+        if (ctx->players[i].is_bot) {
+            target_spd *= (0.82f + 0.18f * mg_bot_skill());
+        }
 
         r->speed += (target_spd - r->speed) * dcg_minf(1.0f, 5.5f * dt);
         r->lane += steer * 5.6f * dt;
