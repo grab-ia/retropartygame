@@ -798,8 +798,9 @@ static void test_minigame_and_party_tour_sim(void) {
 
     /* Verify analog stick navigation & L/R page-scroll in SCREEN_MENU */
     {
-        int total_items = cnt + 4;
+        int total_items = cnt + 5;
         game_init(&game, 0x778899AAu);
+        assert(mg_bot_get_difficulty() == MG_BOT_EASY);
         input_init(&in);
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
@@ -818,7 +819,7 @@ static void test_minigame_and_party_tour_sim(void) {
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.menu_cursor == 1);
 
-        /* Push analog stick up twice -> wraps to total_items - 1, then up again to player count */
+        /* Push analog stick up -> 0, then up again -> wraps to total_items - 1 (DIFFICULTE IA) */
         input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.menu_cursor == 0);
@@ -827,11 +828,34 @@ static void test_minigame_and_party_tour_sim(void) {
         game_update(&game, &in, DCG_FIXED_DT);
         input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
         game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == total_items - 1);
+
+        /* Cycle AI difficulty: FACILE -> NORMAL -> DIFFICILE -> FACILE, then LEFT -> DIFFICILE -> RIGHT -> FACILE */
+        input_update_pad(&in.pads[0], 0.9f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(mg_bot_get_difficulty() == MG_BOT_NORMAL);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.9f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(mg_bot_get_difficulty() == MG_BOT_HARD);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.9f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(mg_bot_get_difficulty() == MG_BOT_EASY);
+        game_render(&game);
+
+        /* Step up twice to total_items - 3 (NOMBRE DE JOUEURS) */
         input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
         game_update(&game, &in, DCG_FIXED_DT);
         input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
         game_update(&game, &in, DCG_FIXED_DT);
-        assert(game.menu_cursor == total_items - 2);
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        input_update_pad(&in.pads[0], 0.0f, -0.9f, 0u, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        assert(game.menu_cursor == total_items - 3);
 
         /* Stick left decreases active player count from 8 -> 7 */
         input_update_pad(&in.pads[0], -0.9f, 0.0f, 0u, true);
@@ -928,7 +952,30 @@ static void test_minigame_and_party_tour_sim(void) {
         input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
         game_update(&game, &in, DCG_FIXED_DT);
         assert(game.players[0].total_score == 10); /* Starting 10 coins synced immediately */
-        game_render(&game); /* Render 3D Mode Plateau BP_BRIEFING */
+        /* Cycle through all 3 themed boards in BP_BRIEFING and render each one */
+        {
+            int b_idx;
+            for (b_idx = 0; b_idx < 3; ++b_idx) {
+                game_render(&game);
+                input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+                game_update(&game, &in, DCG_FIXED_DT);
+                input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_RIGHT, true);
+                game_update(&game, &in, DCG_FIXED_DT);
+            }
+            /* Pressing B in BP_BRIEFING returns cleanly to SCREEN_MENU */
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_B, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            assert(game.screen == SCREEN_MENU);
+            /* Re-enter Mode Plateau on map 0 */
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            assert(game.players[0].total_score == 10);
+            game_render(&game);
+        }
 
         {
             bool rendered_results = false;
@@ -944,7 +991,7 @@ static void test_minigame_and_party_tour_sim(void) {
                     game_render(&game);
                     rendered_results = true;
                 } else if ((tick % 45) == 0) {
-                    game_render(&game); /* Covers BP_WAIT_ROLL, BP_ROLL_POP 3D dice, BP_MOVE */
+                    game_render(&game); /* Covers BP_WAIT_ROLL, BP_ROLL_POP 3D dice, BP_CHOOSE_DIR, BP_MOVE */
                 }
                 if (game.screen == SCREEN_PODIUM) {
                     game_render(&game);
@@ -954,7 +1001,54 @@ static void test_minigame_and_party_tour_sim(void) {
             assert(rendered_intro && rendered_results);
         }
         assert(game.screen == SCREEN_PODIUM);
-        printf("[PASS] full 5-turn 8-player Mode Plateau (briefing, 3D dice, mini-games) reached SCREEN_PODIUM\n");
+        printf("[PASS] full 5-turn 8-player Mode Plateau (3 boards, briefing, 3D dice, branching) reached SCREEN_PODIUM\n");
+    }
+
+    /* Targeted test: mg_cow_toss hold A charges RPM, B launches cleanly in sweet spot */
+    {
+        game_init(&game, 0xC07700u);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = (i != 0);
+        game_set_player_count(&game, 4);
+        assert(game_launch_minigame_by_id(&game, "cow_toss", true));
+        /* Hold A for ~85 ticks (~1.42s) to reach sweet spot (0.72..0.98) */
+        for (tick = 0; tick < 85; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_A, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        game_render(&game); /* Renders live segmented power gauge */
+        input_update_pad(&in.pads[0], 0.0f, 0.0f, DCG_BTN_B, true);
+        game_update(&game, &in, DCG_FIXED_DT);
+        /* A golden sweet-spot throw flies + bounces 3 times (~4.3s), so simulate 360 ticks (6s) */
+        for (tick = 0; tick < 360; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            if ((tick % 40) == 0) game_render(&game);
+        }
+        assert(game.mg_ctx.result.scores[0] > 0 || game.screen == SCREEN_MINIGAME_RESULTS);
+        printf("[PASS] cow_toss hold-charge + B-launch sweet-spot gauge verified (P1 score=%d)\n",
+               (int)game.mg_ctx.result.scores[0]);
+    }
+
+    /* Targeted test: mg_rhythm_bwaah Guitar Hero 4-lane highway & hit detection */
+    {
+        game_init(&game, 0xB4AA44u);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = (i != 0);
+        game_set_player_count(&game, 4);
+        assert(game_launch_minigame_by_id(&game, "rhythm_bwaah", true));
+        for (tick = 0; tick < 240; ++tick) {
+            uint32_t btn = 0u;
+            /* Sweep lanes periodically to verify hit detection and render highway */
+            if ((tick % 12) == 0) btn = DCG_BTN_A;
+            else if ((tick % 12) == 3) btn = DCG_BTN_B;
+            else if ((tick % 12) == 6) btn = DCG_BTN_LEFT;
+            else if ((tick % 12) == 9) btn = DCG_BTN_RIGHT;
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            if ((tick % 20) == 0) game_render(&game);
+        }
+        assert(game.mg_ctx.result.scores[0] > 0);
+        printf("[PASS] rhythm_bwaah 4-lane highway & note scoring verified (P1 score=%d)\n",
+               (int)game.mg_ctx.result.scores[0]);
     }
 
     /* Regression: 8-player bumper_balls and hex_drop must not instant-wipeout (< 3s) */

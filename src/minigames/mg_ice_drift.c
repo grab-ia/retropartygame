@@ -1,5 +1,6 @@
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 #include "core/audio.h"
 #include <math.h>
 #include <stdio.h>
@@ -142,7 +143,8 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
         }
     }
 
-    if (nearest_orb_d < 1.85f && me->grounded) {
+    if (nearest_orb_d < 1.85f && me->grounded &&
+        dcg_rng_float(rng) < 0.25f + 0.75f * mg_bot_skill()) {
         *want_jump = true;
     }
 
@@ -175,7 +177,7 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
                 *out_ax = (to.x / d) - me->vel.x * 0.16f;
                 *out_az = (to.z / d) - me->vel.z * 0.16f;
                 if (d < 3.4f && r < ICE_ARENA_R - 2.6f && me->dash_cd <= 0.0f &&
-                    dcg_rng_float(rng) < 0.08f) {
+                    dcg_rng_float(rng) < 0.08f * mg_bot_action_chance()) {
                     *want_dash = true;
                 }
             }
@@ -190,6 +192,9 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
     if (len > 1.0f) {
         *out_ax /= len;
         *out_az /= len;
+    }
+    if (r <= ICE_ARENA_R - 2.1f) {
+        mg_bot_temper_move(out_ax, out_az, idx, s->players[idx].ai_rethink);
     }
 }
 

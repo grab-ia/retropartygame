@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -89,16 +90,18 @@ static void kh_bot_think(const kh_state_t *st, int idx, int n, dcg_rng_t *rng,
         }
     }
 
-    if (d_pad > 3.2f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.10f) {
+    if (d_pad > 3.2f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.10f * mg_bot_action_chance()) {
         *out_dash = true;
     }
-    if (close_rivals > 0 && me->in_zone && me->shock_cd <= 0.0f && dcg_rng_float(rng) < 0.09f) {
+    if (close_rivals > 0 && me->in_zone && me->shock_cd <= 0.0f &&
+        dcg_rng_float(rng) < 0.09f * mg_bot_action_chance()) {
         *out_shock = true;
     }
 
     if (d_pad > 0.3f) {
         *out_ax = dx / d_pad;
         *out_ay = dz / d_pad;
+        mg_bot_temper_move(out_ax, out_ay, idx, st->zone_timer);
     } else {
         *out_ax = 0.0f;
         *out_ay = 0.0f;

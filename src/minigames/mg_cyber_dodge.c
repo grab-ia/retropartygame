@@ -1,5 +1,6 @@
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 #include "core/audio.h"
 #include <math.h>
 #include <stdio.h>
@@ -174,10 +175,13 @@ static void cd_ai_control(const cd_state_t *st, const dcg_minigame_ctx_t *ctx,
             mz += (vx * side + dz / (d + 0.1f) * 0.45f) * weight;
 
             if (d < 1.55f) {
-                if (p->shield_cd <= 0.0f) {
-                    *out_shield = true;
-                } else if (p->dash_cd <= 0.0f && p->invuln <= 0.0f) {
-                    *out_dash = true;
+                int gate = ((int)(ctx->elapsed_time * 4.0f) + idx * 3 + k) % 10;
+                if (gate < (int)(2 + mg_bot_skill() * 8)) {
+                    if (p->shield_cd <= 0.0f) {
+                        *out_shield = true;
+                    } else if (p->dash_cd <= 0.0f && p->invuln <= 0.0f) {
+                        *out_dash = true;
+                    }
                 }
             }
         }
@@ -190,6 +194,7 @@ static void cd_ai_control(const cd_state_t *st, const dcg_minigame_ctx_t *ctx,
 
     *out_mx = mx;
     *out_mz = mz;
+    mg_bot_temper_move(out_mx, out_mz, idx, ctx->elapsed_time);
 }
 
 static int cd_find_target_opponent(const cd_state_t *st, int n, int self_idx, vec3_t from) {

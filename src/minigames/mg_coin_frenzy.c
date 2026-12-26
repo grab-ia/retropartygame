@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -108,7 +109,8 @@ static void cf_bot_input(const cf_state_t *st, int idx, float *out_ax, float *ou
         if (d > 0.2f) {
             *out_ax = dx / d;
             *out_az = dz / d;
-            if (d > 4.0f && d < 8.5f && me->dash_cd <= 0.0f) {
+            mg_bot_temper_move(out_ax, out_az, idx, st->erupt_timer + (float)me->coins);
+            if (d > 4.0f && d < 8.5f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.4f) {
                 *out_dash = true;
             }
         }

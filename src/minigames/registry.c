@@ -65,3 +65,94 @@ const dcg_minigame_t *mg_registry_find(const char *id) {
     }
     return NULL;
 }
+
+#include <math.h>
+
+static mg_bot_diff_t g_bot_diff = MG_BOT_EASY;
+
+mg_bot_diff_t mg_bot_get_difficulty(void) {
+    return g_bot_diff;
+}
+
+void mg_bot_set_difficulty(mg_bot_diff_t diff) {
+    if ((int)diff < 0) diff = MG_BOT_EASY;
+    if ((int)diff >= MG_BOT_DIFF_COUNT) diff = MG_BOT_HARD;
+    g_bot_diff = diff;
+}
+
+const char *mg_bot_difficulty_name(mg_bot_diff_t diff) {
+    switch (diff) {
+    case MG_BOT_EASY:   return "FACILE";
+    case MG_BOT_NORMAL: return "NORMAL";
+    case MG_BOT_HARD:   return "DIFFICILE";
+    default:            return "FACILE";
+    }
+}
+
+float mg_bot_speed_scale(void) {
+    switch (g_bot_diff) {
+    case MG_BOT_EASY:   return 0.60f;
+    case MG_BOT_NORMAL: return 0.82f;
+    case MG_BOT_HARD:   return 0.98f;
+    default:            return 0.60f;
+    }
+}
+
+float mg_bot_skill(void) {
+    switch (g_bot_diff) {
+    case MG_BOT_EASY:   return 0.32f;
+    case MG_BOT_NORMAL: return 0.66f;
+    case MG_BOT_HARD:   return 0.95f;
+    default:            return 0.32f;
+    }
+}
+
+float mg_bot_action_chance(void) {
+    switch (g_bot_diff) {
+    case MG_BOT_EASY:   return 0.22f;
+    case MG_BOT_NORMAL: return 0.58f;
+    case MG_BOT_HARD:   return 0.92f;
+    default:            return 0.22f;
+    }
+}
+
+void mg_bot_temper_move(float *ax, float *az, int idx, float t) {
+    float x = ax ? *ax : 0.0f;
+    float z = az ? *az : 0.0f;
+    float len = sqrtf(x * x + z * z);
+
+    if (g_bot_diff == MG_BOT_EASY) {
+        float h = sinf(t * 2.3f + (float)idx * 1.9f);
+        float mult = (h > 0.55f) ? 0.25f : 0.62f;
+        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.22f;
+        if (len > 0.02f) {
+            float px = -z / len;
+            float pz =  x / len;
+            x = x * mult + px * w;
+            z = z * mult + pz * w;
+        }
+        len = sqrtf(x * x + z * z);
+        if (len > 0.68f) {
+            float sc = 0.68f / len;
+            x *= sc;
+            z *= sc;
+        }
+    } else if (g_bot_diff == MG_BOT_NORMAL) {
+        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.09f;
+        if (len > 0.02f) {
+            float px = -z / len;
+            float pz =  x / len;
+            x = x * 0.82f + px * w;
+            z = z * 0.82f + pz * w;
+        } else {
+            x *= 0.82f;
+            z *= 0.82f;
+        }
+    } else {
+        x *= 0.98f;
+        z *= 0.98f;
+    }
+
+    if (ax) *ax = x;
+    if (az) *az = z;
+}

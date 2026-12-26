@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -67,10 +68,17 @@ static void setup_round(sd_state_t *st, int n, dcg_rng_t *rng) {
         st->p[i].react_ms = 0;
         st->p[i].beam_timer = 0.0f;
         st->p[i].spin_timer = 0.0f;
-        st->p[i].bot_react_delay = dcg_rng_range(rng, 0.19f, 0.44f);
-        st->p[i].bot_will_false = (dcg_rng_float(rng) < 0.07f);
-        st->p[i].bot_false_at = dcg_rng_range(rng, 0.6f, st->wait_target - 0.1f);
-        st->p[i].bot_will_wrong = (st->round >= 2 && dcg_rng_float(rng) < 0.06f);
+        {
+            mg_bot_diff_t diff = mg_bot_get_difficulty();
+            float r_lo = (diff == MG_BOT_EASY) ? 0.52f : (diff == MG_BOT_NORMAL ? 0.34f : 0.20f);
+            float r_hi = (diff == MG_BOT_EASY) ? 0.95f : (diff == MG_BOT_NORMAL ? 0.64f : 0.42f);
+            float p_false = (diff == MG_BOT_EASY) ? 0.18f : (diff == MG_BOT_NORMAL ? 0.11f : 0.06f);
+            float p_wrong = (diff == MG_BOT_EASY) ? 0.22f : (diff == MG_BOT_NORMAL ? 0.12f : 0.05f);
+            st->p[i].bot_react_delay = dcg_rng_range(rng, r_lo, r_hi);
+            st->p[i].bot_will_false = (dcg_rng_float(rng) < p_false);
+            st->p[i].bot_false_at = dcg_rng_range(rng, 0.6f, st->wait_target - 0.1f);
+            st->p[i].bot_will_wrong = (st->round >= 2 && dcg_rng_float(rng) < p_wrong);
+        }
         st->hit_order[i] = -1;
     }
 }

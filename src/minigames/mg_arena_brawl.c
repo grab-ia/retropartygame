@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -116,7 +117,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *
         dx = st->f[best_target].pos.x - me->pos.x;
         dz = st->f[best_target].pos.z - me->pos.z;
         if (d < 3.6f && me->dash_cd <= 0.0f && dist_center < st->arena_radius * 0.72f) {
-            if (dcg_rng_float(rng) < 0.14f) {
+            if (dcg_rng_float(rng) < 0.14f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         }
@@ -125,7 +126,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *
         dz = -me->pos.z;
     }
 
-    if (close_rivals > 0 && me->shock_cd <= 0.0f && dcg_rng_float(rng) < 0.08f) {
+    if (close_rivals > 0 && me->shock_cd <= 0.0f && dcg_rng_float(rng) < 0.08f * mg_bot_action_chance()) {
         *out_shock = true;
     }
 
@@ -185,6 +186,7 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
         if (!st->finishing) {
             if (ctx->players[i].is_bot) {
                 arena_bot_think(st, i, n, &ctx->rng, &ax, &ay, &want_dash, &want_shock);
+                mg_bot_temper_move(&ax, &ay, i, ctx->elapsed_time);
             } else {
                 const dcg_pad_t *p = &input->pads[i];
                 if (p->connected) {

@@ -2,6 +2,7 @@
 #include "core/math3d.h"
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -126,7 +127,7 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
         if (d < 2.5f) {
             dx += (me->pos.x - st->meteors[i].target.x) / (d + 0.1f);
             dz += (me->pos.z - st->meteors[i].target.z) / (d + 0.1f);
-            if (d < 1.9f && me->dash_cd <= 0.0f) *out_dash = true;
+            if (d < 1.9f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < mg_bot_skill()) *out_dash = true;
             {
                 float len = sqrtf(dx * dx + dz * dz);
                 *out_ax = (len > 0.01f) ? dx / len : 0.0f;
@@ -151,7 +152,8 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
         float d = vec3_dist_xz(me->pos, st->stars[best_star].pos);
         dx = st->stars[best_star].pos.x - me->pos.x;
         dz = st->stars[best_star].pos.z - me->pos.z;
-        if (d > 1.2f && d < 3.6f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.1f) {
+        if (d > 1.2f && d < 3.6f && me->dash_cd <= 0.0f &&
+            dcg_rng_float(rng) < 0.1f * mg_bot_action_chance()) {
             *out_dash = true;
         }
     } else {
@@ -202,6 +204,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (p->stun_timer <= 0.0f) {
             if (ctx->players[i].is_bot) {
                 sr_bot_think(st, i, &ctx->rng, &ax, &ay, &want_dash);
+                mg_bot_temper_move(&ax, &ay, i, ctx->elapsed_time);
             } else {
                 const dcg_pad_t *pad = &input->pads[i];
                 if (pad->connected) {

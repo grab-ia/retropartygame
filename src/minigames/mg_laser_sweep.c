@@ -1,5 +1,6 @@
 #include "core/minigame.h"
 #include "core/render3d.h"
+#include "minigames/registry.h"
 #include "core/audio.h"
 #include <math.h>
 #include <stdio.h>
@@ -226,9 +227,12 @@ static void ls_ai_control(const ls_state_t *st, const dcg_minigame_ctx_t *ctx,
         fut_perp = fabsf(p->pos.x * fut_d.z - p->pos.z * fut_d.x);
         fut_proj = p->pos.x * fut_d.x + p->pos.z * fut_d.z;
         if (fut_proj > LS_TURRET_R && (cur_perp < 1.15f || fut_perp < 0.72f)) {
-            if (p->grounded) {
+            int gate = ((int)(ctx->elapsed_time * 3.0f) + idx * 3 + b) % 10;
+            bool react = (gate < (int)(4 + mg_bot_skill() * 6));
+            if (p->grounded && react) {
                 *out_jump = true;
-            } else if (!p->grounded && p->pos.y < LS_BEAM_CLEAR_Y && p->dash_cd <= 0.0f) {
+            } else if (!p->grounded && p->pos.y < LS_BEAM_CLEAR_Y && p->dash_cd <= 0.0f &&
+                       mg_bot_action_chance() > 0.35f) {
                 /* Mid-air panic dash perpendicular to beam */
                 *out_mx = -bm->omega * radial_z;
                 *out_mz = bm->omega * radial_x;
@@ -240,10 +244,13 @@ static void ls_ai_control(const ls_state_t *st, const dcg_minigame_ctx_t *ctx,
     /* Jump prediction for expanding shockwave ring */
     if (st->wave_active && p->grounded) {
         float dist_wave = dist_center - st->wave_r;
-        if (dist_wave > -0.15f && dist_wave < 1.35f) {
+        int gate = ((int)(ctx->elapsed_time * 3.0f) + idx * 2) % 10;
+        if (dist_wave > -0.15f && dist_wave < 1.35f && gate < (int)(4 + mg_bot_skill() * 6)) {
             *out_jump = true;
         }
     }
+
+    mg_bot_temper_move(out_mx, out_mz, idx, ctx->elapsed_time);
 }
 
 static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
