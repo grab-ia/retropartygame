@@ -1407,7 +1407,7 @@ static void board_render(const dcg_game_t *game) {
         static const char *b_tags[3] = { "COAST", "FORGE", "ORBIT" };
         static const char *b_l1[3]   = { "NEO-PALM", "FORGE", "ORBITAL" };
         static const char *b_l2[3]   = { "BAY", "REACTOR", "GRID" };
-        static const char *b_bpm[3]  = { "BREAKBEAT 140 BPM", "ACID RAVE 148 BPM", "TRANCE 154 BPM" };
+        static const char *b_bpm[3]  = { "BREAKBEAT 156 BPM", "ACID RAVE 162 BPM", "TRANCE 166 BPM" };
 
         r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(8, 10, 14, 210));
         snprintf(buf, sizeof(buf), "MODE PLATEAU // %d TOURS // %d PILOTES // 2 CARREFOURS",
