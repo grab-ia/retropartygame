@@ -2,6 +2,12 @@
 #include "platform/pc/pc_internal.h"
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 #include <GL/gl.h>
@@ -413,11 +419,51 @@ void r3d_destroy_texture(r3d_tex_t tex) {
     }
 }
 
+#define PC_MAX_DEFERRED_DRAWS 512
+typedef struct pc_draw_cmd_t {
+    const r3d_mesh_t *mesh;
+    mat4_t            model;
+    bool              has_model;
+    r3d_color_t       tint;
+    r3d_tex_t         tex;
+    uint32_t          flags;
+} pc_draw_cmd_t;
+
+static pc_draw_cmd_t g_pc_trans[PC_MAX_DEFERRED_DRAWS];
+static int           g_pc_trans_count = 0;
+
+static void pc_exec_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
+                              r3d_color_t tint, r3d_tex_t tex, uint32_t flags);
+
+static void pc_flush_translucent(void) {
+    int i, cnt;
+    if (g_pc_trans_count == 0) return;
+    cnt = g_pc_trans_count;
+    g_pc_trans_count = 0;
+    /* Pass 1: alpha-blended translucent geometry in submission order */
+    for (i = 0; i < cnt; ++i) {
+        const pc_draw_cmd_t *cmd = &g_pc_trans[i];
+        if (!(cmd->flags & R3D_FLAG_ADDITIVE)) {
+            pc_exec_draw_mesh(cmd->mesh, cmd->has_model ? &cmd->model : NULL,
+                              cmd->tint, cmd->tex, cmd->flags);
+        }
+    }
+    /* Pass 2: commutative additive FX (halos, beams, sparks, shockwaves) */
+    for (i = 0; i < cnt; ++i) {
+        const pc_draw_cmd_t *cmd = &g_pc_trans[i];
+        if ((cmd->flags & R3D_FLAG_ADDITIVE) != 0u) {
+            pc_exec_draw_mesh(cmd->mesh, cmd->has_model ? &cmd->model : NULL,
+                              cmd->tint, cmd->tex, cmd->flags);
+        }
+    }
+}
+
 void r3d_begin_frame(r3d_color_t clear_color) {
     int w, h;
     GLfloat fog_col[4];
     platform_pc_get_drawable_size(&w, &h);
     g_draw_calls = 0;
+    g_pc_trans_count = 0;
 
     fog_col[0] = (float)clear_color.r / 255.0f;
     fog_col[1] = (float)clear_color.g / 255.0f;
@@ -443,6 +489,7 @@ void r3d_set_camera(const r3d_camera_t *cam) {
     float aspect;
     mat4_t proj;
     if (!cam) return;
+    pc_flush_translucent();
 
     platform_pc_get_drawable_size(&w, &h);
     aspect = (float)w / (float)h;
@@ -456,6 +503,7 @@ void r3d_set_camera(const r3d_camera_t *cam) {
 
 void r3d_set_light(const r3d_light_t *light) {
     if (!light) return;
+    pc_flush_translucent();
     g_light = *light;
     apply_gl_light();
 }
@@ -463,12 +511,10 @@ void r3d_set_light(const r3d_light_t *light) {
 #define PC_VA_MAX_VERTS 512u
 static r3d_color_t g_va_tinted[PC_VA_MAX_VERTS];
 
-void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
-                   r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
+static void pc_exec_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
+                              r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
     uint16_t i;
     bool has_tex = (tex >= 0 && tex < PC_MAX_TEXTURES && g_textures[tex].used);
-
-    if (!mesh || !mesh->vertices || !mesh->indices || mesh->index_count < 3) return;
 
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
@@ -540,10 +586,27 @@ void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
     }
 
     glPopMatrix();
+}
+
+void r3d_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
+                   r3d_color_t tint, r3d_tex_t tex, uint32_t flags) {
+    if (!mesh || !mesh->vertices || !mesh->indices || mesh->index_count < 3) return;
     ++g_draw_calls;
+    if (R3D_FLAGS_IS_TRANSLUCENT(flags) && g_pc_trans_count < PC_MAX_DEFERRED_DRAWS) {
+        pc_draw_cmd_t *cmd = &g_pc_trans[g_pc_trans_count++];
+        cmd->mesh = mesh;
+        cmd->has_model = (model != NULL);
+        if (model) cmd->model = *model;
+        cmd->tint = tint;
+        cmd->tex = tex;
+        cmd->flags = flags;
+        return;
+    }
+    pc_exec_draw_mesh(mesh, model, tint, tex, flags);
 }
 
 void r3d_begin_2d(void) {
+    pc_flush_translucent();
     pc_set_va(false, false);
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -612,6 +675,7 @@ void r3d_end_2d(void) {
 }
 
 void r3d_end_frame(void) {
+    pc_flush_translucent();
     if (g_smoke_verify) {
         int w, h;
         uint8_t *px;

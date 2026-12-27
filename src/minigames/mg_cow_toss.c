@@ -83,7 +83,7 @@ static void ct_reset_throw(ct_player_t *p, dcg_rng_t *rng) {
 
 static void ct_launch_cow(ct_player_t *p, float power, bool slip) {
     float pwr = dcg_clampf(power, 0.12f, 1.0f);
-    bool perfect = (!slip && pwr >= 0.72f && pwr <= 0.98f);
+    bool perfect = (!slip && pwr >= 0.72f && pwr <= 0.96f);
     float spd_z = 11.5f + pwr * 22.0f;
     float spd_y = 6.5f + pwr * 10.5f;
     float drift_x = slip ? (sinf(p->spin_ang) * 4.5f) : (p->aim_x * 1.15f);
@@ -172,6 +172,10 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     p->bot_mash_accum -= 1.0f;
                     mash = true;
                 }
+                if (diff != MG_BOT_EASY) {
+                    float target_ax = dcg_clampf((st->rings[0].x - p->lane_x) * 0.35f, -3.5f, 3.5f);
+                    p->aim_x = dcg_lerpf(p->aim_x, target_ax, dcg_minf(1.0f, (diff == MG_BOT_HARD ? 2.4f : 1.1f) * dt));
+                }
                 if (!p->bot_will_over && p->rpm >= p->bot_target_rpm) {
                     release = true;
                 }
@@ -188,11 +192,10 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
             if (pad->pressed & DCG_BTN_A) mash = true;
             if (p->phase == CT_SPIN && p->dizzy_timer <= 0.0f) {
-                if (pad->held & DCG_BTN_A) {
-                    p->rpm += 0.55f * dt;
-                }
-                if (fabsf(sx) > 0.35f || fabsf(sy) > 0.35f) {
-                    p->rpm += 0.55f * dt;
+                if ((pad->held & DCG_BTN_A) || fabsf(sy) > 0.35f) {
+                    p->rpm += 0.58f * dt;
+                } else if (fabsf(sx) > 0.55f && p->rpm < 0.72f) {
+                    p->rpm += 0.32f * dt;
                 }
                 if (fabsf(sx) > 0.15f) {
                     p->aim_x = dcg_clampf(p->aim_x + sx * 4.5f * dt, -4.2f, 4.2f);
@@ -271,9 +274,10 @@ static void ct_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     p->bounces++;
                     audio_play_sfx(SFX_HIT_BUMP, 0.55f, 0.9f + (float)p->bounces * 0.12f);
                 } else {
+                    float damp = expf(-4.2f * dt);
                     p->cow_vel.y = 0.0f;
-                    p->cow_vel.z *= (1.0f - 4.2f * dt);
-                    p->cow_vel.x *= (1.0f - 4.2f * dt);
+                    p->cow_vel.z *= damp;
+                    p->cow_vel.x *= damp;
                     if (fabsf(p->cow_vel.z) < 0.75f || p->cow_pos.z < CT_START_Z - CT_RUNWAY_LEN) {
                         float dist = dcg_clampf(CT_START_Z - p->cow_pos.z, 0.0f, CT_RUNWAY_LEN);
                         p->last_dist = dist;
@@ -648,9 +652,9 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_fighter_pawn(vec3_make(p->lane_x, 0.0f, CT_START_Z),
                               p->yaw, bob, tilt, col, hot, p->dizzy_timer > 0.0f);
 
-        /* Tether aura ring + taut rope connecting fighter to spinning cow */
+        /* Tether aura ring + taut rope connecting fighter to spinning cow + aim chevron */
         if (p->phase == CT_SPIN) {
-            r3d_color_t rc = (p->rpm > 0.92f) ? r3d_rgba(255, 68, 48, 210) : r3d_rgba(col.r, col.g, col.b, 180);
+            r3d_color_t rc = (p->rpm > 0.96f) ? r3d_rgba(255, 68, 48, 210) : r3d_rgba(col.r, col.g, col.b, 180);
             float dx = p->cow_pos.x - p->lane_x;
             float dz = p->cow_pos.z - CT_START_Z;
             float rope_len = sqrtf(dx * dx + dz * dz);
@@ -659,12 +663,29 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0.95f + p->rpm * 0.65f, 1.0f, 0.95f + p->rpm * 0.65f));
             r3d_draw_mesh(&a->mesh_ring, &m, rc, R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+            if (!ctx->players[i].is_bot) {
+                float ay = atan2f(p->aim_x * 1.15f, -20.0f);
+                m = mat4_trs(vec3_make(p->lane_x + p->aim_x * 0.35f, 0.16f, CT_START_Z - 3.6f),
+                             vec3_make(-DCG_PI * 0.5f, ay, 0.0f),
+                             vec3_make(0.36f, 0.85f, 0.18f));
+                r3d_draw_mesh(&a->mesh_cone, &m,
+                              r3d_rgba(col.r, col.g, col.b, 200),
+                              R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+            }
             if (rope_len > 0.1f) {
                 float ry = atan2f(dx, dz);
                 m = mat4_trs(vec3_make(p->lane_x + dx * 0.5f, 0.72f + p->rpm * 0.28f, CT_START_Z + dz * 0.5f),
                              vec3_make(0.0f, ry, 0.0f), vec3_make(0.07f, 0.07f, rope_len));
                 r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(228, 198, 128), R3D_TEX_NONE, R3D_FLAG_NONE);
             }
+        }
+
+        if (p->phase == CT_FLY && p->perfect_throw) {
+            m = mat4_trs(p->cow_pos, vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                         vec3_make(0.95f + sinf(ctx->elapsed_time * 16.0f) * 0.15f, 1.0f,
+                                   0.95f + sinf(ctx->elapsed_time * 16.0f) * 0.15f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 165), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
 
         ct_draw_cow(a, p->cow_pos, p->cow_rot, col, p->phase == CT_FLY);
@@ -708,7 +729,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
             const char *msg = NULL;
 
             if (fp->phase == CT_SPIN) {
-                if (fp->rpm > 0.98f) {
+                if (fp->rpm > 0.96f) {
                     msg = "TROP FORT ! [B] VITE !";
                     msg_c = (((int)(ctx->elapsed_time * 10.0f) & 1) == 0)
                                 ? r3d_rgb(255, 76, 64) : R3D_COLOR_GOLD;
@@ -755,7 +776,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_progress_bar_2d(x + 6.0f, y + h - 12.0f, w - 12.0f, 7.0f,
                                  dcg_clampf(p->rpm, 0.0f, 1.0f),
                                  r3d_rgb(24, 30, 52),
-                                 (p->rpm > 0.92f) ? r3d_rgb(255, 72, 56) : R3D_COLOR_GOLD,
+                                 (p->rpm > 0.96f) ? r3d_rgb(255, 72, 56) : R3D_COLOR_GOLD,
                                  r3d_rgb(90, 110, 150));
     }
     r3d_end_2d();

@@ -206,8 +206,12 @@ static void sd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (acted >= n || st->phase_timer >= 2.2f) {
             static const int round_pts[DCG_MAX_PLAYERS] = { 5, 4, 3, 2, 1, 1, 1, 0 };
+            int rank_slot = 0;
             for (i = 0; i < st->hit_count && i < DCG_MAX_PLAYERS; ++i) {
-                st->p[st->hit_order[i]].points += round_pts[i];
+                if (i > 0 && st->p[st->hit_order[i]].react_ms != st->p[st->hit_order[i - 1]].react_ms) {
+                    rank_slot = i;
+                }
+                st->p[st->hit_order[i]].points += round_pts[rank_slot];
             }
             st->phase = SD_PHASE_ROUND_END;
             st->phase_timer = 0.0f;
@@ -338,6 +342,17 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick * 0.45f, thick * 0.45f, dist));
             r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(255, 255, 255, 225),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+
+            {
+                float bp = 1.0f - dcg_clampf(p->beam_timer / 0.55f, 0.0f, 1.0f);
+                float rsc = dcg_lerpf(1.1f, 3.6f, bp);
+                uint8_t al = (uint8_t)(210.0f * (1.0f - bp));
+                m = mat4_trs(target, vec3_make(0.0f, bp * 4.0f, 0.0f), vec3_make(rsc, 1.0f, rsc));
+                r3d_draw_mesh(&a->mesh_ring, &m,
+                              r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, al),
+                              R3D_TEX_NONE,
+                              R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+            }
         }
     }
 

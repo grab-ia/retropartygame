@@ -109,7 +109,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *
         }
     }
 
-    if (dist_center > st->arena_radius * 0.68f) {
+    if (dist_center > st->arena_radius * (0.82f - 0.16f * mg_bot_skill())) {
         dx = -me->pos.x;
         dz = -me->pos.z;
     } else if (best_target >= 0) {
@@ -117,7 +117,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *
         dx = st->f[best_target].pos.x - me->pos.x;
         dz = st->f[best_target].pos.z - me->pos.z;
         if (d < 3.6f && me->dash_cd <= 0.0f && dist_center < st->arena_radius * 0.72f) {
-            if (dcg_rng_float(rng) < 0.14f * mg_bot_action_chance()) {
+            if (dcg_rng_float(rng) < 0.12f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         }
@@ -126,7 +126,7 @@ static void arena_bot_think(const arena_state_t *st, int idx, int n, dcg_rng_t *
         dz = -me->pos.z;
     }
 
-    if (close_rivals > 0 && me->shock_cd <= 0.0f && dcg_rng_float(rng) < 0.08f * mg_bot_action_chance()) {
+    if (close_rivals > 0 && me->shock_cd <= 0.0f && dcg_rng_float(rng) < 0.07f * mg_bot_action_chance()) {
         *out_shock = true;
     }
 
@@ -148,7 +148,7 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
     int i, j;
     int alive_count = 0;
 
-    if (ctx->elapsed_time > 8.0f) {
+    if (!st->finishing && ctx->elapsed_time > 8.0f) {
         float t = dcg_clampf((ctx->elapsed_time - 8.0f) / 32.0f, 0.0f, 1.0f);
         st->arena_radius = dcg_lerpf(st->init_radius, ARENA_MIN_RADIUS, t);
     }
@@ -171,7 +171,9 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
         }
 
         ++alive_count;
-        f->survive_time = ctx->elapsed_time;
+        if (!st->finishing) {
+            f->survive_time = ctx->elapsed_time;
+        }
 
         if (f->dash_timer > 0.0f) f->dash_timer -= dt;
         if (f->dash_cd > 0.0f)    f->dash_cd -= dt;
@@ -243,27 +245,33 @@ static void arena_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, floa
             }
         }
 
-        f->vel.x += ax * 28.0f * dt;
-        f->vel.z += ay * 28.0f * dt;
-        {
-            float damp = expf(-4.6f * dt);
+        if (!st->finishing) {
+            f->vel.x += ax * 28.0f * dt;
+            f->vel.z += ay * 28.0f * dt;
+            {
+                float damp = expf(-4.6f * dt);
+                f->vel.x *= damp;
+                f->vel.z *= damp;
+            }
+            f->pos.x += f->vel.x * dt;
+            f->pos.z += f->vel.z * dt;
+
+            if (sqrtf(f->pos.x * f->pos.x + f->pos.z * f->pos.z) > st->arena_radius + 0.32f) {
+                f->falling = true;
+                f->vel.y = 2.0f;
+                if (f->last_hitter >= 0 && f->last_hitter != i) {
+                    st->f[f->last_hitter].kos += 1;
+                }
+                audio_play_sfx(SFX_FALL_OUT, 0.85f, 1.0f);
+            }
+        } else {
+            float damp = expf(-6.0f * dt);
             f->vel.x *= damp;
             f->vel.z *= damp;
         }
-        f->pos.x += f->vel.x * dt;
-        f->pos.z += f->vel.z * dt;
-
-        if (sqrtf(f->pos.x * f->pos.x + f->pos.z * f->pos.z) > st->arena_radius + 0.32f) {
-            f->falling = true;
-            f->vel.y = 2.0f;
-            if (f->last_hitter >= 0 && f->last_hitter != i) {
-                st->f[f->last_hitter].kos += 1;
-            }
-            audio_play_sfx(SFX_FALL_OUT, 0.85f, 1.0f);
-        }
     }
 
-    for (i = 0; i < n; ++i) {
+    if (!st->finishing) for (i = 0; i < n; ++i) {
         if (!st->f[i].alive || st->f[i].falling) continue;
         for (j = i + 1; j < n; ++j) {
             arena_fighter_t *a = &st->f[i];
@@ -413,6 +421,12 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
             float speed = sqrtf(f->vel.x * f->vel.x + f->vel.z * f->vel.z);
             float bob = dcg_absf(sinf(ctx->elapsed_time * 10.0f + (float)i)) * dcg_minf(speed * 0.02f, 0.15f);
             float tilt = f->falling ? 0.85f : dcg_clampf(speed * 0.025f, 0.0f, 0.25f);
+            if (!f->falling && f->shock_cd <= 0.0f) {
+                m = mat4_trs(vec3_make(f->pos.x, 0.05f, f->pos.z),
+                             vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.72f, 1.0f, 0.72f));
+                r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(72, 232, 255, 115), R3D_TEX_NONE,
+                              R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+            }
             r3d_draw_fighter_pawn(f->pos, f->yaw, bob, tilt, col, (f->dash_timer > 0.0f), false);
         }
         if (f->shock_timer > 0.0f) {

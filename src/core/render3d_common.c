@@ -161,16 +161,26 @@ static void tex_gen_sky_64(uint8_t *out) {
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
             float t = (float)y / 63.0f;
-            float aurora = 0.5f + 0.5f * sinf((float)x * 0.19635f + (float)y * 0.08f);
-            r3d_color_t c = r3d_color_lerp(r3d_rgb(10, 14, 42), r3d_rgb(56, 94, 168), t * t);
+            float aurora1 = 0.5f + 0.5f * sinf((float)x * 0.19635f + (float)y * 0.085f);
+            float aurora2 = 0.5f + 0.5f * cosf((float)x * 0.09817f - (float)y * 0.11f);
+            r3d_color_t zenith = r3d_rgb(8, 12, 38);
+            r3d_color_t mid    = r3d_rgb(28, 46, 112);
+            r3d_color_t horiz  = r3d_rgb(72, 118, 188);
+            r3d_color_t c = (t < 0.55f)
+                ? r3d_color_lerp(zenith, mid, t / 0.55f)
+                : r3d_color_lerp(mid, horiz, (t - 0.55f) / 0.45f);
             uint32_t h = (uint32_t)(x * 73856093u ^ y * 19349663u);
-            if (y > 14 && y < 48) {
-                c = r3d_color_lerp(c, r3d_rgb(42, 138, 176), aurora * 0.18f);
+            if (y > 10 && y < 50) {
+                float band = sinf(((float)(y - 10) / 40.0f) * DCG_PI);
+                c = r3d_color_lerp(c, r3d_rgb(44, 178, 208), aurora1 * band * 0.22f);
+                c = r3d_color_lerp(c, r3d_rgb(142, 72, 202), aurora2 * band * 0.16f);
             }
-            if ((h & 0xFFu) < 4u && y < 50) {
-                c = r3d_rgb(240, 246, 255);
+            if ((h & 0xFFu) < 4u && y < 48) {
+                c = r3d_rgb(248, 250, 255);
             } else if ((h & 0x7Fu) == 17u && y < 44) {
-                c = r3d_rgb(150, 200, 255);
+                c = r3d_rgb(156, 214, 255);
+            } else if ((h & 0x1FFu) == 91u && y < 40) {
+                c = r3d_rgb(255, 224, 168);
             }
             put_px(out, 64, x, y, c);
         }
@@ -753,16 +763,18 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     m.m[14] += body_m.m[10] * 0.01f;
     r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 
-    /* Dizzy star halo when stunned */
+    /* Dizzy star halo when stunned (always orbits even when standing still) */
     if (stunned) {
+        static float s_stun_spin = 0.0f;
         int s;
-        for (s = 0; s < 2; ++s) {
-            float ang = bob * 10.0f + (float)s * DCG_PI;
+        s_stun_spin = fmodf(s_stun_spin + 0.055f, DCG_TAU);
+        for (s = 0; s < 3; ++s) {
+            float ang = s_stun_spin + (float)s * (DCG_TAU / 3.0f);
             float sa, ca;
             r3d_sincosf(ang, &sa, &ca);
-            m = mat4_trs(vec3_make(pos.x + ca * 0.42f,
-                                   pos.y + 1.72f,
-                                   pos.z + sa * 0.42f),
+            m = mat4_trs(vec3_make(pos.x + ca * 0.44f,
+                                   pos.y + 1.72f + sa * 0.05f,
+                                   pos.z + sa * 0.44f),
                          vec3_make(0.0f, ang * 2.0f, 0.0f),
                          vec3_make(0.16f, 0.16f, 0.16f));
             r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);

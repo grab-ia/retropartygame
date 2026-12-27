@@ -129,7 +129,7 @@ static bool pos_on_safe_tile(const cf_state_t *st, float x, float z) {
     return false;
 }
 
-static void cf_bot_think(const cf_state_t *st, int idx, dcg_rng_t *rng,
+static void cf_bot_think(const cf_state_t *st, int idx, float elapsed, dcg_rng_t *rng,
                          float *out_ax, float *out_ay, bool *out_dash) {
     const cf_player_t *me = &st->p[idx];
     float best_d = 1e9f;
@@ -160,12 +160,15 @@ static void cf_bot_think(const cf_state_t *st, int idx, dcg_rng_t *rng,
     }
 
     if (best_tile >= 0) {
-        float dx = st->tiles[best_tile].x - me->pos.x;
-        float dz = st->tiles[best_tile].z - me->pos.z;
-        if (best_d > 0.35f) {
-            *out_ax = dx / best_d;
-            *out_ay = dz / best_d;
-            mg_bot_temper_move(out_ax, out_ay, idx, st->phase_timer + (float)st->wave);
+        float off_x = ((idx & 1) ? 0.42f : -0.42f);
+        float off_z = ((idx & 2) ? 0.42f : -0.42f);
+        float dx = (st->tiles[best_tile].x + off_x) - me->pos.x;
+        float dz = (st->tiles[best_tile].z + off_z) - me->pos.z;
+        float d2 = sqrtf(dx * dx + dz * dz);
+        if (d2 > 0.25f) {
+            *out_ax = dx / d2;
+            *out_ay = dz / d2;
+            mg_bot_temper_move(out_ax, out_ay, idx, elapsed);
             if (best_d > 3.2f && me->dash_cd <= 0.0f &&
                 dcg_rng_float(rng) < 0.10f * mg_bot_action_chance()) {
                 *out_dash = true;
@@ -180,56 +183,58 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     int i, j;
     int alive_count = 0;
 
-    st->phase_timer += dt;
+    if (!st->finishing) {
+        st->phase_timer += dt;
 
-    if (st->phase == CF_PHASE_IDLE) {
-        if (st->phase_timer >= st->phase_limit) {
-            shuffle_tiles(st, &ctx->rng);
-            st->phase = CF_PHASE_ANNOUNCE;
-            st->phase_timer = 0.0f;
-            st->phase_limit = dcg_maxf(1.85f, 3.2f - (float)st->wave * 0.22f);
-            audio_play_sfx(SFX_MENU_CONFIRM, 0.7f, 1.15f);
-        }
-    } else if (st->phase == CF_PHASE_ANNOUNCE) {
-        if (st->phase_timer >= st->phase_limit) {
-            st->phase = CF_PHASE_SHAKE;
-            st->phase_timer = 0.0f;
-            st->phase_limit = 0.40f;
-            audio_play_sfx(SFX_COUNTDOWN_TICK, 0.8f, 1.3f);
-        }
-    } else if (st->phase == CF_PHASE_SHAKE) {
-        if (st->phase_timer >= st->phase_limit) {
-            st->phase = CF_PHASE_DROP;
-            st->phase_timer = 0.0f;
-            st->phase_limit = 1.15f;
+        if (st->phase == CF_PHASE_IDLE) {
+            if (st->phase_timer >= st->phase_limit) {
+                shuffle_tiles(st, &ctx->rng);
+                st->phase = CF_PHASE_ANNOUNCE;
+                st->phase_timer = 0.0f;
+                st->phase_limit = dcg_maxf(1.85f, 3.2f - (float)st->wave * 0.22f);
+                audio_play_sfx(SFX_MENU_CONFIRM, 0.7f, 1.15f);
+            }
+        } else if (st->phase == CF_PHASE_ANNOUNCE) {
+            if (st->phase_timer >= st->phase_limit) {
+                st->phase = CF_PHASE_SHAKE;
+                st->phase_timer = 0.0f;
+                st->phase_limit = 0.40f;
+                audio_play_sfx(SFX_COUNTDOWN_TICK, 0.8f, 1.3f);
+            }
+        } else if (st->phase == CF_PHASE_SHAKE) {
+            if (st->phase_timer >= st->phase_limit) {
+                st->phase = CF_PHASE_DROP;
+                st->phase_timer = 0.0f;
+                st->phase_limit = 1.15f;
+                for (i = 0; i < CF_TILE_COUNT; ++i) {
+                    if (st->tiles[i].color_id != st->target_color) {
+                        st->tiles[i].dropped = true;
+                    }
+                }
+                audio_play_sfx(SFX_HIT_BUMP, 0.85f, 0.65f);
+            }
+        } else if (st->phase == CF_PHASE_DROP) {
             for (i = 0; i < CF_TILE_COUNT; ++i) {
-                if (st->tiles[i].color_id != st->target_color) {
-                    st->tiles[i].dropped = true;
+                if (st->tiles[i].dropped) {
+                    st->tiles[i].y -= 14.0f * dt;
                 }
             }
-            audio_play_sfx(SFX_HIT_BUMP, 0.85f, 0.65f);
-        }
-    } else if (st->phase == CF_PHASE_DROP) {
-        for (i = 0; i < CF_TILE_COUNT; ++i) {
-            if (st->tiles[i].dropped) {
-                st->tiles[i].y -= 14.0f * dt;
-            }
-        }
-        if (st->phase_timer >= st->phase_limit) {
-            st->wave += 1;
-            for (i = 0; i < n; ++i) {
-                if (st->p[i].alive && !st->p[i].falling) {
-                    st->p[i].waves_survived += 1;
+            if (st->phase_timer >= st->phase_limit) {
+                st->wave += 1;
+                for (i = 0; i < n; ++i) {
+                    if (st->p[i].alive && !st->p[i].falling) {
+                        st->p[i].waves_survived += 1;
+                    }
                 }
+                for (i = 0; i < CF_TILE_COUNT; ++i) {
+                    st->tiles[i].dropped = false;
+                    st->tiles[i].y = -0.35f;
+                }
+                st->phase = CF_PHASE_IDLE;
+                st->phase_timer = 0.0f;
+                st->phase_limit = 0.65f;
+                audio_play_sfx(SFX_PICKUP, 0.6f, 0.9f);
             }
-            for (i = 0; i < CF_TILE_COUNT; ++i) {
-                st->tiles[i].dropped = false;
-                st->tiles[i].y = -0.35f;
-            }
-            st->phase = CF_PHASE_IDLE;
-            st->phase_timer = 0.0f;
-            st->phase_limit = 0.65f;
-            audio_play_sfx(SFX_PICKUP, 0.6f, 0.9f);
         }
     }
 
@@ -248,13 +253,15 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
 
         ++alive_count;
-        p->survive_time = ctx->elapsed_time;
+        if (!st->finishing) {
+            p->survive_time = ctx->elapsed_time;
+        }
         if (p->dash_timer > 0.0f) p->dash_timer -= dt;
         if (p->dash_cd > 0.0f)    p->dash_cd -= dt;
 
         if (!st->finishing) {
             if (ctx->players[i].is_bot) {
-                cf_bot_think(st, i, &ctx->rng, &ax, &ay, &want_dash);
+                cf_bot_think(st, i, ctx->elapsed_time, &ctx->rng, &ax, &ay, &want_dash);
             } else if (input->pads[i].connected) {
                 ax = input->pads[i].axis_x;
                 ay = input->pads[i].axis_y;
@@ -278,27 +285,29 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             audio_play_sfx(SFX_DASH, 0.65f, 1.15f);
         }
 
-        p->vel.x += ax * 30.0f * dt;
-        p->vel.z += ay * 30.0f * dt;
-        {
-            float damp = expf(-5.2f * dt);
-            p->vel.x *= damp;
-            p->vel.z *= damp;
-        }
-        p->pos.x += p->vel.x * dt;
-        p->pos.z += p->vel.z * dt;
+        if (!st->finishing) {
+            p->vel.x += ax * 30.0f * dt;
+            p->vel.z += ay * 30.0f * dt;
+            {
+                float damp = expf(-5.2f * dt);
+                p->vel.x *= damp;
+                p->vel.z *= damp;
+            }
+            p->pos.x += p->vel.x * dt;
+            p->pos.z += p->vel.z * dt;
 
-        if (dcg_absf(p->pos.x) > CF_ARENA_HALF + 0.35f ||
-            dcg_absf(p->pos.z) > CF_ARENA_HALF + 0.35f ||
-            !pos_on_safe_tile(st, p->pos.x, p->pos.z)) {
-            p->falling = true;
-            p->vel.y = 1.5f;
-            audio_play_sfx(SFX_FALL_OUT, 0.85f, 1.0f);
+            if (dcg_absf(p->pos.x) > CF_ARENA_HALF + 0.35f ||
+                dcg_absf(p->pos.z) > CF_ARENA_HALF + 0.35f ||
+                !pos_on_safe_tile(st, p->pos.x, p->pos.z)) {
+                p->falling = true;
+                p->vel.y = 1.5f;
+                audio_play_sfx(SFX_FALL_OUT, 0.85f, 1.0f);
+            }
         }
     }
 
     /* Fighter-to-fighter bump collisions */
-    for (i = 0; i < n; ++i) {
+    if (!st->finishing) for (i = 0; i < n; ++i) {
         if (!st->p[i].alive || st->p[i].falling) continue;
         for (j = i + 1; j < n; ++j) {
             cf_player_t *a = &st->p[i];
@@ -373,18 +382,40 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* 16 Color Tiles */
+    /* 16 Color Tiles + 3D colorblind shape emblems */
     for (i = 0; i < CF_TILE_COUNT; ++i) {
         const cf_tile_t *t = &st->tiles[i];
-        float jy = 0.0f;
+        float jx = 0.0f;
         r3d_color_t col = CF_HUES[t->color_id];
+        r3d_color_t emb_c = r3d_color_lerp(col, R3D_COLOR_WHITE, 0.72f);
         if (st->phase == CF_PHASE_SHAKE && t->color_id != st->target_color) {
-            jy = sinf(ctx->elapsed_time * 45.0f + (float)i) * 0.09f;
+            jx = sinf(ctx->elapsed_time * 45.0f + (float)i) * 0.08f;
             col = r3d_color_lerp(col, R3D_COLOR_WHITE, 0.35f);
         }
-        m = mat4_trs(vec3_make(t->x, t->y + jy, t->z), vec3_make(0, 0, 0),
+        m = mat4_trs(vec3_make(t->x + jx, t->y, t->z), vec3_make(0, 0, 0),
                      vec3_make(CF_TILE_HALF * 1.94f, 0.65f, CF_TILE_HALF * 1.94f));
         r3d_draw_mesh(&a->mesh_cube, &m, col, a->tex_grid, R3D_FLAG_NONE);
+
+        if (t->y > -4.0f) {
+            float ey = t->y + 0.34f;
+            if (t->color_id == 0) {
+                m = mat4_trs(vec3_make(t->x + jx, ey, t->z), vec3_make(DCG_PI * 0.5f, 0, 0),
+                             vec3_make(0.55f, 0.55f, 0.08f));
+                r3d_draw_mesh(&a->mesh_star, &m, emb_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            } else if (t->color_id == 1) {
+                m = mat4_trs(vec3_make(t->x + jx, ey, t->z), vec3_make(0, 0, 0),
+                             vec3_make(0.62f, 1.0f, 0.62f));
+                r3d_draw_mesh(&a->mesh_ring, &m, emb_c, R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
+            } else if (t->color_id == 2) {
+                m = mat4_trs(vec3_make(t->x + jx, ey, t->z), vec3_make(0, 0, 0),
+                             vec3_make(0.52f, 1.0f, 0.52f));
+                r3d_draw_mesh(&a->mesh_disc, &m, emb_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            } else {
+                m = mat4_trs(vec3_make(t->x + jx, ey, t->z), vec3_make(0, 0.7854f, 0),
+                             vec3_make(0.65f, 0.04f, 0.65f));
+                r3d_draw_mesh(&a->mesh_cube, &m, emb_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            }
+        }
     }
 
     /* 4 Corner neon stage pylons + Target Color Beacon with additive halo ring */

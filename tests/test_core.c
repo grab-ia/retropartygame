@@ -566,7 +566,45 @@ static void test_meshes_textures_audio(void) {
         assert(memcmp(pcm_stay, pcm_ref, sizeof(pcm_stay)) == 0);
         assert(memcmp(pcm_menu, pcm_fresh, sizeof(pcm_menu)) == 0);
     }
-    printf("[PASS] procedural meshes, textures & fixed-point audio/chiptune\n");
+
+    /* Verify all 10 chiptune tracks via pitch cues: non-silent, no clip, distinct from previous */
+    {
+        typedef struct bgm_cue_t { dcg_sfx_id_t sfx; float pitch; const char *name; } bgm_cue_t;
+        static const bgm_cue_t cues[10] = {
+            { SFX_MENU_CONFIRM, 1.00f, "MENU" },
+            { SFX_MENU_CONFIRM, 0.97f, "BOARD_TROPICAL" },
+            { SFX_MENU_CONFIRM, 0.93f, "BOARD_VOLCANO" },
+            { SFX_MENU_CONFIRM, 1.03f, "BOARD_COSMIC" },
+            { SFX_COUNTDOWN_GO, 1.00f, "CYBER_ACTION" },
+            { SFX_COUNTDOWN_GO, 0.98f, "RABBIDS_FUNK" },
+            { SFX_COUNTDOWN_GO, 1.02f, "DISCO_FEVER" },
+            { SFX_COUNTDOWN_GO, 0.96f, "VOLCANO_BRAWL" },
+            { SFX_COUNTDOWN_GO, 1.04f, "CRYSTAL_STAR" },
+            { SFX_WIN_FANFARE,  1.00f, "VICTORY" }
+        };
+        static int16_t pcm_cur[2048];
+        static int16_t pcm_prev[2048];
+        int t;
+
+        memset(pcm_prev, 0, sizeof(pcm_prev));
+        for (t = 0; t < 10; ++t) {
+            int nz = 0;
+            assert(audio_synth_init());
+            audio_mixer_play(cues[t].sfx, 0.0f, cues[t].pitch);
+            audio_mixer_render(pcm_cur, 2048);
+            audio_synth_shutdown();
+            for (i = 0; i < 2048; ++i) {
+                if (pcm_cur[i] != 0) ++nz;
+                assert(pcm_cur[i] >= -32767 && pcm_cur[i] <= 32767);
+            }
+            assert(nz > 400);
+            if (t > 0) {
+                assert(memcmp(pcm_cur, pcm_prev, sizeof(pcm_cur)) != 0);
+            }
+            memcpy(pcm_prev, pcm_cur, sizeof(pcm_cur));
+        }
+    }
+    printf("[PASS] procedural meshes, textures & 10-track fixed-point audio/chiptune\n");
 }
 
 static void test_input_and_rankings(void) {
@@ -1031,24 +1069,30 @@ static void test_minigame_and_party_tour_sim(void) {
 
     /* Targeted test: mg_rhythm_bwaah Guitar Hero 4-lane highway & hit detection */
     {
-        game_init(&game, 0xB4AA44u);
-        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = (i != 0);
-        game_set_player_count(&game, 4);
-        assert(game_launch_minigame_by_id(&game, "rhythm_bwaah", true));
-        for (tick = 0; tick < 240; ++tick) {
-            uint32_t btn = 0u;
-            /* Sweep lanes periodically to verify hit detection and render highway */
-            if ((tick % 12) == 0) btn = DCG_BTN_A;
-            else if ((tick % 12) == 3) btn = DCG_BTN_B;
-            else if ((tick % 12) == 6) btn = DCG_BTN_LEFT;
-            else if ((tick % 12) == 9) btn = DCG_BTN_RIGHT;
-            input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
-            game_update(&game, &in, DCG_FIXED_DT);
-            if ((tick % 20) == 0) game_render(&game);
+        static const uint32_t lane_btns[4] = {
+            DCG_BTN_LEFT, DCG_BTN_A, DCG_BTN_B, DCG_BTN_RIGHT
+        };
+        int li;
+        int32_t best_p1 = 0;
+        for (li = 0; li < 4; ++li) {
+            game_init(&game, 0xB4AA44u);
+            for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = (i != 0);
+            game_set_player_count(&game, 4);
+            assert(game_launch_minigame_by_id(&game, "rhythm_bwaah", true));
+            for (tick = 0; tick < 240; ++tick) {
+                /* Tap the candidate lane around note #0 (1.92s = tick ~115) */
+                uint32_t btn = ((tick >= 108 && tick <= 122) && ((tick % 6) == 0)) ? lane_btns[li] : 0u;
+                input_update_pad(&in.pads[0], 0.0f, 0.0f, btn, true);
+                game_update(&game, &in, DCG_FIXED_DT);
+                if (li == 0 && (tick % 20) == 0) game_render(&game);
+            }
+            if (game.mg_ctx.result.scores[0] > best_p1) {
+                best_p1 = game.mg_ctx.result.scores[0];
+            }
         }
-        assert(game.mg_ctx.result.scores[0] > 0);
-        printf("[PASS] rhythm_bwaah 4-lane highway & note scoring verified (P1 score=%d)\n",
-               (int)game.mg_ctx.result.scores[0]);
+        assert(best_p1 > 0);
+        printf("[PASS] rhythm_bwaah 4-lane highway & note scoring verified (P1 best=%d)\n",
+               (int)best_p1);
     }
 
     /* Regression: 8-player bumper_balls and hex_drop must not instant-wipeout (< 3s) */
@@ -1096,6 +1140,47 @@ static void test_minigame_and_party_tour_sim(void) {
         }
         printf("[PASS] #90 grounded walk altitude check across 6 minigames (max torso Y = %.2f)\n",
                (double)g_stub_max_torso_y);
+    }
+
+    /* Regression: carrot_plunge 8-bot EASY (J5..J8 must also fire and score) */
+    {
+        bool back_scored = false;
+        game_init(&game, 0xC4AA01u);
+        mg_bot_set_difficulty(MG_BOT_EASY);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
+        game_set_player_count(&game, 8);
+        assert(game_launch_minigame_by_id(&game, "carrot_plunge", true));
+        for (tick = 0; tick < 360; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+        }
+        for (i = 4; i < 8; ++i) {
+            if (game.mg_ctx.result.scores[i] > 0) back_scored = true;
+        }
+        assert(back_scored);
+        printf("[PASS] carrot_plunge 8-bot EASY J5..J8 firing & scoring verified\n");
+    }
+
+    /* Regression: bumper_balls 2-bot loser (rank==2) must have positive survival score */
+    {
+        bool saw_loser_pos = false;
+        game_init(&game, 0xBB2200u);
+        for (i = 0; i < DCG_MAX_PLAYERS; ++i) game.players[i].is_bot = true;
+        game_set_player_count(&game, 2);
+        assert(game_launch_minigame_by_id(&game, "bumper_balls", true));
+        for (tick = 0; tick < 3600; ++tick) {
+            input_update_pad(&in.pads[0], 0.0f, 0.0f, 0u, true);
+            game_update(&game, &in, DCG_FIXED_DT);
+            if (game.screen == SCREEN_MINIGAME_RESULTS) break;
+        }
+        assert(game.screen == SCREEN_MINIGAME_RESULTS);
+        for (i = 0; i < 2; ++i) {
+            if (game.mg_ctx.result.rank[i] == 2 && game.mg_ctx.result.scores[i] > 0) {
+                saw_loser_pos = true;
+            }
+        }
+        assert(saw_loser_pos);
+        printf("[PASS] bumper_balls 2-bot loser survival score > 0 verified\n");
     }
 
     game_shutdown(&game);

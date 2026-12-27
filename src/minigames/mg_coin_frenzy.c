@@ -78,7 +78,8 @@ static void cf_init(dcg_minigame_ctx_t *ctx) {
     }
 }
 
-static void cf_bot_input(const cf_state_t *st, int idx, float *out_ax, float *out_az, bool *out_dash) {
+static void cf_bot_input(const cf_state_t *st, int idx, float elapsed,
+                         float *out_ax, float *out_az, bool *out_dash) {
     const cf_player_t *me = &st->p[idx];
     int best = -1;
     float best_val = -1e9f;
@@ -109,7 +110,7 @@ static void cf_bot_input(const cf_state_t *st, int idx, float *out_ax, float *ou
         if (d > 0.2f) {
             *out_ax = dx / d;
             *out_az = dz / d;
-            mg_bot_temper_move(out_ax, out_az, idx, st->erupt_timer + (float)me->coins);
+            mg_bot_temper_move(out_ax, out_az, idx, elapsed);
             if (d > 4.0f && d < 8.5f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.4f) {
                 *out_dash = true;
             }
@@ -167,9 +168,10 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 l->vel.x *= 0.65f;
                 l->vel.z *= 0.65f;
             } else {
+                float drag = expf(-5.0f * dt);
                 l->vel.y = 0.0f;
-                l->vel.x *= (1.0f - 5.0f * dt);
-                l->vel.z *= (1.0f - 5.0f * dt);
+                l->vel.x *= drag;
+                l->vel.z *= drag;
             }
         }
         r = sqrtf(l->pos.x * l->pos.x + l->pos.z * l->pos.z);
@@ -198,7 +200,7 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (p->stun_timer <= 0.0f) {
             if (ctx->players[i].is_bot) {
-                cf_bot_input(st, i, &ax, &az, &dash);
+                cf_bot_input(st, i, ctx->elapsed_time, &ax, &az, &dash);
             } else {
                 const dcg_pad_t *pad = &input->pads[i];
                 ax = pad->axis_x;
@@ -268,6 +270,40 @@ static void cf_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
+    /* Fighter-to-fighter bump & dash knockback */
+    for (i = 0; i < n; ++i) {
+        for (j = i + 1; j < n; ++j) {
+            cf_player_t *pa = &st->p[i];
+            cf_player_t *pb = &st->p[j];
+            float dx = pb->pos.x - pa->pos.x;
+            float dz = pb->pos.z - pa->pos.z;
+            float d2 = dx * dx + dz * dz;
+            float min_d = 0.98f;
+            if (d2 < min_d * min_d && d2 > 0.0001f) {
+                float d = sqrtf(d2);
+                float nx = dx / d;
+                float nz = dz / d;
+                float ov = (min_d - d) * 0.5f;
+                bool a_dash = (pa->dash_timer > 0.0f);
+                bool b_dash = (pb->dash_timer > 0.0f);
+                pa->pos.x -= nx * ov; pa->pos.z -= nz * ov;
+                pb->pos.x += nx * ov; pb->pos.z += nz * ov;
+                if (a_dash && !b_dash) {
+                    pb->vel.x += nx * 9.5f; pb->vel.z += nz * 9.5f;
+                    pb->stun_timer = dcg_maxf(pb->stun_timer, 0.22f);
+                    audio_play_sfx(SFX_HIT_BUMP, 0.6f, 1.15f);
+                } else if (b_dash && !a_dash) {
+                    pa->vel.x -= nx * 9.5f; pa->vel.z -= nz * 9.5f;
+                    pa->stun_timer = dcg_maxf(pa->stun_timer, 0.22f);
+                    audio_play_sfx(SFX_HIT_BUMP, 0.6f, 1.15f);
+                } else {
+                    pa->vel.x -= nx * 3.2f; pa->vel.z -= nz * 3.2f;
+                    pb->vel.x += nx * 3.2f; pb->vel.z += nz * 3.2f;
+                }
+            }
+        }
+    }
+
     for (i = 0; i < n; ++i) {
         ctx->result.scores[i] = st->p[i].coins * 100;
     }
@@ -331,6 +367,15 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
                      vec3_make(1.75f * sc, 1.0f, 1.75f * sc));
         r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 220, 72, 180), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        if (st->chest_pulse > 0.05f) {
+            float ep = 1.0f - st->chest_pulse;
+            float er = dcg_lerpf(1.7f, 4.4f, ep);
+            uint8_t ea = (uint8_t)(210.0f * st->chest_pulse);
+            m = mat4_trs(vec3_make(0.0f, 0.14f, 0.0f), vec3_make(0.0f, -ry * 1.5f, 0.0f),
+                         vec3_make(er, 1.0f, er));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 72, ea), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
         /* Dark wood chest base */
         m = mat4_trs(vec3_make(0.0f, 0.54f * sc, 0.0f), vec3_make(0.0f, ry, 0.0f),
                      vec3_make(1.92f * sc, 1.08f * sc, 1.38f * sc));
@@ -355,6 +400,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         const cf_loot_t *l = &st->loot[i];
         float sh_sc;
         if (!l->active) continue;
+        if (l->life < 1.0f && (((int)(ctx->elapsed_time * 16.0f) + i) & 1)) continue;
         sh_sc = dcg_clampf(1.0f - l->pos.y * 0.12f, 0.35f, 1.0f);
         m = mat4_trs(vec3_make(l->pos.x, 0.025f, l->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.42f * sh_sc, 1.0f, 0.42f * sh_sc));
@@ -368,6 +414,11 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(l->pos, vec3_make(0.0f, ctx->elapsed_time * 5.0f, 0.0f),
                          vec3_make(0.42f, 0.42f, 0.42f));
             r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(255, 64, 142), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            m = mat4_trs(vec3_make(l->pos.x, l->pos.y, l->pos.z),
+                         vec3_make(DCG_PI * 0.35f, ctx->elapsed_time * 4.0f, 0.0f),
+                         vec3_make(0.62f, 1.0f, 0.62f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 72, 180, 185), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         } else {
             m = mat4_trs(l->pos, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.45f, 0.45f, 0.45f));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(44, 38, 48), R3D_TEX_NONE, R3D_FLAG_NONE);

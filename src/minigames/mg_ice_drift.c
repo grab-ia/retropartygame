@@ -46,13 +46,36 @@ typedef struct id_star_t {
     float   respawn;
 } id_star_t;
 
+typedef struct id_fx_t {
+    vec3_t      pos;
+    float       timer;
+    float       max_timer;
+    r3d_color_t color;
+    bool        active;
+} id_fx_t;
+
 typedef struct ice_drift_state_t {
     int         player_count;
     id_player_t players[DCG_MAX_PLAYERS];
     id_orb_t    orbs[ICE_MAX_ORBS];
     id_star_t   stars[ICE_MAX_STARS];
+    id_fx_t     fx[4];
     int32_t     spawn_seq;
 } ice_drift_state_t;
+
+static void id_spawn_fx(ice_drift_state_t *s, vec3_t pos, r3d_color_t color) {
+    int i;
+    for (i = 0; i < 4; ++i) {
+        if (!s->fx[i].active) {
+            s->fx[i].pos = pos;
+            s->fx[i].timer = 0.36f;
+            s->fx[i].max_timer = 0.36f;
+            s->fx[i].color = color;
+            s->fx[i].active = true;
+            return;
+        }
+    }
+}
 
 static void spawn_star(ice_drift_state_t *s, dcg_rng_t *rng, int idx) {
     id_star_t *st = &s->stars[idx];
@@ -119,7 +142,7 @@ static void id_init(dcg_minigame_ctx_t *ctx) {
     }
 }
 
-static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
+static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float elapsed, float dt,
                      float *out_ax, float *out_az, bool *want_dash, bool *want_jump) {
     const id_player_t *me = &s->players[idx];
     *out_ax = 0.0f;
@@ -131,6 +154,7 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
 
     /* Nearest incoming orb check */
     float nearest_orb_d = 99.0f;
+    int nearest_orb = 0;
     vec3_t dodge = vec3_make(0.0f, 0.0f, 0.0f);
     for (int o = 0; o < ICE_MAX_ORBS; o++) {
         float dx = me->pos.x - s->orbs[o].pos.x;
@@ -138,14 +162,17 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
         float d = sqrtf(dx * dx + dz * dz);
         if (d < nearest_orb_d && d > 0.001f) {
             nearest_orb_d = d;
+            nearest_orb = o;
             dodge.x = dx / d;
             dodge.z = dz / d;
         }
     }
 
-    if (nearest_orb_d < 1.85f && me->grounded &&
-        dcg_rng_float(rng) < 0.25f + 0.75f * mg_bot_skill()) {
-        *want_jump = true;
+    if (nearest_orb_d < 1.85f && me->grounded) {
+        int bucket = ((int)(elapsed * 4.0f) + idx * 3 + nearest_orb) % 10;
+        if (bucket < (int)(2.0f + mg_bot_skill() * 8.0f)) {
+            *want_jump = true;
+        }
     }
 
     /* Strong inward safety pull near rim */
@@ -194,7 +221,7 @@ static void ai_think(ice_drift_state_t *s, dcg_rng_t *rng, int idx, float dt,
         *out_az /= len;
     }
     if (r <= ICE_ARENA_R - 2.1f) {
-        mg_bot_temper_move(out_ax, out_az, idx, s->players[idx].ai_rethink);
+        mg_bot_temper_move(out_ax, out_az, idx, elapsed);
     }
 }
 
@@ -205,6 +232,13 @@ static void id_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     int n = s->player_count;
     float progress = dcg_clampf(ctx->elapsed_time / (ctx->duration_limit > 1.0f ? ctx->duration_limit : 40.0f),
                                 0.0f, 1.0f);
+
+    for (int i = 0; i < 4; i++) {
+        if (s->fx[i].active) {
+            s->fx[i].timer -= dt;
+            if (s->fx[i].timer <= 0.0f) s->fx[i].active = false;
+        }
+    }
 
     /* Update stars rotation and respawns */
     for (int i = 0; i < ICE_MAX_STARS; i++) {
@@ -292,7 +326,7 @@ static void id_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         bool want_dash = false, want_jump = false;
 
         if (ctx->players[i].is_bot) {
-            ai_think(s, &ctx->rng, i, dt, &ax, &az, &want_dash, &want_jump);
+            ai_think(s, &ctx->rng, i, ctx->elapsed_time, dt, &ax, &az, &want_dash, &want_jump);
         } else {
             const dcg_pad_t *pad = &input->pads[i];
             ax = pad->axis_x;
@@ -406,6 +440,8 @@ static void id_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             if (!s->stars[k].active) continue;
             if (vec3_dist_xz(p->pos, s->stars[k].pos) < 0.98f && p->pos.y < 1.35f) {
                 p->stars += s->stars[k].value;
+                id_spawn_fx(s, vec3_make(s->stars[k].pos.x, 0.14f, s->stars[k].pos.z),
+                            s->stars[k].value > 1 ? R3D_COLOR_GOLD : R3D_COLOR_CYAN);
                 audio_play_sfx(SFX_PICKUP, 0.58f, s->stars[k].value > 1 ? 1.35f : 1.0f);
                 s->stars[k].active = false;
                 s->stars[k].respawn = dcg_rng_range(&ctx->rng, 0.7f, 1.35f);
@@ -511,7 +547,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     mat4_t m_ice = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                             vec3_make(0.0f, 0.0f, 0.0f),
                             vec3_make(ICE_ARENA_R, 0.35f, ICE_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(205, 240, 255), a->tex_ice, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(205, 240, 255), a->tex_ice, R3D_FLAG_SPECULAR);
 
     mat4_t m_core = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.25f, 0.0f),
@@ -530,7 +566,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                                             sinf(ba) * (ICE_ARENA_R + 0.45f)),
                                   vec3_make(0.0f, (float)i * 0.5f, 0.0f),
                                   vec3_make(0.52f, 1.25f, 0.52f));
-        r3d_draw_mesh(&a->mesh_pillar, &m_pylon, r3d_rgb(172, 236, 255), a->tex_ice, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m_pylon, r3d_rgb(172, 236, 255), a->tex_ice, R3D_FLAG_SPECULAR);
     }
 
     /* Collectible Stars (opaque) */
@@ -576,6 +612,18 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                               vec3_make(0.66f, 1.0f, 0.66f));
         r3d_draw_mesh(&a->mesh_disc, &msh, r3d_rgba(160, 40, 210, 95),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
+    }
+    for (int i = 0; i < 4; i++) {
+        if (s->fx[i].active) {
+            float prog = 1.0f - dcg_clampf(s->fx[i].timer / s->fx[i].max_timer, 0.0f, 1.0f);
+            float sc = dcg_lerpf(0.55f, 1.95f, prog);
+            uint8_t al = (uint8_t)(210.0f * (1.0f - prog));
+            mat4_t mfx = mat4_trs(s->fx[i].pos, vec3_make(0.0f, prog * 5.0f, 0.0f), vec3_make(sc, 1.0f, sc));
+            r3d_draw_mesh(&a->mesh_ring, &mfx,
+                          r3d_rgba(s->fx[i].color.r, s->fx[i].color.g, s->fx[i].color.b, al),
+                          R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
     }
     mat4_t m_aura = mat4_trs(vec3_make(0.0f, 0.14f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.45f, 0.0f),

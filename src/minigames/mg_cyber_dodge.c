@@ -445,7 +445,7 @@ static void cd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 
     /* Orb-to-player collision (Deflect vs Hit) */
-    for (k = 0; k < CD_MAX_ORBS; ++k) {
+    if (st->end_delay <= 0.0f) for (k = 0; k < CD_MAX_ORBS; ++k) {
         cd_orb_t *o = &st->orbs[k];
         if (!o->active) continue;
         for (i = 0; i < n; ++i) {
@@ -620,8 +620,21 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&assets->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
 
+        if (o->overcharge > 0.0f) {
+            float vl = sqrtf(o->vel.x * o->vel.x + o->vel.z * o->vel.z);
+            if (vl > 0.1f) {
+                vec3_t tp = vec3_make(o->pos.x - (o->vel.x / vl) * 0.55f, o->pos.y,
+                                      o->pos.z - (o->vel.z / vl) * 0.55f);
+                m = mat4_trs(tp, vec3_make(0.0f, 0.0f, 0.0f),
+                             vec3_make(CD_ORB_R * 0.8f, CD_ORB_R * 0.8f, CD_ORB_R * 0.8f));
+                r3d_draw_mesh(&assets->mesh_sphere, &m,
+                              r3d_rgba(core_c.r, core_c.g, core_c.b, 110),
+                              R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+            }
+        }
+
         m = mat4_trs(o->pos, vec3_make(0.0f, o->spin, 0.0f),
-                     vec3_make(CD_ORB_R * 2.0f, CD_ORB_R * 2.0f, CD_ORB_R * 2.0f));
+                     vec3_make(CD_ORB_R, CD_ORB_R, CD_ORB_R));
         r3d_draw_mesh(&assets->mesh_sphere, &m, core_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
         m = mat4_trs(o->pos, vec3_make(0.45f, o->spin * 1.4f, 0.0f),
@@ -660,6 +673,13 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
             : 0.0f;
         r3d_draw_fighter_pawn(pl->pos, pl->yaw, bob_off, pl->tilt,
                               c, pl->dash_timer > 0.0f, pl->stun > 0.0f);
+
+        if (pl->shield_cd <= 0.0f && pl->shield_timer <= 0.0f) {
+            m = mat4_trs(vec3_make(pl->pos.x, 0.05f, pl->pos.z),
+                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.72f, 1.0f, 0.72f));
+            r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(72, 232, 255, 115), R3D_TEX_NONE,
+                          R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
 
         if (pl->shield_timer > 0.0f) {
             float k = pl->shield_timer / CD_SHIELD_DUR;

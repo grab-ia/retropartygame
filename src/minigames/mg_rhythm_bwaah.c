@@ -102,14 +102,16 @@ static void rb_plan_bot_note(rb_player_t *p, dcg_rng_t *rng) {
 }
 
 static void rb_build_chart(dcg_minigame_ctx_t *ctx, rb_state_t *st) {
-    float t = 2.0f;
+    /* Exact 125.0 BPM quarter-note grid synced to BGM_TRACK_DISCO_FEVER (0.480s/beat) */
+    const float beat = 0.480f;
+    float t = beat * 4.0f; /* 1.92s */
     float max_t = dcg_maxf(6.0f, ctx->duration_limit - 1.5f);
     int idx = 0;
 
     st->note_count = 0;
     while (idx < RB_MAX_NOTES && t <= max_t) {
         float prog = dcg_clampf(t / dcg_maxf(ctx->duration_limit, 1.0f), 0.0f, 1.0f);
-        float gap = dcg_lerpf(0.84f, 0.54f, prog);
+        float gap = (prog < 0.40f) ? (beat * 2.0f) : beat;
         int pat = idx % 8;
         uint8_t lane;
 
@@ -124,7 +126,7 @@ static void rb_build_chart(dcg_minigame_ctx_t *ctx, rb_state_t *st) {
         } else {
             /* Brief breather every 8 notes */
             lane = (uint8_t)dcg_rng_int(&ctx->rng, 0, RB_LANE_COUNT - 1);
-            gap += 0.24f;
+            gap = beat * 2.0f;
         }
 
         st->notes[idx].hit_time = t;
@@ -194,12 +196,11 @@ static void rb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (st->beat_pulse < 0.0f) st->beat_pulse = 0.0f;
     }
 
-    /* Metronome beat tick & disco pulse when notes cross the Hit Line */
+    /* Disco stage light pulse locked to chart (no out-of-sync tick over 125 BPM Disco BGM) */
     while (st->metronome_idx < st->note_count &&
            ctx->elapsed_time >= st->notes[st->metronome_idx].hit_time) {
         st->last_lane = st->notes[st->metronome_idx].lane;
         st->beat_pulse = 1.0f;
-        audio_play_sfx(SFX_COUNTDOWN_TICK, 0.45f, 0.92f + (float)(st->metronome_idx & 3) * 0.10f);
         st->metronome_idx++;
     }
 
@@ -287,7 +288,8 @@ static void rb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 
     if (ctx->elapsed_time >= ctx->duration_limit ||
-        (st->metronome_idx >= st->note_count && ctx->elapsed_time >= st->notes[st->note_count - 1].hit_time + 1.0f)) {
+        (st->note_count > 0 && st->metronome_idx >= st->note_count &&
+         ctx->elapsed_time >= st->notes[st->note_count - 1].hit_time + 1.0f)) {
         dcg_compute_rankings_count(&ctx->result, n, true);
         audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
@@ -401,12 +403,13 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
                       (p->pose_timer > 0.0f) ? cue_c : r3d_color_lerp(pc, r3d_rgb(40, 40, 60), 0.5f),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
-        /* Combo disco halo */
+        /* Combo disco halo colored by last hit lane */
         if (p->streak >= 3) {
+            r3d_color_t hc = rb_lane_color(p->last_hit_lane);
             m = mat4_trs(vec3_make(p->x, 0.15f, p->z),
                          vec3_make(0.0f, ctx->elapsed_time * 4.0f, 0.0f),
                          vec3_make(1.15f, 1.0f, 1.15f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 200), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(hc.r, hc.g, hc.b, 200), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
 
@@ -428,14 +431,18 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
         const float hit_y = 304.0f;
         const float top_note_y = 66.0f;
         int focus = 0;
-        int ln, ni;
+        int humans = 0;
+        int ln, ni, pi;
 
         for (i = 0; i < n; ++i) {
-            if (!ctx->players[i].is_bot) { focus = i; break; }
+            if (!ctx->players[i].is_bot) {
+                if (humans == 0) focus = i;
+                humans++;
+            }
         }
 
-        /* Highway backdrop & lane dividers */
-        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(10, 8, 26, 206));
+        /* Highway backdrop (translucent so dancers shine behind) & lane dividers */
+        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(10, 8, 26, 164));
         r3d_draw_rect_outline_2d(hx, hy, hw, hh, 2.0f, r3d_rgb(138, 92, 232));
         for (ln = 1; ln < RB_LANE_COUNT; ++ln) {
             r3d_draw_rect_2d(hx + (float)ln * lane_w - 1.0f, hy + 2.0f, 2.0f, hh - 4.0f,
@@ -449,9 +456,20 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
         for (ln = 0; ln < RB_LANE_COUNT; ++ln) {
             float rx = hx + (float)ln * lane_w + 8.0f;
             float ry = hit_y - 13.0f;
-            bool flash = (st->p[focus].lane_flash_timer > 0.0f &&
-                          st->p[focus].last_hit_lane == ln);
+            bool flash = false;
             r3d_color_t lc = rb_lane_color(ln);
+            if (humans > 1) {
+                for (pi = 0; pi < n; ++pi) {
+                    if (!ctx->players[pi].is_bot && st->p[pi].lane_flash_timer > 0.0f &&
+                        st->p[pi].last_hit_lane == ln) {
+                        flash = true;
+                        break;
+                    }
+                }
+            } else {
+                flash = (st->p[focus].lane_flash_timer > 0.0f &&
+                         st->p[focus].last_hit_lane == ln);
+            }
             r3d_draw_rect_2d(rx, ry, 48.0f, 26.0f,
                              flash ? R3D_COLOR_WHITE : r3d_rgba(20, 18, 42, 230));
             r3d_draw_rect_outline_2d(rx, ry, 48.0f, 26.0f, 2.0f, lc);
@@ -459,14 +477,14 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
                                       flash ? R3D_COLOR_BLACK : lc, rb_lane_icon(ln));
         }
 
-        /* Scrolling upcoming notes (LOOKAHEAD = 2.20s down to Hit Line) */
-        for (ni = st->p[focus].next_note; ni < st->note_count; ++ni) {
+        /* Scrolling upcoming notes (multi-human shows all active notes down to -0.10s) */
+        for (ni = (humans > 1) ? 0 : st->p[focus].next_note; ni < st->note_count; ++ni) {
             float dt_n = st->notes[ni].hit_time - ctx->elapsed_time;
             float t_norm, ny, nx;
             r3d_color_t nc;
             int nl;
             if (dt_n > RB_LOOKAHEAD) break;
-            if (dt_n < -RB_MISS_WIN) continue;
+            if (dt_n < ((humans > 1) ? -0.10f : -RB_MISS_WIN)) continue;
             nl = (int)st->notes[ni].lane;
             nc = rb_lane_color(nl);
             t_norm = 1.0f - (dt_n / RB_LOOKAHEAD);
