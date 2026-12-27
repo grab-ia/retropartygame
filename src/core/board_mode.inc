@@ -617,14 +617,23 @@ static int board_cycle_turns(int cur, int dir) {
     return opts[(idx + dir + 3) % 3];
 }
 
+static void board_play_map_bgm(int map_id) {
+    float pitch = (map_id == 1) ? 0.93f : ((map_id == 2) ? 1.03f : 0.97f);
+    audio_play_sfx(SFX_MENU_CONFIRM, 0.0f, pitch);
+}
+
 static void board_relocate_star(void) {
     int tries;
-    int cand = (s_board.star_space + 7) % BOARD_MAIN_SPACES;
-    for (tries = 0; tries < 16; ++tries) {
+    int old_star = s_board.star_space;
+    int cand = (old_star + 7) % BOARD_MAIN_SPACES;
+    for (tries = 0; tries < 24; ++tries) {
         int s = dcg_rng_int(&s_board.rng, 0, BOARD_MAX_SPACES - 1);
-        if (s != s_board.star_space && s_board.nodes[s].kind != BS_TRAP) {
-            int d = board_dist_to_star(s);
-            if (d >= 4 && d <= 16) {
+        if (s != old_star && s_board.nodes[s].kind != BS_TRAP) {
+            int d;
+            s_board.star_space = s;
+            d = board_dist_to_star(old_star);
+            s_board.star_space = old_star;
+            if (d >= 5 && d <= 16) {
                 cand = s;
                 break;
             }
@@ -681,7 +690,8 @@ static void board_start(dcg_game_t *game, int total_turns) {
     snprintf(s_board.toast, sizeof(s_board.toast), "BIENVENUE SUR %s (%dJ) !",
              board_map_name(s_board.map_id), n);
     s_board.toast_color = R3D_COLOR_GOLD;
-    audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.05f);
+    board_play_map_bgm(s_board.map_id);
+    audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.18f);
     platform_set_vmu_status("MODE PLATEAU", 10);
 }
 
@@ -921,8 +931,11 @@ static void board_on_minigame_done(dcg_game_t *game) {
     snprintf(s_board.toast, sizeof(s_board.toast), "TOUR %d / %d - A %s DE JOUER !",
              s_board.turn + 1, s_board.total_turns, game->players[0].name);
     s_board.toast_color = R3D_COLOR_GOLD;
+    board_play_map_bgm(s_board.map_id);
     platform_set_vmu_status("MODE PLATEAU", game->players[0].total_score);
 }
+
+static uint32_t s_board_prev_stick_dir = 0u;
 
 static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
                          uint32_t pressed, uint32_t nav) {
@@ -934,6 +947,10 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         s_board.cur_player = 0;
     }
     cur = s_board.cur_player;
+
+    if (s_board.phase != BP_CHOOSE_DIR) {
+        s_board_prev_stick_dir = 0u;
+    }
 
     if (pressed & DCG_BTN_START) {
         if (s_board.phase == BP_BRIEFING && s_board.phase_timer >= 0.20f) {
@@ -966,14 +983,15 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         } else if (pressed & (DCG_BTN_A | DCG_BTN_B)) {
             if ((pressed & DCG_BTN_B) || game->pause_cursor == 0) {
                 game->paused = false;
+                audio_play_sfx(SFX_MENU_CONFIRM, 0.7f, 1.08f);
             } else {
                 s_board.active = false;
                 s_board.in_board = false;
                 game->paused = false;
                 game->screen = SCREEN_MENU;
                 game->screen_timer = 0.0f;
+                audio_play_sfx(SFX_MENU_CONFIRM, 0.7f, 1.0f);
             }
-            audio_play_sfx(SFX_MENU_CONFIRM, 0.7f, 1.0f);
         }
         return;
     }
@@ -1002,17 +1020,20 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
             s_board_map = (s_board_map + BOARD_COUNT - 1) % BOARD_COUNT;
             board_build_map(s_board_map);
             board_relocate_star();
+            board_play_map_bgm(s_board_map);
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.05f);
         } else if (nav & DCG_BTN_RIGHT) {
             s_board_map = (s_board_map + 1) % BOARD_COUNT;
             board_build_map(s_board_map);
             board_relocate_star();
+            board_play_map_bgm(s_board_map);
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.15f);
         } else if (s_board.phase_timer >= 0.20f && (pressed & DCG_BTN_B)) {
             s_board.active = false;
             s_board.in_board = false;
             game->screen = SCREEN_MENU;
             game->screen_timer = 0.0f;
+            audio_play_sfx(SFX_MENU_CONFIRM, 0.0f, 1.0f);
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 0.9f);
         } else if ((s_board.phase_timer >= 0.20f && (pressed & DCG_BTN_A)) ||
                    (all_bots && s_board.phase_timer >= 1.6f)) {
@@ -1029,7 +1050,8 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
         if (game->players[cur].is_bot) {
             if (s_board.phase_timer >= 0.45f) roll = true;
         } else {
-            if ((input->pads[cur].pressed & DCG_BTN_A) || (pressed & DCG_BTN_A)) {
+            uint32_t p_btns = input->pads[cur].connected ? input->pads[cur].pressed : pressed;
+            if (p_btns & DCG_BTN_A) {
                 roll = true;
             }
         }
@@ -1111,11 +1133,22 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
                 confirm = true;
             }
         } else {
-            if (nav & (DCG_BTN_LEFT | DCG_BTN_RIGHT | DCG_BTN_UP | DCG_BTN_DOWN)) {
+            uint32_t p_btns = input->pads[cur].connected ? input->pads[cur].pressed : pressed;
+            uint32_t p_nav = nav;
+            if (input->pads[cur].connected) {
+                uint32_t sdir = 0u;
+                if (input->pads[cur].axis_x < -0.55f) sdir |= DCG_BTN_LEFT;
+                else if (input->pads[cur].axis_x > 0.55f) sdir |= DCG_BTN_RIGHT;
+                if (input->pads[cur].axis_y < -0.55f) sdir |= DCG_BTN_UP;
+                else if (input->pads[cur].axis_y > 0.55f) sdir |= DCG_BTN_DOWN;
+                p_nav = p_btns | (sdir & ~s_board_prev_stick_dir);
+                s_board_prev_stick_dir = sdir;
+            }
+            if (p_nav & (DCG_BTN_LEFT | DCG_BTN_RIGHT | DCG_BTN_UP | DCG_BTN_DOWN)) {
                 s_board.branch_choice ^= 1;
                 audio_play_sfx(SFX_MENU_MOVE, 0.65f, 1.15f);
             }
-            if ((input->pads[cur].pressed & DCG_BTN_A) || (pressed & DCG_BTN_A)) {
+            if (p_btns & DCG_BTN_A) {
                 confirm = true;
             }
         }
@@ -1147,7 +1180,7 @@ static void board_update(dcg_game_t *game, const dcg_input_t *input, float dt,
                 s_board.phase_timer = 0.0f;
                 snprintf(s_board.toast, sizeof(s_board.toast), "MINI-JEU DE FIN DE TOUR !");
                 s_board.toast_color = R3D_COLOR_GOLD;
-                audio_play_sfx(SFX_COUNTDOWN_GO, 0.85f, 1.0f);
+                audio_play_sfx(SFX_COUNTDOWN_GO, 0.85f, 1.18f);
             } else {
                 s_board.phase = BP_WAIT_ROLL;
                 s_board.phase_timer = 0.0f;
@@ -1176,11 +1209,12 @@ static void board_draw_lite_pawn(const r3d_assets_t *a, vec3_t pos, float yaw, r
     m = mat4_trs(vec3_make(pos.x, pos.y + 0.56f, pos.z), vec3_make(0.0f, yaw, 0.0f),
                  vec3_make(0.95f, 0.95f, 0.95f));
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, col, a->tex_fighter_suit, R3D_FLAG_NONE);
-    m = mat4_trs(vec3_make(pos.x, pos.y + 1.02f, pos.z), vec3_make(0.0f, yaw, 0.0f),
+    m = mat4_trs(vec3_make(pos.x, pos.y + 1.14f, pos.z), vec3_make(0.0f, yaw, 0.0f),
                  vec3_make(0.95f, 0.95f, 0.95f));
     r3d_draw_mesh(&a->mesh_fighter_head, &m, r3d_color_lerp(col, R3D_COLOR_WHITE, 0.2f),
                   a->tex_fighter_suit, R3D_FLAG_NONE);
-    m = mat4_trs(vec3_make(pos.x + sinf(yaw) * 0.20f, pos.y + 1.04f, pos.z + cosf(yaw) * 0.20f),
+    /* mesh_fighter_visor vertices already sit at z=+0.38f local to head */
+    m = mat4_trs(vec3_make(pos.x + sinf(yaw) * 0.01f, pos.y + 1.14f, pos.z + cosf(yaw) * 0.01f),
                  vec3_make(0.0f, yaw, 0.0f), vec3_make(0.95f, 0.95f, 0.95f));
     r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 }
@@ -1263,7 +1297,7 @@ static void board_render(const dcg_game_t *game) {
                   (m_id == 2) ? r3d_rgb(112, 232, 255) : R3D_COLOR_GOLD,
                   R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
-    /* Highlight Golden Star space! */
+    /* Highlight Golden Star space with additive vertical light beam! */
     {
         vec3_t ssp = s_board.nodes[s_board.star_space].pos;
         m = mat4_trs(vec3_make(ssp.x, 0.08f, ssp.z),
@@ -1271,10 +1305,59 @@ static void board_render(const dcg_game_t *game) {
                      vec3_make(1.28f, 1.0f, 1.28f));
         r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 230), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        m = mat4_trs(vec3_make(ssp.x, 2.2f, ssp.z),
+                     vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.72f, 2.2f, 0.72f));
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgba(255, 224, 80, 48), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         m = mat4_trs(vec3_make(ssp.x, 1.92f + sinf(game->global_time * 4.0f) * 0.26f, ssp.z),
                      vec3_make(0.0f, game->global_time * 3.0f, 0.0f),
                      vec3_make(0.88f, 0.88f, 0.88f));
         r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+    }
+
+    /* Low-cost themed atmospheric FX (<= 4 extra draws per board) */
+    if (m_id == 0) {
+        float fr = 15.6f + sinf(game->global_time * 2.0f) * 0.35f;
+        m = mat4_trs(vec3_make(0.0f, -0.58f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(fr, 1.0f, fr));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(190, 240, 255, 110), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        m = mat4_trs(vec3_make(0.0f, 0.9f + sinf(game->global_time * 4.0f) * 0.28f, 0.0f),
+                     vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.42f, 0.55f + sinf(game->global_time * 5.0f) * 0.14f, 0.42f));
+        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(96, 224, 255, 130), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+    } else if (m_id == 1) {
+        int e;
+        float mr = 15.5f + sinf(game->global_time * 3.0f) * 0.24f;
+        m = mat4_trs(vec3_make(0.0f, -0.58f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(mr, 1.0f, mr));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 110, 24, 135), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        for (e = 0; e < 3; ++e) {
+            float ep = fmodf(game->global_time * (0.75f + (float)e * 0.18f) + (float)e * 0.8f, 2.5f);
+            float ea = game->global_time * 0.9f + (float)e * 2.1f;
+            float er = 0.5f + ep * 0.45f;
+            uint8_t al = (uint8_t)(210.0f * (1.0f - ep / 2.5f));
+            m = mat4_trs(vec3_make(cosf(ea) * er, 3.1f + ep, sinf(ea) * er),
+                         vec3_make(0.0f, 0.0f, 0.0f),
+                         vec3_make(0.24f, 0.24f, 0.24f));
+            r3d_draw_mesh(&a->mesh_sphere, &m,
+                          (e & 1) ? r3d_rgba(255, 200, 48, al) : r3d_rgba(255, 110, 28, al),
+                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+        }
+    } else {
+        m = mat4_trs(vec3_make(0.0f, 2.35f, 0.0f),
+                     vec3_make(0.55f, game->global_time * 0.9f, 0.28f),
+                     vec3_make(2.4f, 1.0f, 2.4f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(64, 224, 255, 130), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        m = mat4_trs(vec3_make(0.0f, 2.35f, 0.0f),
+                     vec3_make(-0.48f, -game->global_time * 1.15f, -0.32f),
+                     vec3_make(3.0f, 1.0f, 3.0f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 84, 220, 118), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Animated 3D branch arrows during BP_CHOOSE_DIR */

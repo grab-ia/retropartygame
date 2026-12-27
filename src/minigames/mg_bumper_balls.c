@@ -84,10 +84,6 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             p->pos.z += p->vel.z * dt;
             if (p->pos.y < -7.0f) {
                 p->alive = false;
-                p->elim_time = ctx->elapsed_time;
-                if (p->last_hitter >= 0 && p->last_hitter < n && p->hit_timer > 0.0f) {
-                    st->p[p->last_hitter].kos++;
-                }
             }
             continue;
         }
@@ -99,7 +95,7 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         if (ctx->players[i].is_bot) {
             /* Fight actively across the shrinking island while recovering near the rim */
             float dist_c = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
-            if (dist_c > st->arena_r * 0.68f) {
+            if (dist_c > st->arena_r * 0.68f && dist_c > 0.001f) {
                 ax = -p->pos.x / dist_c;
                 az = -p->pos.z / dist_c;
             } else {
@@ -121,7 +117,7 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                         ax = dx / d;
                         az = dz / d;
                         if (d < 4.2f && dist_c < st->arena_r * 0.65f && p->boost_cd <= 0.0f &&
-                            dcg_rng_float(&ctx->rng) < mg_bot_action_chance()) {
+                            dcg_rng_float(&ctx->rng) < mg_bot_action_chance() * 0.08f) {
                             boost = true;
                         }
                         mg_bot_temper_move(&ax, &az, i, ctx->elapsed_time);
@@ -152,10 +148,13 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
 
         /* High-momentum rolling physics with speed cap to prevent multi-bounce tunneling */
-        p->vel.x += ax * 17.5f * dt;
-        p->vel.z += az * 17.5f * dt;
-        p->vel.x *= (1.0f - 2.2f * dt);
-        p->vel.z *= (1.0f - 2.2f * dt);
+        {
+            float damp = expf(-2.2f * dt);
+            p->vel.x += ax * 17.5f * dt;
+            p->vel.z += az * 17.5f * dt;
+            p->vel.x *= damp;
+            p->vel.z *= damp;
+        }
         {
             float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
             if (spd > 16.0f) {
@@ -174,6 +173,11 @@ static void bb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         r = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
         if (r > st->arena_r + 0.15f) {
             p->falling = true;
+            p->elim_time = ctx->elapsed_time;
+            if (p->last_hitter >= 0 && p->last_hitter < n && p->hit_timer > 0.0f) {
+                st->p[p->last_hitter].kos++;
+            }
+            p->last_hitter = -1;
             p->vel.y = 2.0f;
             audio_play_sfx(SFX_FALL_OUT, 0.8f, 1.0f);
         }

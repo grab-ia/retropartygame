@@ -145,7 +145,7 @@ static void mb_init(dcg_minigame_ctx_t *ctx) {
     mb_spawn_meteor(ctx, st);
 }
 
-static void mb_bot_input(const mb_state_t *st, int idx,
+static void mb_bot_input(const mb_state_t *st, int idx, float elapsed,
                          float *out_ax, float *out_az, bool *out_dash) {
     const mb_player_t *me = &st->p[idx];
     float fx = 0.0f, fz = 0.0f;
@@ -183,7 +183,7 @@ static void mb_bot_input(const mb_state_t *st, int idx,
 
     /* Stay away from arena rim */
     r = sqrtf(me->pos.x * me->pos.x + me->pos.z * me->pos.z);
-    if (r > MB_ARENA_R - 2.6f) {
+    if (r > MB_ARENA_R - 2.6f && r > 0.01f) {
         float pull = (r - (MB_ARENA_R - 2.6f)) * 2.2f;
         fx -= (me->pos.x / r) * pull;
         fz -= (me->pos.z / r) * pull;
@@ -220,7 +220,7 @@ static void mb_bot_input(const mb_state_t *st, int idx,
         if (len > 0.05f) {
             *out_ax = fx / len;
             *out_az = fz / len;
-            mg_bot_temper_move(out_ax, out_az, idx, st->spawn_timer + (float)me->crystals);
+            mg_bot_temper_move(out_ax, out_az, idx, elapsed);
             if (imminent && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.35f) {
                 *out_dash = true;
             }
@@ -233,50 +233,52 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     int n = ctx->player_count;
     int i, j, alive_cnt = 0;
 
-    /* Spawn meteors at accelerating cadence */
-    st->spawn_timer -= dt;
-    if (st->spawn_timer <= 0.0f) {
-        mb_spawn_meteor(ctx, st);
-        if (ctx->elapsed_time > 18.0f && dcg_rng_int(&ctx->rng, 0, 2) == 0) {
+    if (!st->finishing) {
+        /* Spawn meteors at accelerating cadence */
+        st->spawn_timer -= dt;
+        if (st->spawn_timer <= 0.0f) {
             mb_spawn_meteor(ctx, st);
-        }
-        st->spawn_timer = dcg_clampf(0.85f - ctx->elapsed_time * 0.011f, 0.36f, 0.85f);
-    }
-
-    /* Update meteors and handle impacts */
-    for (i = 0; i < MB_MAX_METEORS; ++i) {
-        mb_meteor_t *mt = &st->meteors[i];
-        if (!mt->active) continue;
-        mt->timer += dt;
-        if (mt->timer >= mt->warn_dur) {
-            mt->active = false;
-            mb_spawn_wave(st, mt->x, mt->z, mt->radius);
-            audio_play_sfx(SFX_HIT_BUMP, 0.85f, 0.72f);
-
-            if (dcg_rng_int(&ctx->rng, 0, 2) == 0) {
-                mb_spawn_crystal(st, mt->x, mt->z);
+            if (ctx->elapsed_time > 18.0f && dcg_rng_int(&ctx->rng, 0, 2) == 0) {
+                mb_spawn_meteor(ctx, st);
             }
+            st->spawn_timer = dcg_clampf(0.85f - ctx->elapsed_time * 0.011f, 0.36f, 0.85f);
+        }
 
-            for (j = 0; j < n; ++j) {
-                mb_player_t *p = &st->p[j];
-                float dx, dz, d;
-                if (!p->alive || p->falling || p->invuln_timer > 0.0f) continue;
-                dx = p->pos.x - mt->x;
-                dz = p->pos.z - mt->z;
-                d = sqrtf(dx * dx + dz * dz);
-                if (d < mt->radius + 0.35f) {
-                    float nx = (d > 0.05f) ? (dx / d) : 1.0f;
-                    float nz = (d > 0.05f) ? (dz / d) : 0.0f;
-                    p->vel.x += nx * 13.5f;
-                    p->vel.z += nz * 13.5f;
-                    p->stun_timer = 0.65f;
-                    p->invuln_timer = 1.25f;
-                    p->lives -= 1;
-                    audio_play_sfx(SFX_BUZZER_FAIL, 0.75f, 1.05f);
-                    if (p->lives <= 0) {
-                        p->falling = true;
-                        p->vel.y = 4.0f;
-                        audio_play_sfx(SFX_FALL_OUT, 0.8f, 1.0f);
+        /* Update meteors and handle impacts */
+        for (i = 0; i < MB_MAX_METEORS; ++i) {
+            mb_meteor_t *mt = &st->meteors[i];
+            if (!mt->active) continue;
+            mt->timer += dt;
+            if (mt->timer >= mt->warn_dur) {
+                mt->active = false;
+                mb_spawn_wave(st, mt->x, mt->z, mt->radius);
+                audio_play_sfx(SFX_HIT_BUMP, 0.85f, 0.72f);
+
+                if (dcg_rng_int(&ctx->rng, 0, 2) == 0) {
+                    mb_spawn_crystal(st, mt->x, mt->z);
+                }
+
+                for (j = 0; j < n; ++j) {
+                    mb_player_t *p = &st->p[j];
+                    float dx, dz, d;
+                    if (!p->alive || p->falling || p->invuln_timer > 0.0f) continue;
+                    dx = p->pos.x - mt->x;
+                    dz = p->pos.z - mt->z;
+                    d = sqrtf(dx * dx + dz * dz);
+                    if (d < mt->radius + 0.35f) {
+                        float nx = (d > 0.05f) ? (dx / d) : 1.0f;
+                        float nz = (d > 0.05f) ? (dz / d) : 0.0f;
+                        p->vel.x += nx * 13.5f;
+                        p->vel.z += nz * 13.5f;
+                        p->stun_timer = 0.65f;
+                        p->invuln_timer = 1.25f;
+                        p->lives -= 1;
+                        audio_play_sfx(SFX_BUZZER_FAIL, 0.75f, 1.05f);
+                        if (p->lives <= 0) {
+                            p->falling = true;
+                            p->vel.y = 4.0f;
+                            audio_play_sfx(SFX_FALL_OUT, 0.8f, 1.0f);
+                        }
                     }
                 }
             }
@@ -325,11 +327,12 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             continue;
         }
 
+        if (st->finishing) continue;
         p->survive_time = ctx->elapsed_time;
 
         if (p->stun_timer <= 0.0f) {
             if (ctx->players[i].is_bot) {
-                mb_bot_input(st, i, &ax, &az, &want_dash);
+                mb_bot_input(st, i, ctx->elapsed_time, &ax, &az, &want_dash);
             } else {
                 const dcg_pad_t *pad = &input->pads[i];
                 ax = pad->axis_x;
@@ -348,7 +351,7 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     az /= len;
                 }
                 if (len > 0.15f) {
-                    p->yaw = dcg_lerp_angle(p->yaw, atan2f(ax, az), 12.0f * dt);
+                    p->yaw = dcg_lerp_angle(p->yaw, atan2f(ax, az), dcg_clampf(12.0f * dt, 0.0f, 1.0f));
                 }
             }
 
@@ -408,6 +411,26 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
+    /* Soft fighter-to-fighter bump separation */
+    if (!st->finishing) for (i = 0; i < n; ++i) {
+        if (!st->p[i].alive || st->p[i].falling) continue;
+        for (j = i + 1; j < n; ++j) {
+            float dx, dz, d;
+            if (!st->p[j].alive || st->p[j].falling) continue;
+            dx = st->p[j].pos.x - st->p[i].pos.x;
+            dz = st->p[j].pos.z - st->p[i].pos.z;
+            d = sqrtf(dx * dx + dz * dz);
+            if (d < 0.96f && d > 0.001f) {
+                float push = (0.96f - d) * 0.5f;
+                float nx = dx / d, nz = dz / d;
+                st->p[i].pos.x -= nx * push;
+                st->p[i].pos.z -= nz * push;
+                st->p[j].pos.x += nx * push;
+                st->p[j].pos.z += nz * push;
+            }
+        }
+    }
+
     for (i = 0; i < n; ++i) {
         if (st->p[i].alive && !st->p[i].falling) ++alive_cnt;
     }
@@ -423,7 +446,7 @@ static void mb_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             for (i = 0; i < n; ++i) {
                 int32_t alive_bonus = (st->p[i].alive && !st->p[i].falling) ? 2500 : 0;
                 ctx->result.scores[i] = (int32_t)(st->p[i].survive_time * 100.0f) +
-                                        alive_bonus + st->p[i].lives * 200 + st->p[i].crystals * 250;
+                                         alive_bonus + st->p[i].lives * 200 + st->p[i].crystals * 250;
             }
             dcg_compute_rankings_count(&ctx->result, n, true);
             ctx->result.finished = true;
@@ -487,7 +510,7 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(142, 118, 138), a->tex_metal, R3D_FLAG_NONE);
     }
 
-    /* Meteor target warnings + falling boulders */
+    /* Meteor target warnings + falling boulders + fiery additive tail cones */
     for (i = 0; i < MB_MAX_METEORS; ++i) {
         const mb_meteor_t *mt = &st->meteors[i];
         float frac, fall_y, inner_r;
@@ -509,12 +532,17 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 130, 48, (uint8_t)(60 + (int)(frac * 120.0f))),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
-        /* Falling meteor boulder */
+        /* Falling meteor boulder + additive fiery tail cone */
         fall_y = (1.0f - frac) * 16.0f + 0.55f;
         m = mat4_trs(vec3_make(mt->x, fall_y, mt->z),
                      vec3_make(ctx->elapsed_time * 5.0f + (float)i, ctx->elapsed_time * 3.5f, 0.0f),
                      vec3_make(0.75f, 0.75f, 0.75f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(240, 128, 64), a->tex_stone, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(mt->x, fall_y + 1.45f, mt->z),
+                     vec3_make(0.0f, ctx->elapsed_time * 4.0f, 0.0f),
+                     vec3_make(0.68f, 1.55f, 0.68f));
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgba(255, 156, 48, 175), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Impact shockwaves */
@@ -533,12 +561,16 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Bonus energy crystals */
+    /* Bonus energy crystals + golden floor glow discs */
     for (i = 0; i < MB_MAX_CRYSTALS; ++i) {
         const mb_crystal_t *c = &st->crystals[i];
         float cy;
         if (!c->active) continue;
         cy = 0.65f + sinf(ctx->elapsed_time * 4.5f + (float)i) * 0.16f;
+        m = mat4_trs(vec3_make(c->x, 0.04f, c->z), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.62f, 1.0f, 0.62f));
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 210, 64, 130), R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         m = mat4_trs(vec3_make(c->x, cy, c->z),
                      vec3_make(0.0f, ctx->elapsed_time * 3.2f + (float)i, 0.0f),
                      vec3_make(0.45f, 0.45f, 0.45f));
@@ -548,15 +580,19 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
     /* Fighters */
     for (i = 0; i < n; ++i) {
         const mb_player_t *p = &st->p[i];
+        r3d_color_t col = ctx->players[i].color;
         float spd, bob, tilt;
         if (!p->alive) continue;
+        if (p->invuln_timer > 0.0f && (((int)(ctx->elapsed_time * 16.0f) & 1) != 0)) {
+            col = r3d_color_lerp(col, R3D_COLOR_WHITE, 0.65f);
+        }
         spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         bob = p->falling
                   ? 0.0f
                   : dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
         tilt = p->falling ? 0.85f : dcg_clampf(spd * 0.022f, 0.0f, 0.22f);
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
-                              ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
+                              col, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
     }
 
     /* HUD */

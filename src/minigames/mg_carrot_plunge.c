@@ -50,14 +50,35 @@ typedef struct cp_player_t {
     int32_t score;
 } cp_player_t;
 
+#define CP_MAX_FX       4
+
+typedef struct cp_fx_t {
+    vec3_t      pos;
+    float       life;
+    r3d_color_t col;
+} cp_fx_t;
+
 typedef struct cp_state_t {
     cp_player_t  p[DCG_MAX_PLAYERS];
     cp_target_t  targets[CP_MAX_TARGETS];
     cp_plunger_t plungers[CP_MAX_PLUNGERS];
+    cp_fx_t      fx[CP_MAX_FX];
     float        spawn_timer;
     float        finish_timer;
     bool         finishing;
 } cp_state_t;
+
+static void cp_spawn_fx(cp_state_t *st, vec3_t pos, r3d_color_t col) {
+    int i, slot = 0;
+    float min_l = 1e9f;
+    for (i = 0; i < CP_MAX_FX; ++i) {
+        if (st->fx[i].life <= 0.0f) { slot = i; break; }
+        if (st->fx[i].life < min_l) { min_l = st->fx[i].life; slot = i; }
+    }
+    st->fx[slot].pos = pos;
+    st->fx[slot].life = 0.35f;
+    st->fx[slot].col = col;
+}
 
 static void cp_spawn_target(dcg_minigame_ctx_t *ctx, cp_state_t *st) {
     int i;
@@ -123,7 +144,7 @@ static void cp_init(dcg_minigame_ctx_t *ctx) {
     }
 }
 
-static void cp_bot_input(const cp_state_t *st, int idx,
+static void cp_bot_input(const cp_state_t *st, int idx, float elapsed,
                          float *out_ax, float *out_az, bool *out_fire, bool *out_dash) {
     const cp_player_t *me = &st->p[idx];
     int best = -1;
@@ -160,9 +181,9 @@ static void cp_bot_input(const cp_state_t *st, int idx,
             float fz = cosf(me->yaw);
             *out_ax = dir_x;
             *out_az = dir_z;
-            mg_bot_temper_move(out_ax, out_az, idx, st->spawn_timer + (float)me->hits);
+            mg_bot_temper_move(out_ax, out_az, idx, elapsed);
             if (dist < 10.5f && (fx * dir_x + fz * dir_z) > (0.94f - 0.08f * mg_bot_skill())) {
-                *out_fire = (((int)(me->fire_cd * 100.0f) + idx) % 10) < (int)(2 + mg_bot_skill() * 8);
+                *out_fire = (((int)(elapsed * 5.0f) + idx * 3) % 10) < (int)(2.0f + mg_bot_skill() * 8.0f);
             }
             if (dist > 7.5f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.4f) {
                 *out_dash = true;
@@ -182,6 +203,10 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             ctx->result.finished = true;
         }
         return;
+    }
+
+    for (i = 0; i < CP_MAX_FX; ++i) {
+        if (st->fx[i].life > 0.0f) st->fx[i].life = dcg_maxf(0.0f, st->fx[i].life - dt);
     }
 
     /* Spawn & animate Lapin-Cibles */
@@ -225,7 +250,7 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (p->stun_timer <= 0.0f) {
             if (ctx->players[i].is_bot) {
-                cp_bot_input(st, i, &ax, &az, &fire, &dash);
+                cp_bot_input(st, i, ctx->elapsed_time, &ax, &az, &fire, &dash);
             } else {
                 const dcg_pad_t *pad = &input->pads[i];
                 ax = pad->axis_x;
@@ -274,6 +299,23 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
+    /* Soft fighter separation */
+    for (i = 0; i < n; ++i) {
+        for (j = i + 1; j < n; ++j) {
+            float dx = st->p[j].pos.x - st->p[i].pos.x;
+            float dz = st->p[j].pos.z - st->p[i].pos.z;
+            float d = sqrtf(dx * dx + dz * dz);
+            if (d < 0.96f && d > 0.001f) {
+                float push = (0.96f - d) * 0.5f;
+                float nx = dx / d, nz = dz / d;
+                st->p[i].pos.x -= nx * push;
+                st->p[i].pos.z -= nz * push;
+                st->p[j].pos.x += nx * push;
+                st->p[j].pos.z += nz * push;
+            }
+        }
+    }
+
     /* Update flying plungers & collisions */
     for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
         cp_plunger_t *pl = &st->plungers[i];
@@ -303,6 +345,7 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     if (owner->score < 0) owner->score = 0;
                     owner->combo = 0;
                     owner->stun_timer = 0.70f;
+                    cp_spawn_fx(st, vec3_make(t->pos.x, 0.35f, t->pos.z), r3d_rgb(255, 88, 36));
                     audio_play_sfx(SFX_BUZZER_FAIL, 0.8f, 0.9f);
                 } else {
                     int base = (t->kind == CP_TGT_GOLD) ? 300 : 100;
@@ -311,6 +354,8 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                     owner->combo_timer = 3.0f;
                     owner->hits++;
                     owner->score += base * owner->combo;
+                    cp_spawn_fx(st, vec3_make(t->pos.x, 0.35f, t->pos.z),
+                                (t->kind == CP_TGT_GOLD) ? R3D_COLOR_GOLD : r3d_rgb(255, 118, 210));
                     audio_play_sfx(SFX_PICKUP, 0.8f, 0.95f + (float)owner->combo * 0.12f);
                 }
                 break;
@@ -328,6 +373,7 @@ static void cp_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             if (dx * dx + dz * dz < 0.85f) {
                 rp->stun_timer = 0.65f;
                 st->p[pl->owner].score += 50;
+                cp_spawn_fx(st, vec3_make(rp->pos.x, 0.45f, rp->pos.z), r3d_rgb(255, 224, 68));
                 pl->active = false;
                 audio_play_sfx(SFX_HIT_BUMP, 0.75f, 1.3f);
                 break;
@@ -528,6 +574,9 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
         } else {
             bc = r3d_rgb(248, 244, 252);
         }
+        if (t->life < 0.8f && (((int)(ctx->elapsed_time * 14.0f) & 1) == 0)) {
+            continue;
+        }
         /* Ground drop shadow */
         m = mat4_trs(vec3_make(t->pos.x, 0.025f, t->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.55f * h, 1.0f, 0.55f * h));
@@ -545,6 +594,20 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0.0f, 0.0f, 0.0f), vec3_make(pulse, pulse, pulse));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 88, 36), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
+    }
+
+    /* Hit-burst additive FX rings */
+    for (i = 0; i < CP_MAX_FX; ++i) {
+        const cp_fx_t *f = &st->fx[i];
+        float k, sc;
+        if (f->life <= 0.0f) continue;
+        k = 1.0f - f->life / 0.35f;
+        sc = 0.4f + k * 1.4f;
+        m = mat4_trs(f->pos, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(sc, 1.0f, sc));
+        r3d_draw_mesh(&a->mesh_ring, &m,
+                      r3d_rgba(f->col.r, f->col.g, f->col.b, (uint8_t)(220.0f * (1.0f - k))),
+                      R3D_TEX_NONE,
+                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Flying 3D Plungers (wide red suction cup leading forward + wooden handle behind) */

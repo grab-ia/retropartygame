@@ -124,7 +124,7 @@ void mg_bot_temper_move(float *ax, float *az, int idx, float t) {
     if (g_bot_diff == MG_BOT_EASY) {
         float h = sinf(t * 2.3f + (float)idx * 1.9f);
         float mult = (h > 0.55f) ? 0.25f : 0.62f;
-        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.22f;
+        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.22f * dcg_minf(len, 1.0f);
         if (len > 0.02f) {
             float px = -z / len;
             float pz =  x / len;
@@ -138,7 +138,7 @@ void mg_bot_temper_move(float *ax, float *az, int idx, float t) {
             z *= sc;
         }
     } else if (g_bot_diff == MG_BOT_NORMAL) {
-        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.09f;
+        float w = sinf(t * 1.7f + (float)idx * 2.7f) * 0.09f * dcg_minf(len, 1.0f);
         if (len > 0.02f) {
             float px = -z / len;
             float pz =  x / len;

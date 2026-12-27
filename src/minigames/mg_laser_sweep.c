@@ -409,8 +409,8 @@ static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         dist_center = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
 
-        /* Floor contact (while inside deck radius) */
-        if (dist_center <= LS_ARENA_R && p->pos.y <= 0.0f && p->vel.y <= 0.0f) {
+        /* Floor contact (while inside deck radius and near surface) */
+        if (dist_center <= LS_ARENA_R && p->pos.y <= 0.0f && p->pos.y >= -0.32f && p->vel.y <= 0.0f) {
             p->pos.y = 0.0f;
             p->vel.y = 0.0f;
             p->grounded = true;
@@ -431,20 +431,22 @@ static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             }
         }
 
-        /* Rim nudge vs fall-off elimination */
-        if (dist_center > LS_ARENA_R + 0.35f || p->pos.y < -3.5f) {
-            if (p->pos.y < -3.5f) {
-                p->alive = false;
-                p->elim_time = ctx->elapsed_time;
-                audio_play_sfx(SFX_FALL_OUT, 0.85f, 0.9f);
-                continue;
-            }
+        /* Fall-off elimination */
+        if (p->pos.y < -3.5f) {
+            p->alive = false;
+            p->elim_time = ctx->elapsed_time;
+            audio_play_sfx(SFX_FALL_OUT, 0.85f, 0.9f);
+            continue;
         }
 
         {
             float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
             p->bob = fmodf(p->bob + spd * dt * 1.4f, DCG_TAU);
             p->tilt = (p->dash_timer > 0.0f) ? 0.35f : dcg_clampf(spd * 0.03f, 0.0f, 0.25f);
+        }
+
+        if (st->end_delay > 0.0f) {
+            continue;
         }
 
         /* Check laser beam hits & clean jump bonuses */
@@ -491,7 +493,7 @@ static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
     }
 
-    /* Player-vs-player dash & bump collisions */
+    /* Player-vs-player dash & bump collisions (symmetric mutual dash) */
     for (i = 0; i < n; ++i) {
         if (!st->players[i].alive) continue;
         for (j = i + 1; j < n; ++j) {
@@ -509,19 +511,25 @@ static void ls_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 float nx = diff.x / d;
                 float nz = diff.z / d;
                 float push = (min_d - d) * 0.5f;
+                bool a_dash = (a->dash_timer > 0.0f);
+                bool c_dash = (c->dash_timer > 0.0f);
                 a->pos.x -= nx * push;
                 a->pos.z -= nz * push;
                 c->pos.x += nx * push;
                 c->pos.z += nz * push;
 
-                if (a->dash_timer > 0.0f && c->stun <= 0.0f) {
+                if (a_dash && c_dash) {
+                    a->vel.x -= nx * 7.0f; a->vel.z -= nz * 7.0f;
+                    c->vel.x += nx * 7.0f; c->vel.z += nz * 7.0f;
+                    audio_play_sfx(SFX_HIT_BUMP, 0.72f, 1.25f);
+                } else if (a_dash && c->stun <= 0.0f) {
                     c->vel.x += nx * 9.5f;
                     c->vel.z += nz * 9.5f;
                     c->vel.y = 3.2f;
                     c->stun = 0.35f;
                     a->bumps++;
                     audio_play_sfx(SFX_HIT_BUMP, 0.7f, 1.15f);
-                } else if (c->dash_timer > 0.0f && a->stun <= 0.0f) {
+                } else if (c_dash && a->stun <= 0.0f) {
                     a->vel.x -= nx * 9.5f;
                     a->vel.z -= nz * 9.5f;
                     a->vel.y = 3.2f;
@@ -570,7 +578,7 @@ static void ls_render_beam(const r3d_assets_t *assets, const ls_beam_t *bm,
                   R3D_FLAG_UNLIT | (preview ? (R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE) : R3D_FLAG_NONE));
 
     if (!preview) {
-        /* Translucent outer energy sheath + glowing emitter tip */
+        /* Translucent outer energy sheath + glowing emitter tip + additive flare */
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, center_z),
                                    mat4_scale(0.32f, 0.32f, len)));
         r3d_draw_mesh(&assets->mesh_cube, &m, glow_col, R3D_TEX_NONE,
@@ -579,6 +587,10 @@ static void ls_render_beam(const r3d_assets_t *assets, const ls_beam_t *bm,
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, LS_ARENA_R + 0.05f),
                                    mat4_scale(0.34f, 0.34f, 0.34f)));
         r3d_draw_mesh(&assets->mesh_sphere, &m, core_col, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, LS_ARENA_R + 0.05f),
+                                   mat4_scale(0.68f, 0.68f, 0.68f)));
+        r3d_draw_mesh(&assets->mesh_sphere, &m, r3d_rgba(core_col.r, core_col.g, core_col.b, 130),
+                      R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 }
 

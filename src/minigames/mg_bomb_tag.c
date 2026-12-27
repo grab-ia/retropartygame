@@ -128,7 +128,7 @@ static void bt_bot_think(const bt_state_t *st, int idx, int n, dcg_rng_t *rng,
         if (best_t >= 0) {
             dx = st->p[best_t].pos.x - me->pos.x;
             dz = st->p[best_t].pos.z - me->pos.z;
-            if (best_d < 3.4f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.16f * mg_bot_action_chance()) {
+            if (best_d < 3.4f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.13f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         }
@@ -146,7 +146,7 @@ static void bt_bot_think(const bt_state_t *st, int idx, int n, dcg_rng_t *rng,
         if (nearest_b >= 0 && min_bd < 8.5f) {
             dx = me->pos.x - st->p[nearest_b].pos.x;
             dz = me->pos.z - st->p[nearest_b].pos.z;
-            if (min_bd < 2.6f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.12f * mg_bot_action_chance()) {
+            if (min_bd < 2.6f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < 0.09f * mg_bot_action_chance()) {
                 *out_dash = true;
             }
         } else {
@@ -194,7 +194,9 @@ static void bt_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         float speed_mult = player_has_bomb(st, i) ? 1.18f : 1.0f;
 
         if (!p->alive) continue;
-        p->survive_time = ctx->elapsed_time;
+        if (!st->finishing) {
+            p->survive_time = ctx->elapsed_time;
+        }
 
         if (p->dash_timer > 0.0f)  p->dash_timer -= dt;
         if (p->dash_cd > 0.0f)     p->dash_cd -= dt;
@@ -286,20 +288,22 @@ static void bt_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 pb->vel.x += nx * 6.5f; pb->vel.z += nz * 6.5f;
                 pa->vel.x -= nx * 6.5f; pa->vel.z -= nz * 6.5f;
 
-                for (b = 0; b < BOMB_MAX_CNT; ++b) {
-                    if (!st->bombs[b].active || st->bombs[b].exploding) continue;
-                    if (st->bombs[b].carrier == i && !player_has_bomb(st, j) && pb->pass_immune <= 0.0f) {
-                        st->bombs[b].carrier = j;
-                        pa->pass_immune = 0.65f;
-                        pa->passes += 1;
-                        audio_play_sfx(SFX_HIT_BUMP, 0.8f, 1.3f);
-                        break;
-                    } else if (st->bombs[b].carrier == j && !player_has_bomb(st, i) && pa->pass_immune <= 0.0f) {
-                        st->bombs[b].carrier = i;
-                        pb->pass_immune = 0.65f;
-                        pb->passes += 1;
-                        audio_play_sfx(SFX_HIT_BUMP, 0.8f, 1.3f);
-                        break;
+                if (!st->finishing) {
+                    for (b = 0; b < BOMB_MAX_CNT; ++b) {
+                        if (!st->bombs[b].active || st->bombs[b].exploding) continue;
+                        if (st->bombs[b].carrier == i && !player_has_bomb(st, j) && pb->pass_immune <= 0.0f) {
+                            st->bombs[b].carrier = j;
+                            pa->pass_immune = 0.65f;
+                            pa->passes += 1;
+                            audio_play_sfx(SFX_HIT_BUMP, 0.8f, 1.3f);
+                            break;
+                        } else if (st->bombs[b].carrier == j && !player_has_bomb(st, i) && pa->pass_immune <= 0.0f) {
+                            st->bombs[b].carrier = i;
+                            pb->pass_immune = 0.65f;
+                            pb->passes += 1;
+                            audio_play_sfx(SFX_HIT_BUMP, 0.8f, 1.3f);
+                            break;
+                        }
                     }
                 }
             }
@@ -322,12 +326,14 @@ static void bt_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 for (k = 0; k < BOMB_MAX_CNT; ++k) {
                     if (st->bombs[k].active && !st->bombs[k].exploding) ++active_bombs;
                 }
-                if (active_bombs < want_bombs) {
+                if (!st->finishing && active_bombs < want_bombs) {
                     assign_bomb_random(st, b, n, &ctx->rng);
                 }
             }
             continue;
         }
+
+        if (st->finishing) continue;
 
         if (!st->p[bm->carrier].alive) {
             assign_bomb_random(st, b, n, &ctx->rng);
@@ -352,6 +358,14 @@ static void bt_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             bm->blast_pos = st->p[victim].pos;
             audio_play_sfx(SFX_FALL_OUT, 0.9f, 0.8f);
             alive = count_alive(st, n);
+            if (alive <= 2) {
+                int k;
+                for (k = 0; k < BOMB_MAX_CNT; ++k) {
+                    if (k != b && st->bombs[k].active && !st->bombs[k].exploding) {
+                        st->bombs[k].active = false;
+                    }
+                }
+            }
         }
     }
 
@@ -449,11 +463,30 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
 
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, tilt,
                               ctx->players[i].color, p->dash_timer > 0.0f, false);
-        if (has_b) {
-            m = mat4_trs(vec3_make(p->pos.x, 0.06f, p->pos.z), vec3_make(0, ctx->elapsed_time * 6.0f, 0),
-                         vec3_make(1.1f, 1.0f, 1.1f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 56, 48, 220), R3D_TEX_NONE,
+        if (p->pass_immune > 0.0f) {
+            m = mat4_trs(vec3_make(p->pos.x, 0.45f, p->pos.z),
+                         vec3_make(0.0f, -ctx->elapsed_time * 5.0f, 0.0f),
+                         vec3_make(0.85f, 1.0f, 0.85f));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 96, 175), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
+        if (has_b) {
+            float fuse_frac = 1.0f;
+            for (b = 0; b < BOMB_MAX_CNT; ++b) {
+                if (st->bombs[b].active && !st->bombs[b].exploding && st->bombs[b].carrier == i &&
+                    st->bombs[b].max_fuse > 0.01f) {
+                    fuse_frac = dcg_clampf(st->bombs[b].fuse / st->bombs[b].max_fuse, 0.0f, 1.0f);
+                    break;
+                }
+            }
+            {
+                float rsc = 0.68f + 0.65f * fuse_frac;
+                m = mat4_trs(vec3_make(p->pos.x, 0.06f, p->pos.z),
+                             vec3_make(0, ctx->elapsed_time * (6.0f + (1.0f - fuse_frac) * 10.0f), 0),
+                             vec3_make(rsc, 1.0f, rsc));
+                r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 56, 48, 220), R3D_TEX_NONE,
+                              R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+            }
         }
     }
 

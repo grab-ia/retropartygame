@@ -165,7 +165,8 @@ static void hd_bot_input(const dcg_minigame_ctx_t *ctx, const hd_state_t *st, in
             mg_bot_temper_move(out_ax, out_az, idx, ctx->elapsed_time);
             /* Jump over missing tile directly ahead */
             if (me->grounded && hd_tile_at(st, me->pos.x + dir_x * 1.45f, me->pos.z + dir_z * 1.45f) < 0) {
-                if (mg_bot_skill() > 0.45f || (((int)(ctx->elapsed_time * 3.0f) + idx) % 10) < 7) {
+                int thresh = (mg_bot_skill() > 0.80f) ? 10 : ((mg_bot_skill() > 0.50f) ? 7 : 5);
+                if ((((int)(ctx->elapsed_time * 3.0f) + idx * 3) % 10) < thresh) {
                     *out_jump = true;
                 }
                 if (len > 3.2f && me->dash_cd <= 0.0f && mg_bot_action_chance() > 0.35f) {
@@ -188,13 +189,13 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     int i, j, alive_cnt = 0;
     float regen_time = (n > 4) ? 1.35f : HD_REGEN_TIME;
 
-    if (ctx->elapsed_time >= HD_SUDDEN_AT && !st->sudden_death) {
+    if (!st->finishing && ctx->elapsed_time >= HD_SUDDEN_AT && !st->sudden_death) {
         st->sudden_death = true;
         audio_play_sfx(SFX_COUNTDOWN_GO, 0.7f, 1.3f);
     }
 
     /* Update tiles */
-    for (i = 0; i < HD_TILE_COUNT; ++i) {
+    if (!st->finishing) for (i = 0; i < HD_TILE_COUNT; ++i) {
         hd_tile_t *t = &st->tiles[i];
         if (t->state == HD_TILE_CRACKING) {
             t->timer += dt;
@@ -238,6 +239,7 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             continue;
         }
 
+        if (st->finishing) continue;
         p->survive_time = ctx->elapsed_time;
 
         if (ctx->players[i].is_bot) {
@@ -261,7 +263,7 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 az /= len;
             }
             if (len > 0.15f) {
-                p->yaw = dcg_lerp_angle(p->yaw, atan2f(ax, az), 12.0f * dt);
+                p->yaw = dcg_lerp_angle(p->yaw, atan2f(ax, az), dcg_clampf(12.0f * dt, 0.0f, 1.0f));
             }
         }
 
@@ -333,7 +335,7 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     }
 
     /* Light fighter-to-fighter shoulder bumps */
-    for (i = 0; i < n; ++i) {
+    if (!st->finishing) for (i = 0; i < n; ++i) {
         if (!st->p[i].alive || st->p[i].falling) continue;
         for (j = i + 1; j < n; ++j) {
             float dx, dz, d2;
@@ -379,7 +381,7 @@ static void hd_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             for (i = 0; i < n; ++i) {
                 int32_t bonus = (st->p[i].alive && !st->p[i].falling) ? 3000 : 0;
                 ctx->result.scores[i] = (int32_t)(st->p[i].survive_time * 100.0f) +
-                                        bonus + st->p[i].tiles_triggered * 10;
+                                         bonus + st->p[i].tiles_triggered * 10;
             }
             dcg_compute_rankings_count(&ctx->result, n, true);
             ctx->result.finished = true;
@@ -420,6 +422,14 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(30.0f, 22.0f, 30.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
+
+    /* Additive abyss vortex ring beneath the crumbling floor */
+    m = mat4_trs(vec3_make(0.0f, -4.2f, 0.0f),
+                 vec3_make(0.0f, ctx->elapsed_time * 0.6f, 0.0f),
+                 vec3_make(11.5f, 1.0f, 11.5f));
+    r3d_draw_mesh(&a->mesh_ring, &m,
+                  st->sudden_death ? r3d_rgba(255, 64, 92, 130) : r3d_rgba(64, 198, 255, 115),
+                  R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* 4 corner beacon pillars */
     for (i = 0; i < 4; ++i) {
@@ -496,7 +506,8 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
             snprintf(buf, sizeof(buf), "DALLES:%d", st->p[i].tiles_triggered);
             r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
         } else {
-            snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name, ok ? "OK" : "KO");
+            snprintf(buf, sizeof(buf), "%s %s D:%d", ctx->players[i].name, ok ? "OK" : "KO",
+                     st->p[i].tiles_triggered);
             r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
                              ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
         }

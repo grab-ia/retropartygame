@@ -30,6 +30,55 @@ jobs:
         run: make smoke
       - name: Build CMake
         run: cmake -B build-cmake && cmake --build build-cmake
+      - name: Préparer l'artefact PC Linux (x86_64)
+        run: |
+          mkdir -p dist/linux-x86_64
+          cp build/pc/dreamcastagne dist/linux-x86_64/dreamcastagne
+          strip dist/linux-x86_64/dreamcastagne
+          cp README.md dist/linux-x86_64/README.md
+          ls -lh dist/linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-pc-linux-x86_64
+          path: dist/linux-x86_64
+          if-no-files-found: error
+
+  pc-win64:
+    name: pc-win64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SDL2_VER: "2.30.10"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer MinGW-w64 & SDL2 devel
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 curl ca-certificates tar
+          curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_VER}/SDL2-devel-${SDL2_VER}-mingw.tar.gz" -o /tmp/sdl2-mingw.tar.gz
+          tar -xzf /tmp/sdl2-mingw.tar.gz -C /tmp
+      - name: Cross-compiler PC Windows (x86_64, -Werror)
+        run: |
+          SDL_ROOT="/tmp/SDL2-${SDL2_VER}/x86_64-w64-mingw32"
+          SRCS=$(find src/core src/minigames src/platform/pc -name '*.c' | sort)
+          mkdir -p dist/win64
+          x86_64-w64-mingw32-gcc -std=c99 -O2 -Wall -Wextra -Werror -D__USE_MINGW_ANSI_STDIO=1 \
+            -Isrc -isystem "${SDL_ROOT}/include" -isystem "${SDL_ROOT}/include/SDL2" \
+            $SRCS \
+            -L"${SDL_ROOT}/lib" \
+            -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lm -mwindows \
+            -o dist/win64/dreamcastagne.exe
+          x86_64-w64-mingw32-strip dist/win64/dreamcastagne.exe
+          cp "${SDL_ROOT}/bin/SDL2.dll" dist/win64/SDL2.dll
+          cp README.md dist/win64/README.md
+          test "$(head -c 2 dist/win64/dreamcastagne.exe)" = "MZ"
+          test -s dist/win64/SDL2.dll
+          ls -lh dist/win64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamcastagne-pc-win64
+          path: dist/win64
+          if-no-files-found: error
 
   ps2:
     name: ps2

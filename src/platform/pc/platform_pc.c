@@ -168,6 +168,7 @@ void platform_poll_input(dcg_input_t *input) {
                     if (g_p2_kbd_active) tap_p2 |= DCG_BTN_LEFT; else tap_p1 |= DCG_BTN_A;
                     break;
                 case SDL_SCANCODE_LSHIFT:
+                case SDL_SCANCODE_BACKSPACE:
                 case SDL_SCANCODE_X: tap_p1 |= DCG_BTN_B; break;
                 case SDL_SCANCODE_RETURN:
                     if (ev.key.keysym.mod & KMOD_ALT) {
@@ -270,7 +271,7 @@ void platform_poll_input(dcg_input_t *input) {
             if (keys[SDL_SCANCODE_D] || (!g_p3_kbd_active && keys[SDL_SCANCODE_RIGHT])) { btns |= DCG_BTN_RIGHT; ax += 1.0f; }
             if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_Z] ||
                 (!g_p2_kbd_active && keys[SDL_SCANCODE_J])) btns |= DCG_BTN_A;
-            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_X]) btns |= DCG_BTN_B;
+            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_BACKSPACE] || keys[SDL_SCANCODE_X]) btns |= DCG_BTN_B;
             if (keys[SDL_SCANCODE_C]) btns |= DCG_BTN_X;
             if (keys[SDL_SCANCODE_V]) btns |= DCG_BTN_Y;
             if (keys[SDL_SCANCODE_Q]) btns |= DCG_BTN_L;

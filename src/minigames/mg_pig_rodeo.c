@@ -38,6 +38,7 @@ typedef struct pr_state_t {
     float      mud_ang[PR_MUD_COUNT];
     float      mud_lane[PR_MUD_COUNT];
     int        finished_count;
+    float      first_finish_timer;
     float      finish_timer;
     bool       finishing;
 } pr_state_t;
@@ -122,7 +123,7 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         }
 
         if (r->finished) {
-            r->speed *= (1.0f - 2.5f * dt);
+            r->speed *= expf(-2.5f * dt);
             r->angle += (r->speed / PR_TRACK_RX) * dt;
             continue;
         }
@@ -141,14 +142,14 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             for (j = 0; j < PR_MUD_COUNT; ++j) {
                 float da = pr_ang_diff(st->mud_ang[j], r->angle);
                 if (da > 0.02f && da < 0.35f && fabsf(r->lane - st->mud_lane[j]) < 1.25f) {
-                    if (dcg_rng_float(&ctx->rng) < 0.08f + 0.65f * skill) {
+                    if ((((int)(ctx->elapsed_time * 4.0f) + i * 3 + j) % 10) < (int)(2.0f + skill * 7.0f)) {
                         want_hop = true;
                     }
                 }
             }
             steer = dcg_clampf((desired_lane - r->lane) * 1.4f, -1.0f, 1.0f) * mg_bot_speed_scale();
             if (r->boost_fuel >= (0.95f - 0.25f * skill) && r->mud_timer <= 0.0f &&
-                dcg_rng_float(&ctx->rng) < mg_bot_action_chance()) {
+                dcg_rng_float(&ctx->rng) < mg_bot_action_chance() * 0.06f) {
                 want_boost = true;
             }
         } else {
@@ -156,9 +157,8 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
             steer = pad->axis_x;
             if (pad->held & DCG_BTN_LEFT)  steer -= 1.0f;
             if (pad->held & DCG_BTN_RIGHT) steer += 1.0f;
-            if (pad->held & DCG_BTN_UP)    steer -= 0.5f;
-            if (pad->held & DCG_BTN_DOWN)  steer += 0.5f;
-            steer = dcg_clampf(steer, -1.0f, 1.0f);
+            /* On clockwise track (+angle), +lane is pig's Left, so negate human steer */
+            steer = -dcg_clampf(steer, -1.0f, 1.0f);
             want_boost = (pad->pressed & DCG_BTN_A) != 0u;
             want_hop = (pad->pressed & DCG_BTN_B) != 0u;
         }
@@ -264,7 +264,12 @@ static void pr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         ctx->result.scores[i] = prog;
     }
 
-    if (st->finished_count >= n || ctx->elapsed_time >= ctx->duration_limit) {
+    if (st->finished_count > 0) {
+        st->first_finish_timer += dt;
+    }
+
+    if (st->finished_count >= n || st->first_finish_timer >= 4.5f ||
+        ctx->elapsed_time >= ctx->duration_limit) {
         dcg_compute_rankings_count(&ctx->result, n, true);
         audio_play_sfx(SFX_COUNTDOWN_GO, 0.8f, 1.25f);
         st->finishing = true;
@@ -397,9 +402,13 @@ static void pr_init_pig_mesh(void) {
 }
 
 static void pr_draw_pig_racer(const r3d_assets_t *a, vec3_t pos, float yaw,
-                              r3d_color_t rider_col, bool boosting, bool mudded) {
+                              r3d_color_t rider_col, bool boosting, bool mudded,
+                              float t, int idx, float speed) {
     mat4_t m;
     float fx = sinf(yaw), fz = cosf(yaw);
+    float gal = (pos.y <= 0.02f) ? dcg_absf(sinf(t * (7.0f + speed * 0.45f) + (float)idx)) * 0.09f : 0.0f;
+    float pitch = (pos.y <= 0.02f) ? sinf(t * (7.0f + speed * 0.45f) + (float)idx) * 0.06f : -0.10f;
+    vec3_t gp = vec3_make(pos.x, pos.y + gal, pos.z);
     r3d_color_t pig_c = mudded ? r3d_rgb(156, 108, 86) : r3d_rgb(255, 148, 178);
     pr_init_pig_mesh();
 
@@ -413,25 +422,29 @@ static void pr_draw_pig_racer(const r3d_assets_t *a, vec3_t pos, float yaw,
     }
 
     /* Sculpted pig body */
-    m = mat4_trs(pos, vec3_make(0.0f, yaw, 0.0f), vec3_make(1.05f, 1.05f, 1.05f));
+    m = mat4_trs(gp, vec3_make(pitch, yaw, 0.0f), vec3_make(1.05f, 1.05f, 1.05f));
     r3d_draw_mesh(&s_pig_mesh, &m, pig_c, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
     /* Turbo flame behind pig tail */
     if (boosting) {
-        m = mat4_trs(vec3_make(pos.x - fx * 0.96f, pos.y + 0.56f, pos.z - fz * 0.96f),
+        m = mat4_trs(vec3_make(gp.x - fx * 0.96f, gp.y + 0.56f, gp.z - fz * 0.96f),
                      vec3_make(0.0f, yaw, 0.0f), vec3_make(0.28f, 0.28f, 0.48f));
         r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 188, 52, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Rider helmet & torso seated on saddle */
-    m = mat4_trs(vec3_make(pos.x, pos.y + 1.12f, pos.z),
-                 vec3_make(0.18f, yaw, 0.0f), vec3_make(0.75f, 0.75f, 0.75f));
+    /* Rider helmet, visor & torso seated on saddle */
+    m = mat4_trs(vec3_make(gp.x, gp.y + 1.12f, gp.z),
+                 vec3_make(0.18f + pitch, yaw, 0.0f), vec3_make(0.75f, 0.75f, 0.75f));
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, rider_col, a->tex_fighter_suit, R3D_FLAG_NONE);
-    m = mat4_trs(vec3_make(pos.x, pos.y + 1.55f, pos.z),
-                 vec3_make(0.12f, yaw, 0.0f), vec3_make(0.78f, 0.78f, 0.78f));
+    m = mat4_trs(vec3_make(gp.x, gp.y + 1.55f, gp.z),
+                 vec3_make(0.12f + pitch, yaw, 0.0f), vec3_make(0.78f, 0.78f, 0.78f));
     r3d_draw_mesh(&a->mesh_fighter_head, &m, r3d_color_lerp(rider_col, R3D_COLOR_WHITE, 0.2f),
                   a->tex_fighter_suit, R3D_FLAG_NONE);
+    m = mat4_trs(vec3_make(gp.x + fx * 0.01f, gp.y + 1.55f, gp.z + fz * 0.01f),
+                 vec3_make(0.12f + pitch, yaw, 0.0f), vec3_make(0.78f, 0.78f, 0.78f));
+    r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255),
+                  a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 }
 
 static void pr_render(const dcg_minigame_ctx_t *ctx) {
@@ -477,6 +490,16 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(PR_TRACK_RX - PR_TRACK_HALF - 0.3f, 0.43f,
                            PR_TRACK_RZ - PR_TRACK_HALF - 0.3f));
     r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 178, 72), a->tex_stone, R3D_FLAG_NONE);
+
+    /* 8 outer white farm fence posts */
+    for (i = 0; i < 8; ++i) {
+        float ang = (float)i * (DCG_TAU / 8.0f) + 0.39f;
+        float fx = cosf(ang) * (PR_TRACK_RX + PR_TRACK_HALF + 0.85f);
+        float fz = sinf(ang) * (PR_TRACK_RZ + PR_TRACK_HALF + 0.85f);
+        m = mat4_trs(vec3_make(fx, 0.55f, fz), vec3_make(0.0f, -ang, 0.0f),
+                     vec3_make(0.24f, 0.62f, 0.24f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(245, 240, 228), a->tex_stone, R3D_FLAG_NONE);
+    }
 
     /* Checkered start/finish line + overhead gantry arch */
     m = mat4_trs(vec3_make(PR_TRACK_RX, 0.03f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
@@ -529,7 +552,8 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
         vec3_t pos = pr_track_pos(r->angle, r->lane, r->hop_y);
         float yaw = pr_track_yaw(r->angle);
         pr_draw_pig_racer(a, pos, yaw, ctx->players[i].color,
-                          r->boost_timer > 0.0f, r->mud_timer > 0.0f);
+                          r->boost_timer > 0.0f, r->mud_timer > 0.0f,
+                          ctx->elapsed_time, i, r->speed);
     }
 
     /* HUD */

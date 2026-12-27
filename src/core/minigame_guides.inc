@@ -33,7 +33,7 @@ static const mg_guide_t g_mg_guides[] = {
         "star_rush", "COLLECTE",
         "RAMASSEZ UN MAXIMUM D'ETOILES D'OR !",
         "EVITEZ LES METEORES QUI TOMBENT.",
-        "TACLEZ UN RIVAL POUR LUI VOLER DES PTS.",
+        "TACLEZ UN RIVAL POUR LUI VOLER +2 PTS.",
         "COURIR", "DASH/TACLE", NULL
     },
     {

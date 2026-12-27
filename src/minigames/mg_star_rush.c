@@ -40,13 +40,36 @@ typedef struct sr_meteor_t {
     bool   impacted;
 } sr_meteor_t;
 
+typedef struct sr_fx_t {
+    vec3_t pos;
+    float  timer;
+    float  max_timer;
+    r3d_color_t color;
+    bool   active;
+} sr_fx_t;
+
 typedef struct sr_state_t {
     sr_player_t p[DCG_MAX_PLAYERS];
     sr_star_t   stars[STAR_MAX_ITEMS];
     sr_meteor_t meteors[STAR_MAX_METEOR];
+    sr_fx_t     fx[4];
     float       star_spawn_cd;
     float       meteor_spawn_cd;
 } sr_state_t;
+
+static void sr_spawn_fx(sr_state_t *st, vec3_t pos, r3d_color_t color) {
+    int i;
+    for (i = 0; i < 4; ++i) {
+        if (!st->fx[i].active) {
+            st->fx[i].pos = pos;
+            st->fx[i].timer = 0.36f;
+            st->fx[i].max_timer = 0.36f;
+            st->fx[i].color = color;
+            st->fx[i].active = true;
+            return;
+        }
+    }
+}
 
 static const float BUMPER_POS[4][2] = {
     { -6.2f, -6.2f }, { 6.2f, -6.2f },
@@ -111,7 +134,7 @@ static void sr_init(dcg_minigame_ctx_t *ctx) {
     st->meteor_spawn_cd = 1.8f;
 }
 
-static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
+static void sr_bot_think(const sr_state_t *st, int idx, float elapsed, dcg_rng_t *rng,
                          float *out_ax, float *out_ay, bool *out_dash) {
     const sr_player_t *me = &st->p[idx];
     float dx = 0.0f, dz = 0.0f;
@@ -125,9 +148,13 @@ static void sr_bot_think(const sr_state_t *st, int idx, dcg_rng_t *rng,
         if (!st->meteors[i].active || st->meteors[i].impacted) continue;
         float d = vec3_dist_xz(me->pos, st->meteors[i].target);
         if (d < 2.5f) {
+            int bucket = ((int)(elapsed * 4.0f) + idx * 3 + i) % 10;
             dx += (me->pos.x - st->meteors[i].target.x) / (d + 0.1f);
             dz += (me->pos.z - st->meteors[i].target.z) / (d + 0.1f);
-            if (d < 1.9f && me->dash_cd <= 0.0f && dcg_rng_float(rng) < mg_bot_skill()) *out_dash = true;
+            if (d < 1.9f && me->dash_cd <= 0.0f &&
+                bucket < (int)(2.0f + mg_bot_skill() * 8.0f)) {
+                *out_dash = true;
+            }
             {
                 float len = sqrtf(dx * dx + dz * dz);
                 *out_ax = (len > 0.01f) ? dx / len : 0.0f;
@@ -174,6 +201,13 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
     bool fever = (ctx->elapsed_time >= ctx->duration_limit - 10.0f);
     int i, j;
 
+    for (i = 0; i < 4; ++i) {
+        if (st->fx[i].active) {
+            st->fx[i].timer -= dt;
+            if (st->fx[i].timer <= 0.0f) st->fx[i].active = false;
+        }
+    }
+
     st->star_spawn_cd -= dt;
     if (st->star_spawn_cd <= 0.0f) {
         int val = (dcg_rng_float(&ctx->rng) < (fever ? 0.28f : 0.16f)) ? 3 : 1;
@@ -203,7 +237,7 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
 
         if (p->stun_timer <= 0.0f) {
             if (ctx->players[i].is_bot) {
-                sr_bot_think(st, i, &ctx->rng, &ax, &ay, &want_dash);
+                sr_bot_think(st, i, ctx->elapsed_time, &ctx->rng, &ax, &ay, &want_dash);
                 mg_bot_temper_move(&ax, &ay, i, ctx->elapsed_time);
             } else {
                 const dcg_pad_t *pad = &input->pads[i];
@@ -268,25 +302,29 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 float nx = (d > 0.01f) ? dx / d : 1.0f;
                 float nz = (d > 0.01f) ? dz / d : 0.0f;
                 float ov = (1.06f - d) * 0.5f;
+                bool a_dash = (a->dash_timer > 0.0f);
+                bool b_dash = (b->dash_timer > 0.0f);
                 a->pos.x -= nx * ov; a->pos.z -= nz * ov;
                 b->pos.x += nx * ov; b->pos.z += nz * ov;
-                b->vel.x += nx * (a->dash_timer > 0.0f ? 11.0f : 4.0f);
-                b->vel.z += nz * (a->dash_timer > 0.0f ? 11.0f : 4.0f);
-                a->vel.x -= nx * (b->dash_timer > 0.0f ? 11.0f : 4.0f);
-                a->vel.z -= nz * (b->dash_timer > 0.0f ? 11.0f : 4.0f);
+                b->vel.x += nx * (a_dash ? 11.0f : 4.0f);
+                b->vel.z += nz * (a_dash ? 11.0f : 4.0f);
+                a->vel.x -= nx * (b_dash ? 11.0f : 4.0f);
+                a->vel.z -= nz * (b_dash ? 11.0f : 4.0f);
 
-                if (a->dash_timer > 0.0f && b->stars > 0 && b->stun_timer <= 0.0f) {
+                if (a_dash && !b_dash && b->stars > 0 && b->stun_timer <= 0.0f) {
                     b->stars -= 1;
                     b->stun_timer = 0.55f;
                     spawn_star(st, &ctx->rng, vec3_make(b->pos.x, 1.4f, b->pos.z),
                                vec3_make(nx * 4.5f, 6.0f, nz * 4.5f), 1);
                     audio_play_sfx(SFX_HIT_BUMP, 0.75f, 1.0f);
-                } else if (b->dash_timer > 0.0f && a->stars > 0 && a->stun_timer <= 0.0f) {
+                } else if (b_dash && !a_dash && a->stars > 0 && a->stun_timer <= 0.0f) {
                     a->stars -= 1;
                     a->stun_timer = 0.55f;
                     spawn_star(st, &ctx->rng, vec3_make(a->pos.x, 1.4f, a->pos.z),
                                vec3_make(-nx * 4.5f, 6.0f, -nz * 4.5f), 1);
                     audio_play_sfx(SFX_HIT_BUMP, 0.75f, 1.0f);
+                } else if (a_dash && b_dash) {
+                    audio_play_sfx(SFX_HIT_BUMP, 0.65f, 1.25f);
                 }
             }
         }
@@ -303,9 +341,16 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
         s->pos.z = dcg_clampf(s->pos.z, -STAR_ARENA_HALF + 0.7f, STAR_ARENA_HALF - 0.7f);
         if (s->pos.y < 0.65f) {
             s->pos.y = 0.65f;
-            s->vel.y = (dcg_absf(s->vel.y) > 2.2f) ? -s->vel.y * 0.45f : 0.0f;
-            s->vel.x *= 0.6f;
-            s->vel.z *= 0.6f;
+            if (dcg_absf(s->vel.y) > 2.2f) {
+                s->vel.y = -s->vel.y * 0.45f;
+                s->vel.x *= 0.6f;
+                s->vel.z *= 0.6f;
+            } else {
+                float drag = expf(-8.0f * dt);
+                s->vel.y = 0.0f;
+                s->vel.x *= drag;
+                s->vel.z *= drag;
+            }
         }
 
         if (s->pos.y <= 1.55f) {
@@ -313,6 +358,8 @@ static void sr_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float d
                 if (st->p[j].stun_timer > 0.0f) continue;
                 if (vec3_dist_xz(st->p[j].pos, s->pos) < 0.98f) {
                     st->p[j].stars += s->value;
+                    sr_spawn_fx(st, vec3_make(s->pos.x, 0.14f, s->pos.z),
+                                (s->value > 1) ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD);
                     s->active = false;
                     audio_play_sfx(SFX_PICKUP, 0.75f, (s->value > 1) ? 1.35f : 1.0f);
                     break;
@@ -389,8 +436,8 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.4f, 0.88f, 0.45f));
-    light.diffuse = r3d_rgb(240, 240, 250);
-    light.ambient = r3d_rgb(88, 92, 125);
+    light.diffuse = fever ? r3d_rgb(255, 224, 196) : r3d_rgb(240, 240, 250);
+    light.ambient = fever ? r3d_rgb(104, 82, 128) : r3d_rgb(88, 92, 125);
     r3d_set_light(&light);
 
     /* Sky dome backdrop (fever mode illuminates aurora) */
@@ -505,6 +552,19 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
                               ctx->players[i].color, p->dash_timer > 0.0f, p->stun_timer > 0.0f);
     }
 
+    for (i = 0; i < 4; ++i) {
+        if (st->fx[i].active) {
+            float prog = 1.0f - dcg_clampf(st->fx[i].timer / st->fx[i].max_timer, 0.0f, 1.0f);
+            float sc = dcg_lerpf(0.55f, 1.95f, prog);
+            uint8_t al = (uint8_t)(210.0f * (1.0f - prog));
+            m = mat4_trs(st->fx[i].pos, vec3_make(0.0f, prog * 5.0f, 0.0f), vec3_make(sc, 1.0f, sc));
+            r3d_draw_mesh(&a->mesh_ring, &m,
+                          r3d_rgba(st->fx[i].color.r, st->fx[i].color.g, st->fx[i].color.b, al),
+                          R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+        }
+    }
+
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
@@ -529,14 +589,22 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
         r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
         if (h > 36.0f) {
-            snprintf(buf, sizeof(buf), "%s  *:%2d", ctx->players[i].name, st->p[i].stars);
-            r3d_draw_text_2d(x + 10.0f, y + 10.0f, 1.5f, ctx->players[i].color, buf);
+            if (a->initialized && a->tex_star != R3D_TEX_NONE) {
+                r3d_draw_quad_2d(x + 8.0f, y + 9.0f, 14.0f, 14.0f,
+                                 0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_GOLD, a->tex_star);
+            }
+            snprintf(buf, sizeof(buf), "%s  %2d", ctx->players[i].name, st->p[i].stars);
+            r3d_draw_text_2d(x + 26.0f, y + 10.0f, 1.5f, ctx->players[i].color, buf);
             r3d_draw_progress_bar_2d(x + 10.0f, y + 30.0f, w - 20.0f, 9.0f,
                                      1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
                                      r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
         } else {
-            snprintf(buf, sizeof(buf), "%s *:%2d", ctx->players[i].name, st->p[i].stars);
-            r3d_draw_text_2d(x + 6.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
+            if (a->initialized && a->tex_star != R3D_TEX_NONE) {
+                r3d_draw_quad_2d(x + 5.0f, y + 5.0f, 11.0f, 11.0f,
+                                 0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_GOLD, a->tex_star);
+            }
+            snprintf(buf, sizeof(buf), "%s %2d", ctx->players[i].name, st->p[i].stars);
+            r3d_draw_text_2d(x + 19.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
             r3d_draw_progress_bar_2d(x + 6.0f, y + 19.0f, w - 12.0f, 6.0f,
                                      1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
                                      r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);

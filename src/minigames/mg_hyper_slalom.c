@@ -145,7 +145,7 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
             float danger_w = o->half_w + 0.9f;
             if (dcg_absf(dx) < danger_w) {
                 if (o->type == SL_OBS_BEAM && me->grounded && dz < 4.5f) {
-                    if (dcg_rng_float(rng) < 0.25f + 0.75f * mg_bot_skill()) {
+                    if ((((int)o->z * 7 + idx * 3) & 15) < (int)(4.0f + 12.0f * mg_bot_skill())) {
                         *out_jump = true;
                     }
                 } else {
@@ -167,9 +167,10 @@ static void slalom_bot_think(const slalom_state_t *st, int idx, dcg_rng_t *rng,
 static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, float dt) {
     slalom_state_t *st = (slalom_state_t *)ctx->state;
     int n = ctx->player_count;
-    int i, k;
+    int i, j, k;
     float lead_z = 0.0f;
     int finished_count = 0;
+    (void)j;
 
     for (i = 0; i < st->obj_count; ++i) {
         if (st->objs[i].type == SL_OBS_SLIDER) {
@@ -188,7 +189,7 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
 
         if (r->finished) {
             ++finished_count;
-            r->speed = dcg_lerpf(r->speed, 0.0f, dt * 3.0f);
+            r->speed = dcg_lerpf(r->speed, 0.0f, dcg_minf(1.0f, dt * 3.0f));
             r->pos.z -= r->speed * dt;
             continue;
         }
@@ -227,10 +228,10 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
             if (ctx->players[i].is_bot) {
                 target_spd *= (0.76f + 0.24f * mg_bot_skill());
             }
-            r->speed = dcg_lerpf(r->speed, target_spd, dt * 5.0f);
+            r->speed = dcg_lerpf(r->speed, target_spd, dcg_minf(1.0f, dt * 5.0f));
         }
 
-        r->vx = dcg_lerpf(r->vx, ax * 13.5f, dt * 10.0f);
+        r->vx = dcg_lerpf(r->vx, ax * 13.5f, dcg_minf(1.0f, dt * 10.0f));
         r->pos.x = dcg_clampf(r->pos.x + r->vx * dt, -SLALOM_HALF_W + 0.5f, SLALOM_HALF_W - 0.5f);
         r->pos.z -= r->speed * dt;
 
@@ -282,12 +283,29 @@ static void slalom_update(dcg_minigame_ctx_t *ctx, const dcg_input_t *input, flo
             if (!st->any_finished) {
                 st->any_finished = true;
                 st->first_finish_timer = 0.0f;
-                audio_play_sfx(SFX_WIN_FANFARE, 0.85f, 1.0f);
+                audio_play_sfx(SFX_PICKUP, 0.85f, 1.45f);
             }
         }
     }
 
-    st->cam_z = dcg_lerpf(st->cam_z, lead_z + 10.5f, dt * 6.0f);
+    /* Gentle ship-to-ship lateral bump */
+    for (i = 0; i < n; ++i) {
+        if (st->r[i].finished) continue;
+        for (j = i + 1; j < n; ++j) {
+            float dx, dz;
+            if (st->r[j].finished) continue;
+            dz = fabsf(st->r[j].pos.z - st->r[i].pos.z);
+            dx = st->r[j].pos.x - st->r[i].pos.x;
+            if (dz < 1.3f && fabsf(dx) < 1.15f) {
+                float dir = (dx >= 0.0f) ? 1.0f : -1.0f;
+                float ov = (1.15f - fabsf(dx)) * 0.5f;
+                st->r[i].pos.x = dcg_clampf(st->r[i].pos.x - dir * ov, -SLALOM_HALF_W + 0.5f, SLALOM_HALF_W - 0.5f);
+                st->r[j].pos.x = dcg_clampf(st->r[j].pos.x + dir * ov, -SLALOM_HALF_W + 0.5f, SLALOM_HALF_W - 0.5f);
+            }
+        }
+    }
+
+    st->cam_z = dcg_lerpf(st->cam_z, lead_z + 10.5f, dcg_minf(1.0f, dt * 6.0f));
 
     if (st->any_finished) {
         st->first_finish_timer += dt;
@@ -440,6 +458,17 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
                          vec3_make(0.20f, 0.16f, fl));
             r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(64, 230, 255, 210), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+            m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 0.72f),
+                         vec3_make(0.0f, steer_yaw, bank),
+                         vec3_make(0.11f, 0.09f, fl * 0.65f));
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 255, 255, 235), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+            m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 1.05f),
+                         vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                         vec3_make(0.75f + 0.12f * sinf(ctx->elapsed_time * 22.0f + (float)i), 1.0f,
+                                   0.75f + 0.12f * sinf(ctx->elapsed_time * 22.0f + (float)i)));
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(80, 240, 255, 160), R3D_TEX_NONE,
+                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
         if (r->hit_stun > 0.0f) {
             m = mat4_trs(vec3_make(r->pos.x, r->pos.y + 0.1f, r->pos.z),

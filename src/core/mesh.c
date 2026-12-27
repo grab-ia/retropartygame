@@ -460,7 +460,7 @@ r3d_mesh_t mesh_create_trophy(void) {
         vec3_t bot_c = vec3_make(0.0f, -0.18f, 0.0f);
 
         mb_add_quad(&b, b0, t0, t1, b1, gold_c);
-        mb_add_tri(&b, top_c, t0, t1, r3d_rgb(200, 170, 90));
+        mb_add_tri(&b, top_c, t1, t0, r3d_rgb(200, 170, 90));
         mb_add_tri(&b, bot_c, b0, b1, gold_c);
     }
 
