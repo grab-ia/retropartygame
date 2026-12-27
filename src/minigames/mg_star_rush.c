@@ -425,7 +425,7 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     int i;
     char buf[64];
 
-    r3d_begin_frame(fever ? r3d_rgb(44, 16, 48) : r3d_rgb(16, 24, 52));
+    r3d_begin_frame(fever ? r3d_rgb(24, 6, 20) : r3d_rgb(6, 9, 18));
 
     cam.pos = vec3_make(0.0f, 14.5f, 14.8f);
     cam.target = vec3_make(0.0f, 0.2f, 0.2f);
@@ -436,52 +436,47 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.4f, 0.88f, 0.45f));
-    light.diffuse = fever ? r3d_rgb(255, 224, 196) : r3d_rgb(240, 240, 250);
-    light.ambient = fever ? r3d_rgb(104, 82, 128) : r3d_rgb(88, 92, 125);
+    light.diffuse = fever ? r3d_rgb(255, 210, 230) : r3d_rgb(232, 242, 255);
+    light.ambient = fever ? r3d_rgb(92, 62, 98) : r3d_rgb(74, 84, 108);
     r3d_set_light(&light);
 
-    /* Sky dome backdrop (fever mode illuminates aurora) */
+    /* Night-city sky dome (fever mode shifts magenta) */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
-    r3d_draw_mesh(&a->mesh_dome, &m, fever ? r3d_rgb(255, 175, 245) : R3D_COLOR_WHITE, a->tex_sky,
+    r3d_draw_mesh(&a->mesh_dome, &m, fever ? r3d_rgb(255, 160, 220) : R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
     for (i = 0; i < 4; ++i) {
         float px = (i & 1) ? (STAR_ARENA_HALF + 1.4f) : -(STAR_ARENA_HALF + 1.4f);
         float pz = (i & 2) ? (STAR_ARENA_HALF + 1.4f) : -(STAR_ARENA_HALF + 1.4f);
         m = mat4_trs(vec3_make(px, 0.9f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.5f, 0.55f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(132, 148, 200), a->tex_stone, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(72, 82, 104), a->tex_metal, R3D_FLAG_NONE);
     }
 
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(STAR_ARENA_HALF * 2.0f, 0.7f, STAR_ARENA_HALF * 2.0f));
     r3d_draw_mesh(&a->mesh_cube, &m,
-                  fever ? r3d_rgb(230, 185, 250) : r3d_rgb(168, 192, 232),
+                  fever ? r3d_rgb(176, 132, 198) : r3d_rgb(132, 146, 172),
                   a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.25f, -STAR_ARENA_HALF - 0.3f), vec3_make(0,0,0),
                  vec3_make(STAR_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, 0.25f, STAR_ARENA_HALF + 0.3f), vec3_make(0,0,0),
                  vec3_make(STAR_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(-STAR_ARENA_HALF - 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, STAR_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(STAR_ARENA_HALF + 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, STAR_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), a->tex_metal, R3D_FLAG_NONE);
 
     for (i = 0; i < 4; ++i) {
         r3d_color_t bc = DCG_PLAYER_COLORS[i];
         m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.45f, BUMPER_POS[i][1]),
                      vec3_make(0, 0, 0), vec3_make(0.75f, 0.45f, 0.75f));
         r3d_draw_mesh(&a->mesh_pillar, &m, bc, a->tex_metal, R3D_FLAG_SPECULAR);
-
-        m = mat4_trs(vec3_make(BUMPER_POS[i][0], 0.05f, BUMPER_POS[i][1]),
-                     vec3_make(0, ctx->elapsed_time * 3.0f, 0), vec3_make(1.12f, 1.0f, 1.12f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(bc.r, bc.g, bc.b, 175), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     for (i = 0; i < STAR_MAX_METEOR; ++i) {
@@ -493,24 +488,19 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(mt->target.x, 0.04f, mt->target.z),
                          vec3_make(0, ctx->elapsed_time * 4.0f, 0),
                          vec3_make(rad, 1.0f, rad));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 52, 48, 220),
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 0, 92, 225),
                           R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-
-            m = mat4_trs(vec3_make(mt->target.x, mt->y * 0.5f, mt->target.z),
-                         vec3_make(0, 0, 0), vec3_make(0.11f, mt->y * 0.5f, 0.11f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgba(255, 84, 52, 95),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
             m = mat4_trs(vec3_make(mt->target.x, mt->y, mt->target.z),
                          vec3_make(ctx->elapsed_time * 5.0f, 0, 0),
                          vec3_make(0.75f, 0.75f, 0.75f));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 92, 40), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 42, 72), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         } else {
             float sc = dcg_lerpf(2.2f, 0.5f, mt->flash_timer / 0.35f);
             m = mat4_trs(vec3_make(mt->target.x, 0.1f, mt->target.z), vec3_make(0, 0, 0),
                          vec3_make(sc, 1.0f, sc));
-            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 110, 40, 170),
+            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 0, 92, 175),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
@@ -522,12 +512,8 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
         if (!s->active) continue;
         sc = (s->value > 1) ? 0.68f : 0.48f;
         col = (s->value > 1)
-            ? r3d_color_lerp(R3D_COLOR_CYAN, R3D_COLOR_MAGENTA, 0.5f + 0.5f * sinf(ctx->elapsed_time * 10.0f))
-            : R3D_COLOR_GOLD;
-        m = mat4_trs(vec3_make(s->pos.x, 0.03f, s->pos.z), vec3_make(0, 0, 0),
-                     vec3_make(sc * 0.7f, 1.0f, sc * 0.7f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 220, 90, 110),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+            ? r3d_color_lerp(r3d_rgb(0, 240, 255), r3d_rgb(255, 0, 92), 0.5f + 0.5f * sinf(ctx->elapsed_time * 10.0f))
+            : r3d_rgb(252, 238, 10);
 
         m = mat4_trs(vec3_make(s->pos.x, s->pos.y + sinf(s->spin) * 0.08f, s->pos.z),
                      vec3_make(0.0f, s->spin, 0.0f),
@@ -568,46 +554,45 @@ static void sr_render(const dcg_minigame_ctx_t *ctx) {
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 34.0f, 2.0f,
-                                 fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD);
+        r3d_color_t acc = fever ? r3d_rgb(255, 0, 92) : r3d_rgb(252, 238, 10);
+        r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(180.0f, 10.0f, 5.0f, 32.0f, acc);
+        r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
         if (a->initialized && a->tex_star != R3D_TEX_NONE) {
-            r3d_draw_quad_2d(188.0f, 15.0f, 22.0f, 22.0f, 0.0f, 0.0f, 1.0f, 1.0f,
-                             fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD, a->tex_star);
-            r3d_draw_quad_2d(430.0f, 15.0f, 22.0f, 22.0f, 0.0f, 0.0f, 1.0f, 1.0f,
-                             fever ? R3D_COLOR_MAGENTA : R3D_COLOR_GOLD, a->tex_star);
+            r3d_draw_quad_2d(192.0f, 15.0f, 20.0f, 20.0f, 0.0f, 0.0f, 1.0f, 1.0f, acc, a->tex_star);
+            r3d_draw_quad_2d(432.0f, 15.0f, 20.0f, 20.0f, 0.0f, 0.0f, 1.0f, 1.0f, acc, a->tex_star);
         }
-        snprintf(buf, sizeof(buf), "%s %02d.%01dS",
-                 fever ? "FEVER!" : "ETOILES", (int)rem, (int)((rem - (int)rem) * 10.0f));
-        r3d_draw_text_centered_2d(320.0f, 18.0f, 1.75f,
-                                  fever ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, buf);
+        snprintf(buf, sizeof(buf), "%s // %02d.%01dS",
+                 fever ? "FEVER" : "ETOILES", (int)rem, (int)((rem - (int)rem) * 10.0f));
+        r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, acc, buf);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             if (a->initialized && a->tex_star != R3D_TEX_NONE) {
-                r3d_draw_quad_2d(x + 8.0f, y + 9.0f, 14.0f, 14.0f,
-                                 0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_GOLD, a->tex_star);
+                r3d_draw_quad_2d(x + 9.0f, y + 8.0f, 14.0f, 14.0f,
+                                 0.0f, 0.0f, 1.0f, 1.0f, r3d_rgb(252, 238, 10), a->tex_star);
             }
             snprintf(buf, sizeof(buf), "%s  %2d", ctx->players[i].name, st->p[i].stars);
-            r3d_draw_text_2d(x + 26.0f, y + 10.0f, 1.5f, ctx->players[i].color, buf);
-            r3d_draw_progress_bar_2d(x + 10.0f, y + 30.0f, w - 20.0f, 9.0f,
+            r3d_draw_text_2d(x + 27.0f, y + 9.0f, 1.5f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 10.0f, y + 30.0f, w - 18.0f, 8.0f,
                                      1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
-                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+                                     r3d_rgb(18, 22, 34), r3d_rgb(0, 240, 255), r3d_rgb(44, 58, 82));
         } else {
             if (a->initialized && a->tex_star != R3D_TEX_NONE) {
-                r3d_draw_quad_2d(x + 5.0f, y + 5.0f, 11.0f, 11.0f,
-                                 0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_GOLD, a->tex_star);
+                r3d_draw_quad_2d(x + 7.0f, y + 5.0f, 10.0f, 10.0f,
+                                 0.0f, 0.0f, 1.0f, 1.0f, r3d_rgb(252, 238, 10), a->tex_star);
             }
             snprintf(buf, sizeof(buf), "%s %2d", ctx->players[i].name, st->p[i].stars);
-            r3d_draw_text_2d(x + 19.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
-            r3d_draw_progress_bar_2d(x + 6.0f, y + 19.0f, w - 12.0f, 6.0f,
+            r3d_draw_text_2d(x + 20.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 7.0f, y + 19.0f, w - 13.0f, 6.0f,
                                      1.0f - dcg_clampf(st->p[i].dash_cd / 1.0f, 0.0f, 1.0f),
-                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+                                     r3d_rgb(18, 22, 34), r3d_rgb(0, 240, 255), r3d_rgb(44, 58, 82));
         }
     }
     r3d_end_2d();
@@ -623,7 +608,7 @@ const dcg_minigame_t MG_STAR_RUSH = {
     "Attrapez les etoiles et evitez les meteores!",
     "STICK: BOUGER   A: DASH / TACLE",
     40.0f,
-    { 255, 206, 48, 255 },
+    { 252, 238, 10, 255 },
     sr_init,
     sr_update,
     sr_render,

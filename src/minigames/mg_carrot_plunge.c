@@ -512,7 +512,7 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
     cp_init_bunny_mesh();
-    r3d_begin_frame(r3d_rgb(38, 18, 62));
+    r3d_begin_frame(r3d_rgb(9, 6, 18));
     cam.pos = vec3_make(0.0f, 17.0f, 17.5f);
     cam.target = vec3_make(0.0f, 0.6f, 0.5f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -522,43 +522,43 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.40f));
-    light.diffuse = r3d_rgb(255, 238, 224);
-    light.ambient = r3d_rgb(76, 62, 108);
+    light.diffuse = r3d_rgb(240, 236, 255);
+    light.ambient = r3d_rgb(72, 64, 96);
     r3d_set_light(&light);
 
-    /* Carnival sky dome */
+    /* Night-city sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.04f, 0.0f),
                      vec3_make(30.0f, 22.0f, 30.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(132, 72, 182), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Fairground arena floor (radius=CP_ARENA_R, top flush at y=0.00) + glowing border */
+    /* Dark carbon shooting range floor (radius=CP_ARENA_R, top flush at y=0.00) + Signal Magenta border */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CP_ARENA_R, 0.45f, CP_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(112, 86, 152), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(122, 114, 152), a->tex_checker, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CP_ARENA_R * 1.01f, 1.0f, CP_ARENA_R * 1.01f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 118, 210, 210), R3D_TEX_NONE,
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 0, 92, 220), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* 8 colorful carnival perimeter posts with glowing bulbs */
-    for (i = 0; i < 8; ++i) {
-        float ang = (float)i * (DCG_TAU / 8.0f);
+    /* 4 cardinal neon cyber posts */
+    for (i = 0; i < 4; ++i) {
+        float ang = (float)i * (DCG_TAU / 4.0f) + 0.7854f;
         float px = cosf(ang) * (CP_ARENA_R + 0.18f);
         float pz = sinf(ang) * (CP_ARENA_R + 0.18f);
-        r3d_color_t pc = (i & 1) ? r3d_rgb(255, 112, 208) : r3d_rgb(255, 214, 64);
+        r3d_color_t pc = (i & 1) ? r3d_rgb(255, 0, 92) : r3d_rgb(252, 238, 10);
         m = mat4_trs(vec3_make(px, 0.95f, pz), vec3_make(0.0f, ang, 0.0f),
-                     vec3_make(0.24f, 0.95f, 0.24f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, pc, a->tex_metal, R3D_FLAG_NONE);
+                     vec3_make(0.28f, 0.95f, 0.28f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(74, 82, 104), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(px, 2.02f, pz), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.24f, 0.24f, 0.24f));
+                     vec3_make(0.26f, 0.26f, 0.26f));
         r3d_draw_mesh(&a->mesh_sphere, &m, pc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* Sculpted pop-up Lapin-Cibles */
+    /* Sculpted pop-up Lapin-Cibles (pop sharply against dark carbon floor) */
     for (i = 0; i < CP_MAX_TARGETS; ++i) {
         const cp_target_t *t = &st->targets[i];
         r3d_color_t bc;
@@ -568,20 +568,15 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
         wobble = sinf(ctx->elapsed_time * 8.0f + (float)i) * 0.14f;
         yaw = atan2f(-t->pos.x, 16.0f - t->pos.z) + wobble;
         if (t->kind == CP_TGT_GOLD) {
-            bc = R3D_COLOR_GOLD;
+            bc = r3d_rgb(252, 238, 10);
         } else if (t->kind == CP_TGT_BOMB) {
-            bc = r3d_rgb(54, 44, 62);
+            bc = r3d_rgb(48, 40, 56);
         } else {
-            bc = r3d_rgb(248, 244, 252);
+            bc = r3d_rgb(248, 248, 255);
         }
         if (t->life < 0.8f && (((int)(ctx->elapsed_time * 14.0f) & 1) == 0)) {
             continue;
         }
-        /* Ground drop shadow */
-        m = mat4_trs(vec3_make(t->pos.x, 0.025f, t->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.55f * h, 1.0f, 0.55f * h));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(20, 10, 32, 120), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
         /* Sculpted bunny target */
         m = mat4_trs(vec3_make(t->pos.x, 0.0f, t->pos.z), vec3_make(0.0f, yaw, 0.0f),
                      vec3_make(0.95f, 0.95f * h, 0.95f));
@@ -592,7 +587,7 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
             float pulse = 0.16f + sinf(ctx->elapsed_time * 18.0f + (float)i) * 0.05f;
             m = mat4_trs(vec3_make(t->pos.x, 2.02f * h, t->pos.z),
                          vec3_make(0.0f, 0.0f, 0.0f), vec3_make(pulse, pulse, pulse));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 88, 36), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }
 
@@ -610,17 +605,17 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Flying 3D Plungers (wide red suction cup leading forward + wooden handle behind) */
+    /* Flying 3D Plungers (wide neon crimson suction cup + titanium shaft) */
     for (i = 0; i < CP_MAX_PLUNGERS; ++i) {
         const cp_plunger_t *pl = &st->plungers[i];
         if (!pl->active) continue;
         m = mat4_trs(pl->pos, vec3_make(-DCG_PI * 0.5f, pl->yaw, 0.0f),
                      vec3_make(0.24f, 0.22f, 0.24f));
-        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         m = mat4_trs(vec3_make(pl->pos.x - sinf(pl->yaw) * 0.36f, pl->pos.y, pl->pos.z - cosf(pl->yaw) * 0.36f),
                      vec3_make(-DCG_PI * 0.5f, pl->yaw, 0.0f),
                      vec3_make(0.06f, 0.28f, 0.06f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
     /* Fighters (+ hilarious plunger stuck on head when stunned!) */
@@ -634,32 +629,34 @@ static void cp_render(const dcg_minigame_ctx_t *ctx) {
         if (p->stun_timer > 0.0f) {
             m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.58f, p->pos.z),
                          vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.22f, 0.18f, 0.22f));
-            r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(245, 52, 58), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
             m = mat4_trs(vec3_make(p->pos.x, p->pos.y + 1.98f, p->pos.z),
                          vec3_make(0.0f, 0.0f, 0.12f), vec3_make(0.055f, 0.28f, 0.055f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(212, 162, 92), R3D_TEX_NONE, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_NONE);
         }
     }
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(142.0f, 10.0f, 356.0f, 36.0f, r3d_rgba(18, 10, 34, 215));
-    r3d_draw_rect_outline_2d(142.0f, 10.0f, 356.0f, 36.0f, 2.0f, r3d_rgb(255, 118, 210));
-    snprintf(buf, sizeof(buf), "CHASSE AUX VENTOUSES  %02dS", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, r3d_rgb(255, 190, 238), buf);
+    r3d_draw_rect_2d(142.0f, 10.0f, 356.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(142.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(255, 0, 92));
+    r3d_draw_rect_outline_2d(142.0f, 10.0f, 356.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "CHASSE VENTOUSES // %02dS", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
 
     for (i = 0; i < n; ++i) {
         const cp_player_t *p = &st->p[i];
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(14, 10, 32, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (p->combo > 1) {
             snprintf(buf, sizeof(buf), "%s %4d x%d", ctx->players[i].name, (int)p->score, p->combo);
         } else {
             snprintf(buf, sizeof(buf), "%s %4d", ctx->players[i].name, (int)p->score);
         }
-        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+        r3d_draw_text_2d(x + 8.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
     }
     r3d_end_2d();
 }
@@ -670,7 +667,7 @@ const dcg_minigame_t MG_CARROT_PLUNGE = {
     "TIREZ SUR LES LAPINS-CIBLES ! EVITEZ LES BOMBES !",
     "STICK: VISER  |  A: VENTOUSE  |  B: ESQUIVE",
     40.0f,
-    { 255, 118, 210, 255 },
+    { 255, 0, 92, 255 },
     cp_init,
     cp_update,
     cp_render,

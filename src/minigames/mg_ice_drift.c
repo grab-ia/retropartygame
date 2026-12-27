@@ -514,7 +514,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     const r3d_assets_t *a = r3d_assets_get();
     if (!s || !a->initialized) return;
 
-    r3d_begin_frame(r3d_rgb(8, 18, 38));
+    r3d_begin_frame(r3d_rgb(5, 10, 22));
 
     r3d_camera_t cam;
     cam.pos = vec3_make(0.0f, 13.8f, 15.2f);
@@ -527,46 +527,46 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_light_t light;
     light.dir = vec3_norm(vec3_make(-0.4f, 0.9f, 0.5f));
-    light.diffuse = r3d_rgb(235, 248, 255);
-    light.ambient = r3d_rgb(68, 96, 140);
+    light.diffuse = r3d_rgb(230, 248, 255);
+    light.ambient = r3d_rgb(64, 88, 118);
     r3d_set_light(&light);
 
-    /* Polar aurora sky dome backdrop */
+    /* Night-city cryo sky dome */
     mat4_t m_dome = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                              vec3_make(28.0f, 22.0f, 28.0f));
-    r3d_draw_mesh(&a->mesh_dome, &m_dome, r3d_rgb(195, 235, 255), a->tex_sky,
+    r3d_draw_mesh(&a->mesh_dome, &m_dome, r3d_rgb(190, 236, 255), a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* Opaque arena geometry first (ideal for Dreamcast OP_POLY / depth sort) */
     mat4_t m_under = mat4_trs(vec3_make(0.0f, -2.90f, 0.0f),
                               vec3_make(DCG_PI, ctx->elapsed_time * 0.08f, 0.0f),
                               vec3_make(ICE_ARENA_R * 0.98f, 2.2f, ICE_ARENA_R * 0.98f));
-    r3d_draw_mesh(&a->mesh_cone, &m_under, r3d_rgb(76, 128, 190), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cone, &m_under, r3d_rgb(48, 76, 114), a->tex_stone, R3D_FLAG_NONE);
 
     mat4_t m_ice = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                             vec3_make(0.0f, 0.0f, 0.0f),
                             vec3_make(ICE_ARENA_R, 0.35f, ICE_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(205, 240, 255), a->tex_ice, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m_ice, r3d_rgb(192, 234, 255), a->tex_ice, R3D_FLAG_SPECULAR);
 
     mat4_t m_core = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
                              vec3_make(0.0f, ctx->elapsed_time * 0.25f, 0.0f),
                              vec3_make(3.2f, 1.0f, 3.2f));
-    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(205, 242, 255), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_disc, &m_core, r3d_rgb(165, 220, 245), a->tex_checker, R3D_FLAG_NONE);
 
     mat4_t m_rim = mat4_trs(vec3_make(0.0f, 0.06f, 0.0f),
                             vec3_make(0.0f, -ctx->elapsed_time * 0.3f, 0.0f),
                             vec3_make(ICE_ARENA_R * 0.99f, 0.9f, ICE_ARENA_R * 0.99f));
-    r3d_draw_mesh(&a->mesh_ring, &m_rim, r3d_rgb(255, 195, 95), a->tex_hazard, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_ring, &m_rim, r3d_rgb(252, 238, 10), a->tex_hazard, R3D_FLAG_NONE);
 
-    /* Four sculpted corner ice pillars */
+    /* Four corner cryo-titanium pillars */
     for (int i = 0; i < 4; i++) {
         float ba = (float)i * (DCG_PI * 0.5f) + 0.78f;
         mat4_t m_pylon = mat4_trs(vec3_make(cosf(ba) * (ICE_ARENA_R + 0.45f), 0.75f,
                                             sinf(ba) * (ICE_ARENA_R + 0.45f)),
                                   vec3_make(0.0f, (float)i * 0.5f, 0.0f),
                                   vec3_make(0.52f, 1.25f, 0.52f));
-        r3d_draw_mesh(&a->mesh_pillar, &m_pylon, r3d_rgb(172, 236, 255), a->tex_ice, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_pillar, &m_pylon, r3d_rgb(142, 224, 255), a->tex_ice, R3D_FLAG_SPECULAR);
     }
 
     /* Collectible Stars (opaque) */
@@ -574,7 +574,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
         if (!s->stars[i].active) continue;
         float y = s->stars[i].pos.y + sinf(s->stars[i].bob) * 0.14f;
         float sc = (s->stars[i].value > 1) ? 0.62f : 0.44f;
-        r3d_color_t scol = (s->stars[i].value > 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN;
+        r3d_color_t scol = (s->stars[i].value > 1) ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 240, 255);
         mat4_t ms = mat4_trs(vec3_make(s->stars[i].pos.x, y, s->stars[i].pos.z),
                              vec3_make(0.0f, s->stars[i].rot, 0.0f),
                              vec3_make(sc, sc, sc));
@@ -587,7 +587,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
         uint8_t pulse = (uint8_t)(205.0f + 50.0f * sinf(ob->phase));
         mat4_t mo = mat4_trs(ob->pos, vec3_make(ob->phase, ob->phase * 0.7f, 0.0f),
                              vec3_make(ob->radius, ob->radius, ob->radius));
-        r3d_draw_mesh(&a->mesh_sphere, &mo, r3d_rgb(pulse, 75, 235), a->tex_hazard, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_sphere, &mo, r3d_rgb(pulse, 20, 128), a->tex_hazard, R3D_FLAG_UNLIT);
     }
 
     /* Players (opaque pawns; r3d_draw_fighter_pawn handles drop-shadow & dash ring) */
@@ -605,14 +605,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                               p->dash_timer > 0.0f, p->stun_timer > 0.0f);
     }
 
-    /* Translucent ice rim aura & orb glow shadows */
-    for (int i = 0; i < ICE_MAX_ORBS; i++) {
-        mat4_t msh = mat4_trs(vec3_make(s->orbs[i].pos.x, 0.03f, s->orbs[i].pos.z),
-                              vec3_make(0.0f, 0.0f, 0.0f),
-                              vec3_make(0.66f, 1.0f, 0.66f));
-        r3d_draw_mesh(&a->mesh_disc, &msh, r3d_rgba(160, 40, 210, 95),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
-    }
+    /* Pickup burst rings (no redundant rim aura or orb shadow discs) */
     for (int i = 0; i < 4; i++) {
         if (s->fx[i].active) {
             float prog = 1.0f - dcg_clampf(s->fx[i].timer / s->fx[i].max_timer, 0.0f, 1.0f);
@@ -625,11 +618,6 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
-    mat4_t m_aura = mat4_trs(vec3_make(0.0f, 0.14f, 0.0f),
-                             vec3_make(0.0f, ctx->elapsed_time * 0.45f, 0.0f),
-                             vec3_make(ICE_ARENA_R * 1.02f, 1.4f, ICE_ARENA_R * 1.02f));
-    r3d_draw_mesh(&a->mesh_ring, &m_aura, r3d_rgba(110, 235, 255, 85),
-                  R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
     /* 2D HUD overlay */
     r3d_begin_2d();
@@ -637,25 +625,27 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     int rem_t = (int)(rem * 10.0f + 0.5f);
     char tbuf[24];
     snprintf(tbuf, sizeof(tbuf), "%d.%01d", rem_t / 10, rem_t % 10);
-    r3d_draw_rect_2d(272.0f, 8.0f, 96.0f, 28.0f, r3d_rgba(8, 22, 48, 200));
-    r3d_draw_rect_outline_2d(272.0f, 8.0f, 96.0f, 28.0f, 2.0f, r3d_rgb(135, 235, 255));
-    r3d_draw_text_centered_2d(320.0f, 14.0f, 2.0f, rem < 8.0f ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, tbuf);
-    r3d_draw_text_centered_2d(320.0f, 40.0f, 1.0f, r3d_rgb(185, 230, 255),
-                              "A: DASH  B: SAUT  |  ORBES = -1");
+    r3d_draw_rect_2d(270.0f, 8.0f, 100.0f, 28.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(270.0f, 8.0f, 5.0f, 28.0f, r3d_rgb(0, 240, 255));
+    r3d_draw_rect_outline_2d(270.0f, 8.0f, 100.0f, 28.0f, 1.0f, r3d_rgb(44, 58, 82));
+    r3d_draw_text_centered_2d(322.0f, 14.0f, 1.75f, rem < 8.0f ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 240, 255), tbuf);
+    r3d_draw_text_centered_2d(320.0f, 40.0f, 1.0f, r3d_rgb(168, 214, 240),
+                              "A: DASH  //  B: SAUT  //  ORBES = -1");
 
     for (int i = 0; i < s->player_count; i++) {
         float hx, hy, hw, hh;
         r3d_get_hud_slot(i, s->player_count, &hx, &hy, &hw, &hh);
-        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(10, 20, 42, 185));
-        r3d_draw_rect_outline_2d(hx, hy, hw, hh, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(hx, hy, 4.0f, hh, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(hx, hy, hw, hh, 1.0f, r3d_rgb(40, 52, 74));
         if (a->tex_star != R3D_TEX_NONE) {
-            r3d_draw_quad_2d(hx + 6.0f, hy + (hh - 14.0f) * 0.5f, 14.0f, 14.0f,
-                             0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_GOLD, a->tex_star);
+            r3d_draw_quad_2d(hx + 8.0f, hy + (hh - 14.0f) * 0.5f, 14.0f, 14.0f,
+                             0.0f, 0.0f, 1.0f, 1.0f, r3d_rgb(252, 238, 10), a->tex_star);
         }
         char pbuf[24];
         snprintf(pbuf, sizeof(pbuf), "%s: %d", ctx->players[i].name, (int)s->players[i].stars);
         float tsc = (s->player_count > 4) ? 1.25f : 1.5f;
-        r3d_draw_text_2d(hx + 24.0f, hy + (hh - 8.0f * tsc) * 0.5f, tsc,
+        r3d_draw_text_2d(hx + 26.0f, hy + (hh - 8.0f * tsc) * 0.5f, tsc,
                          ctx->players[i].color, pbuf);
     }
     r3d_end_2d();
@@ -671,7 +661,7 @@ const dcg_minigame_t MG_ICE_DRIFT = {
     "Glissez sur la patinoire, sautez par-dessus les orbes et recoltez les etoiles !",
     "Stick: Glisser   A: Dash   B: Sauter",
     40.0f,
-    { 110, 225, 255, 255 },
+    { 0, 240, 255, 255 },
     id_init,
     id_update,
     id_render,

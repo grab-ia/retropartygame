@@ -401,7 +401,7 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
     float rem = ctx->duration_limit - ctx->elapsed_time;
     if (rem < 0.0f) rem = 0.0f;
 
-    r3d_begin_frame(st->sudden_death ? r3d_rgb(30, 12, 26) : r3d_rgb(12, 20, 42));
+    r3d_begin_frame(st->sudden_death ? r3d_rgb(24, 6, 16) : r3d_rgb(6, 9, 18));
 
     cam.pos = vec3_make(0.0f, 14.5f, 16.5f);
     cam.target = vec3_make(0.0f, -0.4f, 0.6f);
@@ -412,39 +412,39 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.45f));
-    light.diffuse = r3d_rgb(235, 238, 248);
-    light.ambient = r3d_rgb(78, 86, 118);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(72, 82, 108);
     r3d_set_light(&light);
 
-    /* Sky dome */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                  vec3_make(30.0f, 22.0f, 30.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Additive abyss vortex ring beneath the crumbling floor */
+    /* Abyss vortex ring beneath the crumbling floor */
     m = mat4_trs(vec3_make(0.0f, -4.2f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.6f, 0.0f),
                  vec3_make(11.5f, 1.0f, 11.5f));
     r3d_draw_mesh(&a->mesh_ring, &m,
-                  st->sudden_death ? r3d_rgba(255, 64, 92, 130) : r3d_rgba(64, 198, 255, 115),
+                  st->sudden_death ? r3d_rgba(255, 0, 92, 150) : r3d_rgba(0, 240, 255, 130),
                   R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* 4 corner beacon pillars */
+    /* 4 corner titanium beacon pillars */
     for (i = 0; i < 4; ++i) {
         float px = (i & 1) ? 9.4f : -9.4f;
         float pz = (i & 2) ? 9.4f : -9.4f;
-        r3d_color_t bc = st->sudden_death ? r3d_rgb(255, 72, 92) : R3D_COLOR_CYAN;
+        r3d_color_t bc = st->sudden_death ? r3d_rgb(255, 0, 92) : r3d_rgb(0, 240, 255);
         m = mat4_trs(vec3_make(px, 0.8f, pz), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.55f, 1.15f, 0.55f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 134, 188), a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(72, 82, 104), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(px, 2.2f, pz), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.35f, 0.35f, 0.35f));
         r3d_draw_mesh(&a->mesh_sphere, &m, bc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* 5x5 crumbling tiles */
+    /* 5x5 crumbling carbon-cyan tiles */
     for (i = 0; i < HD_TILE_COUNT; ++i) {
         const hd_tile_t *t = &st->tiles[i];
         float ty = t->y;
@@ -454,13 +454,13 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
 
         if (t->state == HD_TILE_SOLID) {
             int chk = ((i % HD_GRID_N) + (i / HD_GRID_N)) & 1;
-            tc = chk ? r3d_rgb(92, 198, 245) : r3d_rgb(70, 152, 224);
+            tc = chk ? r3d_rgb(72, 168, 212) : r3d_rgb(48, 114, 158);
         } else if (t->state == HD_TILE_CRACKING) {
             float frac = dcg_clampf(t->timer / HD_WARN_TIME, 0.0f, 1.0f);
-            tc = r3d_color_lerp(R3D_COLOR_GOLD, r3d_rgb(255, 58, 52), frac);
+            tc = r3d_color_lerp(r3d_rgb(252, 238, 10), r3d_rgb(255, 0, 92), frac);
             jitter = sinf(ctx->elapsed_time * 55.0f + (float)i) * 0.07f;
         } else {
-            tc = r3d_rgb(185, 52, 58);
+            tc = r3d_rgb(190, 20, 72);
         }
 
         m = mat4_trs(vec3_make(t->x + jitter, ty, t->z),
@@ -486,30 +486,32 @@ static void hd_render(const dcg_minigame_ctx_t *ctx) {
     /* HUD */
     r3d_begin_2d();
     {
-        r3d_color_t hc = st->sudden_death ? r3d_rgb(255, 86, 86) : R3D_COLOR_CYAN;
-        r3d_draw_rect_2d(160.0f, 10.0f, 320.0f, 36.0f, r3d_rgba(10, 14, 34, 215));
-        r3d_draw_rect_outline_2d(160.0f, 10.0f, 320.0f, 36.0f, 2.0f, hc);
-        snprintf(buf, sizeof(buf), "%s  %02d SEC",
-                 st->sudden_death ? "MORT SUBITE!" : "DALLES FRAGILES", (int)rem);
-        r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, hc, buf);
+        r3d_color_t hc = st->sudden_death ? r3d_rgb(255, 0, 92) : r3d_rgb(0, 240, 255);
+        r3d_draw_rect_2d(160.0f, 10.0f, 320.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(160.0f, 10.0f, 5.0f, 32.0f, hc);
+        r3d_draw_rect_outline_2d(160.0f, 10.0f, 320.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+        snprintf(buf, sizeof(buf), "%s // %02d SEC",
+                 st->sudden_death ? "MORT SUBITE" : "DALLES FRAGILES", (int)rem);
+        r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, hc, buf);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         bool ok = st->p[i].alive && !st->p[i].falling;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ok ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name, ok ? "ACTIF" : "CHUTE!");
-            r3d_draw_text_2d(x + 8.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
             snprintf(buf, sizeof(buf), "DALLES:%d", st->p[i].tiles_triggered);
-            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
         } else {
             snprintf(buf, sizeof(buf), "%s %s D:%d", ctx->players[i].name, ok ? "OK" : "KO",
                      st->p[i].tiles_triggered);
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
-                             ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
+                             ok ? ctx->players[i].color : r3d_rgb(110, 120, 140), buf);
         }
     }
     r3d_end_2d();
@@ -525,7 +527,7 @@ const dcg_minigame_t MG_HEX_DROP = {
     "Chaque dalle cede sous vos pas: sautez au-dessus du vide!",
     "STICK: COURIR   A: SAUTER   B: DASH",
     45.0f,
-    { 72, 206, 255, 255 },
+    { 0, 240, 255, 255 },
     hd_init,
     hd_update,
     hd_render,

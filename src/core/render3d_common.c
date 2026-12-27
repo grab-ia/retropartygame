@@ -10,14 +10,14 @@
 #endif
 
 const r3d_color_t DCG_PLAYER_COLORS[DCG_MAX_PLAYERS] = {
-    { 242,  68,  68, 255 }, /* J1: Coral Red */
-    {  56, 148, 255, 255 }, /* J2: Electric Blue */
-    {  64, 218, 108, 255 }, /* J3: Emerald Green */
-    { 255, 198,  42, 255 }, /* J4: Sunny Gold */
-    { 238,  76, 210, 255 }, /* J5: Neon Magenta */
-    {  42, 232, 232, 255 }, /* J6: Hyper Cyan */
-    { 255, 128,  36, 255 }, /* J7: Tangerine Orange */
-    { 164, 104, 255, 255 }  /* J8: Royal Violet */
+    { 255,  36,  82, 255 }, /* J1: Signal Crimson */
+    {   0, 232, 255, 255 }, /* J2: Electric Cyan */
+    {  56, 255, 108, 255 }, /* J3: Acid Lime */
+    { 252, 238,  10, 255 }, /* J4: Cyber Yellow */
+    { 255,  42, 232, 255 }, /* J5: Hyper Magenta */
+    { 255, 106,   0, 255 }, /* J6: Industrial Orange */
+    { 138,  92, 255, 255 }, /* J7: Neo Violet */
+    { 222, 246, 255, 255 }  /* J8: Titanium Chrome */
 };
 
 static r3d_assets_t g_assets;
@@ -30,97 +30,118 @@ static void put_px(uint8_t *buf, int w, int x, int y, r3d_color_t c) {
     buf[idx + 3] = c.a;
 }
 
+/* WipEout / Cyberpunk AG-Pilot Exo-Suit (monochrome-tinted by team livery + diagonal tDR racing chevron) */
 static void tex_gen_fighter_suit_128(uint8_t *out) {
     int x, y;
     for (y = 0; y < 128; ++y) {
         for (x = 0; x < 128; ++x) {
             r3d_color_t c;
             if (y < 96) {
-                /* Combinaison/armure en niveaux de gris lumineux (u=0.5 front +Z) */
-                int lum = (((x + y) & 3) == 0) ? 196 : 210;
+                /* Matte carbon weave armor base */
+                int lum = (((x ^ y) & 2) == 0) ? 148 : 168;
                 int dx = (x >= 64) ? (x - 64) : (64 - x);
                 int dy = (y >= 34) ? (y - 34) : (34 - y);
-                if (y < 10) {
-                    lum = (y >= 8) ? 236 : 132;
-                } else if (y >= 59 && y <= 73) {
-                    /* Ceinture tactique et boucle frontale */
-                    lum = (y == 59 || y == 73) ? 238 : 112;
-                    if (dx < 10 && y >= 61 && y <= 71) {
-                        lum = (dx >= 8 || y == 61 || y == 71) ? 175 : 252;
+                /* Iconic tDR diagonal racing chevron across chest */
+                int diag = (dx + (y - 22));
+                if (y < 9) {
+                    lum = (y >= 7) ? 245 : 74;
+                } else if (y >= 59 && y <= 72) {
+                    /* Dark tactical carbon belt + bright cyber clasp */
+                    lum = (y == 59 || y == 72) ? 240 : 62;
+                    if (dx < 11 && y >= 61 && y <= 70) {
+                        lum = (dx >= 9 || y == 61 || y == 70) ? 140 : 255;
                     }
-                } else if (dx < 26 && y >= 15 && y <= 52) {
-                    /* Plastron avant biseaute + coeur energetique */
-                    if (dx >= 24 || y <= 17 || y >= 50) {
-                        lum = (y <= 17 || x < 64) ? 248 : 148;
-                    } else if (dx + dy * 2 < 16) {
-                        lum = (dx + dy * 2 < 10) ? 255 : 170;
+                } else if (dx < 28 && y >= 14 && y <= 54) {
+                    /* Sharp angular cyber breastplate + luminous reactor slit */
+                    if (dx >= 26 || y <= 16 || y >= 52) {
+                        lum = 64;
+                    } else if (dx + dy * 2 < 14) {
+                        lum = 255;
+                    } else if (diag >= 24 && diag <= 32) {
+                        lum = 248; /* Diagonal tDR livery stripe */
                     } else {
-                        lum = 232;
+                        lum = 205;
                     }
-                } else if (dx == 32 || dx == 33 || x < 6 || x > 121) {
-                    lum = 152;
-                } else if (y >= 74) {
-                    lum = ((((x >> 2) ^ (y >> 2)) & 1) == 0) ? 186 : 204;
-                }
-                c = r3d_rgb((uint8_t)lum, (uint8_t)lum, (uint8_t)dcg_minf(255.0f, (float)(lum + 4)));
-            } else {
-                /* Coque de casque (y=96..127) : bande centrale + aerations laterales */
-                int dx = (x >= 64) ? (x - 64) : (64 - x);
-                int lum = 228;
-                if (dx <= 4) {
-                    lum = 254;
-                } else if (dx <= 6) {
-                    lum = 148;
-                } else if (y >= 110 && y <= 122 && (x < 22 || x > 105) && ((y & 3) == 0)) {
-                    lum = 128;
-                } else if (y >= 124) {
-                    lum = 156;
+                } else if (dx == 33 || dx == 34 || x < 5 || x > 122) {
+                    lum = 72;
+                } else if (y >= 73) {
+                    lum = ((((x >> 2) + (y >> 2)) & 1) == 0) ? 124 : 156;
                 }
                 c = r3d_rgb((uint8_t)lum, (uint8_t)lum, (uint8_t)dcg_minf(255.0f, (float)(lum + 6)));
+            } else {
+                /* Aero racing helmet shell (y=96..127) : bold twin tDR crown stripe + carbon vents */
+                int dx = (x >= 64) ? (x - 64) : (64 - x);
+                int lum = 212;
+                if (dx <= 3 || (dx >= 7 && dx <= 9)) {
+                    lum = 255;
+                } else if (dx <= 6 || dx == 10) {
+                    lum = 56;
+                } else if (y >= 110 && y <= 122 && (x < 24 || x > 103) && ((y & 3) == 0)) {
+                    lum = 64;
+                } else if (y >= 124) {
+                    lum = 82;
+                }
+                c = r3d_rgb((uint8_t)lum, (uint8_t)lum, (uint8_t)dcg_minf(255.0f, (float)(lum + 8)));
             }
             put_px(out, 128, x, y, c);
         }
     }
 }
 
+/* Mirror-chrome Cyberpunk HUD Visor with neon cyan sheen & scanline reticle */
 static void tex_gen_fighter_visor_64(uint8_t *out) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
             float t = (float)y / 63.0f;
-            r3d_color_t base = r3d_color_lerp(r3d_rgb(18, 44, 92), r3d_rgb(54, 188, 248), t);
-            int diag = (x + y) - 52;
-            if (diag >= -5 && diag <= 5) {
-                float g = 1.0f - (float)(diag < 0 ? -diag : diag) / 6.0f;
-                base = r3d_color_lerp(base, r3d_rgb(245, 252, 255), g * 0.85f);
+            r3d_color_t base = r3d_color_lerp(r3d_rgb(6, 18, 32), r3d_rgb(0, 224, 255), t);
+            int diag = (x + y) - 50;
+            if (diag >= -4 && diag <= 4) {
+                float g = 1.0f - (float)(diag < 0 ? -diag : diag) / 5.0f;
+                base = r3d_color_lerp(base, r3d_rgb(252, 255, 255), g * 0.92f);
+            }
+            if (y == 30 || y == 31) {
+                base = r3d_color_lerp(base, r3d_rgb(252, 238, 10), 0.35f);
             }
             if ((y & 3) == 0) {
-                base = r3d_color_lerp(base, R3D_COLOR_WHITE, 0.08f);
+                base = r3d_color_lerp(base, R3D_COLOR_BLACK, 0.16f);
             }
             if (y < 4 || y > 59 || x < 3 || x > 60) {
-                base = r3d_rgb(28, 38, 62);
+                base = r3d_rgb(10, 14, 22);
             }
             put_px(out, 64, x, y, base);
         }
     }
 }
 
+/* Dark Brushed Titanium / WipEout AG-Craft Hull Plating with glowing micro-seam */
 static void tex_gen_metal_64(uint8_t *out) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
             int lx = x & 31, ly = y & 31;
-            int grain = ((x * 5 + y * 17) & 7) - 3;
-            int lum = 154 + grain;
-            if (lx == 0 || ly == 0) lum = 220;
-            else if (lx == 31 || ly == 31) lum = 102;
-            else if ((lx == 4 || lx == 27) && (ly == 4 || ly == 27)) lum = 236;
-            else if ((lx == 5 || lx == 26) && (ly == 5 || ly == 26)) lum = 92;
-            put_px(out, 64, x, y, r3d_rgb((uint8_t)lum, (uint8_t)(lum + 4), (uint8_t)(lum + 12)));
+            int grain = ((x * 3 + y * 19) & 7) - 3;
+            int lum = 128 + grain;
+            r3d_color_t c;
+            if (lx == 0 || ly == 0) {
+                c = r3d_rgb(196, 212, 230);
+            } else if (lx == 31 || ly == 31) {
+                c = r3d_rgb(44, 52, 68);
+            } else if (ly == 1 && (lx >= 6 && lx <= 25)) {
+                c = r3d_rgb(0, 228, 248); /* Crisp cyan LED panel inlay */
+            } else if ((lx == 4 || lx == 27) && (ly == 4 || ly == 27)) {
+                c = r3d_rgb(228, 234, 244);
+            } else if ((lx == 5 || lx == 26) && (ly == 5 || ly == 26)) {
+                c = r3d_rgb(38, 44, 56);
+            } else {
+                c = r3d_rgb((uint8_t)lum, (uint8_t)(lum + 6), (uint8_t)(lum + 16));
+            }
+            put_px(out, 64, x, y, c);
         }
     }
 }
 
+/* Brutalist Neo-Tokyo Carbon-Composite Deck Plates with tDR registration pips */
 static void tex_gen_stone_128(uint8_t *out) {
     int x, y;
     for (y = 0; y < 128; ++y) {
@@ -128,59 +149,88 @@ static void tex_gen_stone_128(uint8_t *out) {
             int row = y / 32;
             int sx = (x + (row & 1) * 32) & 127;
             int lx = sx & 63, ly = y & 31;
-            int grain = ((x * 13 ^ y * 29) & 15) - 7;
-            int lum = 186 + grain;
-            if (lx < 2 || ly < 2) lum = 102;
-            else if (lx < 5 || ly < 4) lum = 224;
-            else if (lx >= 61 || ly >= 29) lum = 136;
-            put_px(out, 128, x, y, r3d_rgb((uint8_t)lum, (uint8_t)(lum + 2), (uint8_t)(lum + 8)));
+            int grain = ((x * 11 ^ y * 23) & 7) - 3;
+            int lum = 112 + grain;
+            r3d_color_t c;
+            if (lx < 2 || ly < 2) {
+                c = r3d_rgb(36, 44, 62);
+            } else if (lx == 2 || ly == 2) {
+                c = r3d_rgb(154, 174, 206);
+            } else if (lx >= 61 || ly >= 29) {
+                c = r3d_rgb(56, 66, 88);
+            } else if (lx >= 5 && lx <= 9 && ly == 5) {
+                c = r3d_rgb(252, 238, 10); /* Tiny tDR yellow registration dash */
+            } else if (lx == 58 && ly >= 23 && ly <= 26) {
+                c = r3d_rgb(0, 225, 248);  /* Tiny cyan telemetry pip */
+            } else {
+                c = r3d_rgb((uint8_t)lum, (uint8_t)(lum + 6), (uint8_t)(lum + 16));
+            }
+            put_px(out, 128, x, y, c);
         }
     }
 }
 
+/* Cyber-Cryo Holo-Glass with sharp electric-cyan circuit veins */
 static void tex_gen_ice_64(uint8_t *out) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
             float sheen = 0.5f + 0.5f * sinf((float)(x + y) * 0.14f);
-            r3d_color_t c = r3d_color_lerp(r3d_rgb(168, 224, 255), r3d_rgb(232, 248, 255), sheen);
+            r3d_color_t c = r3d_color_lerp(r3d_rgb(44, 126, 172), r3d_rgb(112, 226, 255), sheen);
             int c1 = ((x * 2 - y) & 63);
             int c2 = ((x + y * 2) & 63);
             if (c1 < 2 || c2 == 18) {
-                c = r3d_rgb(104, 178, 232);
+                c = r3d_rgb(18, 56, 98);
             } else if (c1 == 2 || c2 == 19) {
-                c = r3d_rgb(248, 254, 255);
+                c = r3d_rgb(212, 255, 255);
             }
             put_px(out, 64, x, y, c);
         }
     }
 }
 
+/* Cyberpunk 2077 / WipEout 2097 Night-City Horizon Sky Dome (obsidian zenith + neon laser horizon + skyline) */
 static void tex_gen_sky_64(uint8_t *out) {
     int x, y;
     for (y = 0; y < 64; ++y) {
         for (x = 0; x < 64; ++x) {
             float t = (float)y / 63.0f;
-            float aurora1 = 0.5f + 0.5f * sinf((float)x * 0.19635f + (float)y * 0.085f);
-            float aurora2 = 0.5f + 0.5f * cosf((float)x * 0.09817f - (float)y * 0.11f);
-            r3d_color_t zenith = r3d_rgb(8, 12, 38);
-            r3d_color_t mid    = r3d_rgb(28, 46, 112);
-            r3d_color_t horiz  = r3d_rgb(72, 118, 188);
-            r3d_color_t c = (t < 0.55f)
-                ? r3d_color_lerp(zenith, mid, t / 0.55f)
-                : r3d_color_lerp(mid, horiz, (t - 0.55f) / 0.45f);
+            r3d_color_t zenith = r3d_rgb(3, 5, 11);
+            r3d_color_t mid    = r3d_rgb(10, 16, 34);
+            r3d_color_t horiz  = r3d_rgb(28, 12, 46);
+            r3d_color_t c = (t < 0.62f)
+                ? r3d_color_lerp(zenith, mid, t / 0.62f)
+                : r3d_color_lerp(mid, horiz, (t - 0.62f) / 0.38f);
             uint32_t h = (uint32_t)(x * 73856093u ^ y * 19349663u);
-            if (y > 10 && y < 50) {
-                float band = sinf(((float)(y - 10) / 40.0f) * DCG_PI);
-                c = r3d_color_lerp(c, r3d_rgb(44, 178, 208), aurora1 * band * 0.22f);
-                c = r3d_color_lerp(c, r3d_rgb(142, 72, 202), aurora2 * band * 0.16f);
+
+            /* Neon horizon laser bands */
+            if (y == 48 || y == 49) {
+                c = r3d_color_lerp(c, r3d_rgb(0, 240, 255), (y == 49) ? 0.52f : 0.24f);
+            } else if (y == 52) {
+                c = r3d_color_lerp(c, r3d_rgb(255, 0, 108), 0.48f);
             }
-            if ((h & 0xFFu) < 4u && y < 48) {
-                c = r3d_rgb(248, 250, 255);
-            } else if ((h & 0x7Fu) == 17u && y < 44) {
-                c = r3d_rgb(156, 214, 255);
-            } else if ((h & 0x1FFu) == 91u && y < 40) {
-                c = r3d_rgb(255, 224, 168);
+
+            /* Procedural brutalist megacity tower silhouettes along bottom band (y = 44..63) */
+            {
+                int col = x / 4;
+                int bld_h = 46 + (int)(((col * 7 + 3) % 7) * 2);
+                if (y >= bld_h) {
+                    c = r3d_rgb(6, 8, 15);
+                    if ((x & 3) == 1 && (y & 3) == 1 && (((col * 5 + y) % 5) == 0)) {
+                        c = ((col & 1) == 0) ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 235, 255);
+                    }
+                }
+            }
+
+            /* Crisp telemetry stars in upper dome */
+            if (y < 42) {
+                if ((h & 0xFFu) < 3u) {
+                    c = r3d_rgb(240, 248, 255);
+                } else if ((h & 0xFFu) == 17u) {
+                    c = r3d_rgb(0, 232, 255);
+                } else if ((h & 0x1FFu) == 91u) {
+                    c = r3d_rgb(252, 238, 10);
+                }
             }
             put_px(out, 64, x, y, c);
         }
@@ -373,12 +423,12 @@ bool r3d_assets_init(void) {
     static const float pack_y[2]   = { -0.22f,  0.22f };
     static const float pack_r[2]   = {  0.24f,  0.18f };
     static const float pack_v[2]   = {  1.00f,  0.00f };
-    static const float pil_y[6]    = { -1.00f, -0.78f, -0.66f, 0.66f, 0.78f, 1.00f };
-    static const float pil_r[6]    = {  1.00f,  1.00f,  0.66f, 0.62f, 0.98f, 0.98f };
-    static const float pil_v[6]    = {  2.00f,  1.75f,  1.50f, 0.50f, 0.25f, 0.00f };
-    static const float dome_y[5]   = { -0.12f,  0.20f,  0.56f, 0.84f, 1.00f };
-    static const float dome_r[5]   = {  0.99f,  0.97f,  0.82f, 0.52f, 0.02f };
-    static const float dome_v[5]   = {  0.97f,  0.78f,  0.48f, 0.20f, 0.03f };
+    static const float pil_y[4]    = { -1.00f, -0.72f, 0.72f, 1.00f };
+    static const float pil_r[4]    = {  1.00f,  0.66f, 0.62f, 0.98f };
+    static const float pil_v[4]    = {  2.00f,  1.50f, 0.50f, 0.00f };
+    static const float dome_y[4]   = { -0.12f,  0.26f, 0.72f, 1.00f };
+    static const float dome_r[4]   = {  0.99f,  0.94f, 0.66f, 0.02f };
+    static const float dome_v[4]   = {  0.98f,  0.74f, 0.34f, 0.03f };
 
     if (g_assets.initialized) {
         return true;
@@ -410,20 +460,20 @@ bool r3d_assets_init(void) {
     g_assets.mesh_fighter_visor = create_fighter_visor_mesh();
     g_assets.mesh_fighter_limb  = create_lathe_mesh(6, 3, limb_y, limb_r, limb_v, 1.0f, -0.25f, 1.18f, true, true, false);
     g_assets.mesh_fighter_pack  = create_lathe_mesh(5, 2, pack_y, pack_r, pack_v, 1.0f, -0.25f, 0.62f, true, true, false);
-    g_assets.mesh_pillar        = create_lathe_mesh(6, 6, pil_y, pil_r, pil_v, 2.0f, 0.0f, 1.0f, true, true, false);
-    g_assets.mesh_dome          = create_lathe_mesh(10, 5, dome_y, dome_r, dome_v, 2.0f, 0.0f, 1.0f, false, false, true);
+    g_assets.mesh_pillar        = create_lathe_mesh(6, 4, pil_y, pil_r, pil_v, 2.0f, 0.0f, 1.0f, true, true, false);
+    g_assets.mesh_dome          = create_lathe_mesh(8, 4, dome_y, dome_r, dome_v, 2.0f, 0.0f, 1.0f, false, false, true);
     g_assets.mesh_crate         = create_crate_mesh();
 
-    tex_gen_checker_64(buf128, r3d_rgb(220, 228, 240), r3d_rgb(138, 154, 184), 16);
+    tex_gen_checker_64(buf128, r3d_rgb(24, 30, 44), r3d_rgb(208, 224, 240), 16);
     g_assets.tex_checker = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_grid_64(buf128, r3d_rgb(24, 34, 68), r3d_rgb(64, 210, 255));
+    tex_gen_grid_64(buf128, r3d_rgb(10, 14, 24), r3d_rgb(0, 236, 255));
     g_assets.tex_grid = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_hazard_64(buf128, r3d_rgb(250, 200, 32), r3d_rgb(36, 36, 44));
+    tex_gen_hazard_64(buf128, r3d_rgb(252, 238, 10), r3d_rgb(12, 14, 20));
     g_assets.tex_hazard = r3d_create_texture(64, 64, buf128);
 
-    tex_gen_star_64(buf128, r3d_rgb(255, 255, 210), r3d_rgb(255, 196, 40));
+    tex_gen_star_64(buf128, r3d_rgb(255, 255, 220), r3d_rgb(252, 230, 12));
     g_assets.tex_star = r3d_create_texture(64, 64, buf128);
 
     tex_gen_font_128x64(buf128);
@@ -550,13 +600,14 @@ static void draw_text_pass(float x, float y, float scale, r3d_color_t color, con
 
 void r3d_draw_text_2d(float x, float y, float scale, r3d_color_t color, const char *text) {
     float s = (scale > 0.25f) ? scale : 1.0f;
-    float shadow_off;
-    r3d_color_t shadow;
-
     if (!text || !text[0]) return;
-    shadow_off = (s >= 1.5f) ? s * 0.75f : 1.0f;
-    shadow = r3d_rgba(8, 10, 18, (uint8_t)((color.a * 3u) / 4u));
-    draw_text_pass(x + shadow_off, y + shadow_off, s, shadow, text);
+    /* Crisp single-pass tDR typography on small HUD labels cuts 2D quad count nearly in half;
+     * bold drop shadow reserved for large headlines/countdowns (>= 1.75x). */
+    if (s >= 1.75f) {
+        float shadow_off = s * 0.75f;
+        r3d_color_t shadow = r3d_rgba(4, 6, 12, (uint8_t)((color.a * 4u) / 5u));
+        draw_text_pass(x + shadow_off, y + shadow_off, s, shadow, text);
+    }
     draw_text_pass(x, y, s, color, text);
 }
 
@@ -680,21 +731,20 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     mat4_t m, body_m;
     float gait = sinf((pos.x + pos.z) * 2.6f) * dcg_clampf(tilt * 4.5f, 0.0f, 1.0f);
     float bs, bc, as, ac;
-    r3d_color_t body_c = stunned ? r3d_color_lerp(color, r3d_rgb(160, 160, 180), 0.55f) : color;
-    r3d_color_t head_c = r3d_color_lerp(body_c, R3D_COLOR_WHITE, 0.22f);
-    r3d_color_t trim_c = r3d_color_lerp(body_c, r3d_rgb(70, 82, 110), 0.40f);
-    r3d_color_t pack_c = r3d_color_lerp(body_c, r3d_rgb(175, 190, 215), 0.55f);
+    r3d_color_t body_c = stunned ? r3d_color_lerp(color, r3d_rgb(130, 136, 152), 0.55f) : color;
+    r3d_color_t head_c = r3d_color_lerp(body_c, R3D_COLOR_WHITE, 0.24f);
+    r3d_color_t trim_c = r3d_color_lerp(body_c, r3d_rgb(30, 38, 52), 0.50f);
 
     bob = dcg_clampf(bob, 0.0f, 0.60f);
     if (!a->initialized) return;
 
     /* Ground drop-shadow when near floor */
-    if (pos.y >= -0.05f && pos.y < 6.0f) {
-        float sc = dcg_clampf(0.58f - pos.y * 0.07f, 0.22f, 0.58f);
-        m = mat4_trs(vec3_make(pos.x, 0.03f, pos.z),
+    if (pos.y >= -0.05f && pos.y < 3.5f) {
+        float sc = dcg_clampf(0.56f - pos.y * 0.08f, 0.22f, 0.56f);
+        m = mat4_trs(vec3_make(pos.x, 0.025f, pos.z),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(sc, 1.0f, sc));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(10, 12, 24, 130),
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(4, 6, 12, 140),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
@@ -703,28 +753,20 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
                       vec3_make(tilt * 0.55f, yaw, 0.0f),
                       vec3_make(1.0f, 1.0f, 1.0f));
 
-    /* Dash aura ring + jetpack thruster flame */
+    /* Single razor-sharp cyber-cyan dash ring + active thruster pack (saves draw calls when idle) */
     if (dashing) {
-        m = mat4_trs(vec3_make(pos.x, pos.y + 0.55f + bob, pos.z),
+        m = mat4_trs(vec3_make(pos.x, pos.y + 0.52f + bob, pos.z),
                      vec3_make(0.0f, yaw, 0.0f),
-                     vec3_make(0.86f, 1.0f, 0.86f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 255, 160, 180),
+                     vec3_make(0.84f, 1.0f, 0.84f));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(0, 240, 255, 200),
                       R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-        m.m[0]  = body_m.m[0] * 0.24f; m.m[1]  = body_m.m[1] * 0.24f; m.m[2]  = body_m.m[2]  * 0.24f; m.m[3]  = 0.0f;
-        m.m[4]  = body_m.m[4] * 0.24f; m.m[5]  = body_m.m[5] * 0.24f; m.m[6]  = body_m.m[6]  * 0.24f; m.m[7]  = 0.0f;
-        m.m[8]  = body_m.m[8] * 0.42f; m.m[9]  = body_m.m[9] * 0.42f; m.m[10] = body_m.m[10] * 0.42f; m.m[11] = 0.0f;
-        m.m[12] = body_m.m[12] + body_m.m[4] * 0.62f - body_m.m[8]  * 0.50f;
-        m.m[13] = body_m.m[13] + body_m.m[5] * 0.62f - body_m.m[9]  * 0.50f;
-        m.m[14] = body_m.m[14] + body_m.m[6] * 0.62f - body_m.m[10] * 0.50f;
-        m.m[15] = 1.0f;
-        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(96, 235, 255, 200),
-                      R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+        m = mul_body_t_rx(&body_m, 0.0f, 0.66f, -0.32f, PACK_SX, PACK_CX);
+        r3d_draw_mesh(&a->mesh_fighter_pack, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* Left & right articulated boots (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
+    /* Left & right articulated carbon boots (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
     r3d_sincosf(gait * 0.35f, &bs, &bc);
     m = mul_body_t_rx(&body_m, -0.17f, 0.22f, gait * 0.16f, bs, bc);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
@@ -732,18 +774,14 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     m = mul_body_t_rx(&body_m, 0.17f, 0.22f, -gait * 0.16f, -bs, bc);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, trim_c, a->tex_metal, R3D_FLAG_NONE);
 
-    /* Textured armored torso */
+    /* Textured armored cyber-pilot torso */
     m = body_m;
     m.m[12] += body_m.m[4] * 0.62f;
     m.m[13] += body_m.m[5] * 0.62f;
     m.m[14] += body_m.m[6] * 0.62f;
     r3d_draw_mesh(&a->mesh_fighter_torso, &m, body_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
-    /* Metallic backpack / thruster pack on -Z */
-    m = mul_body_t_rx(&body_m, 0.0f, 0.66f, -0.32f, PACK_SX, PACK_CX);
-    r3d_draw_mesh(&a->mesh_fighter_pack, &m, pack_c, a->tex_metal, R3D_FLAG_NONE);
-
-    /* Left & right swinging gauntlets / arms (uniform scale -> SW_LIGHT_OBJ_UNIFORM_UNIT) */
+    /* Left & right swinging gauntlets / arms */
     r3d_sincosf(gait * 0.45f, &as, &ac);
     m = mul_body_t_rx_rz_s(&body_m, -0.44f, 0.66f, -gait * 0.14f, -as, ac, ARM_ZS, ARM_ZC, 0.80f);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
@@ -751,7 +789,7 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     m = mul_body_t_rx_rz_s(&body_m, 0.44f, 0.66f, gait * 0.14f, as, ac, -ARM_ZS, ARM_ZC, 0.80f);
     r3d_draw_mesh(&a->mesh_fighter_limb, &m, head_c, a->tex_fighter_suit, R3D_FLAG_NONE);
 
-    /* Sculpted helmet head + curved specular panoramic visor */
+    /* Sculpted aero helmet + curved specular HUD visor */
     m = body_m;
     m.m[12] += body_m.m[4] * 1.22f;
     m.m[13] += body_m.m[5] * 1.22f;
@@ -761,23 +799,23 @@ void r3d_draw_fighter_pawn(vec3_t pos, float yaw, float bob, float tilt,
     m.m[12] += body_m.m[8]  * 0.01f;
     m.m[13] += body_m.m[9]  * 0.01f;
     m.m[14] += body_m.m[10] * 0.01f;
-    r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(235, 248, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_fighter_visor, &m, r3d_rgb(220, 252, 255), a->tex_fighter_visor, R3D_FLAG_SPECULAR);
 
-    /* Dizzy star halo when stunned (always orbits even when standing still) */
+    /* Two orbiting cyber-yellow stun prisms when stunned */
     if (stunned) {
         static float s_stun_spin = 0.0f;
         int s;
-        s_stun_spin = fmodf(s_stun_spin + 0.055f, DCG_TAU);
-        for (s = 0; s < 3; ++s) {
-            float ang = s_stun_spin + (float)s * (DCG_TAU / 3.0f);
+        s_stun_spin = fmodf(s_stun_spin + 0.06f, DCG_TAU);
+        for (s = 0; s < 2; ++s) {
+            float ang = s_stun_spin + (float)s * DCG_PI;
             float sa, ca;
             r3d_sincosf(ang, &sa, &ca);
-            m = mat4_trs(vec3_make(pos.x + ca * 0.44f,
-                                   pos.y + 1.72f + sa * 0.05f,
-                                   pos.z + sa * 0.44f),
+            m = mat4_trs(vec3_make(pos.x + ca * 0.42f,
+                                   pos.y + 1.70f,
+                                   pos.z + sa * 0.42f),
                          vec3_make(0.0f, ang * 2.0f, 0.0f),
                          vec3_make(0.16f, 0.16f, 0.16f));
-            r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }
 }

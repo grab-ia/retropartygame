@@ -6,7 +6,7 @@
 #include <string.h>
 
 static snd_stream_hnd_t g_stream = SND_STREAM_INVALID;
-static int16_t          g_pcm_buf[2048];
+static int16_t          g_pcm_buf[4096];
 static bool             g_dc_audio_ready = false;
 
 static void *dc_stream_callback(snd_stream_hnd_t hnd, int smp_req, int *smp_recv) {
@@ -26,7 +26,7 @@ bool audio_init(void) {
     if (snd_stream_init() < 0) {
         return true;
     }
-    g_stream = snd_stream_alloc(dc_stream_callback, 4096);
+    g_stream = snd_stream_alloc(dc_stream_callback, 8192);
     if (g_stream != SND_STREAM_INVALID) {
         snd_stream_start(g_stream, DCG_AUDIO_SAMPLE_RATE, 0);
         g_dc_audio_ready = true;

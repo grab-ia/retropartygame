@@ -245,7 +245,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     int i;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(8, 10, 28));
+    r3d_begin_frame(r3d_rgb(4, 6, 14));
 
     cam.pos = vec3_make(0.0f, 9.2f, 15.8f);
     cam.target = vec3_make(0.0f, 0.9f, 0.0f);
@@ -256,47 +256,44 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.85f, 0.55f));
-    light.diffuse = r3d_rgb(235, 240, 255);
-    light.ambient = r3d_rgb(75, 80, 115);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(72, 82, 108);
     r3d_set_light(&light);
 
-    /* Cosmic nebula sky dome backdrop */
+    /* Night-city orbital sky dome */
     m = mat4_trs(vec3_make(0.0f, -3.5f, -2.0f), vec3_make(0.0f, t * 0.02f, 0.0f),
                  vec3_make(30.0f, 24.0f, 30.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    for (i = 0; i < 16; ++i) {
-        float ang = (float)i * (DCG_TAU / 16.0f) + t * 0.08f;
+    for (i = 0; i < 8; ++i) {
+        float ang = (float)i * (DCG_TAU / 8.0f) + t * 0.08f;
         float dist = 16.0f + (float)(i % 3) * 4.5f;
         float y = -2.0f + (float)((i * 7) % 11) - 3.0f;
         m = mat4_trs(vec3_make(cosf(ang) * dist, y, sinf(ang) * dist - 4.0f),
                      vec3_make(t + (float)i, t * 0.7f, 0.0f),
                      vec3_make(0.24f, 0.24f, 0.24f));
-        r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(220, 236, 255), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_star, &m, (i & 1) ? r3d_rgb(0, 240, 255) : r3d_rgb(252, 238, 10),
+                      R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    for (i = 0; i < 8; ++i) {
-        float ang = t * 0.35f + (float)i * (DCG_TAU / 8.0f);
+    for (i = 0; i < 6; ++i) {
+        float ang = t * 0.35f + (float)i * (DCG_TAU / 6.0f);
         float rad = 11.5f + (float)(i & 1) * 2.4f;
         m = mat4_trs(vec3_make(cosf(ang) * rad, 1.8f + sinf(t * 1.3f + (float)i) * 1.4f, sinf(ang) * rad - 2.0f),
                      vec3_make(t * 1.1f + (float)i, t * 0.8f, 0.0f),
                      vec3_make(0.65f, 0.55f, 0.75f));
-        if (i & 1) {
-            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(142, 160, 205), a->tex_metal, R3D_FLAG_NONE);
-        } else {
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(142, 138, 162), a->tex_stone, R3D_FLAG_NONE);
-        }
+        r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(78, 92, 118), a->tex_metal, R3D_FLAG_NONE);
     }
 
     if (st->phase == SD_PHASE_SIGNAL) {
-        core_c = (st->target_btn == DCG_BTN_A) ? r3d_rgb(72, 255, 128) : R3D_COLOR_MAGENTA;
+        core_c = (st->target_btn == DCG_BTN_A) ? r3d_rgb(56, 255, 108) : r3d_rgb(255, 0, 92);
         core_scale = 1.35f + sinf(t * 18.0f) * 0.14f;
     } else if (st->phase == SD_PHASE_WAIT) {
-        core_c = r3d_rgb(64, 150, 240);
+        core_c = r3d_rgb(0, 240, 255);
         core_scale = 0.95f + sinf(t * 4.0f) * 0.06f;
     } else {
-        core_c = R3D_COLOR_GOLD;
+        core_c = r3d_rgb(252, 238, 10);
         core_scale = 1.1f;
     }
 
@@ -304,12 +301,6 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
                  vec3_make(t * 1.2f, t * 1.8f, 0.0f),
                  vec3_make(core_scale, core_scale, core_scale));
     r3d_draw_mesh(&a->mesh_sphere, &m, core_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
-
-    m = mat4_trs(vec3_make(0.0f, 1.0f, 0.0f),
-                 vec3_make(0.0f, t * 1.1f, 0.0f),
-                 vec3_make(core_scale * 1.32f, core_scale * 1.32f, core_scale * 1.32f));
-    r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(core_c.r, core_c.g, core_c.b, 90), R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
     m = mat4_trs(vec3_make(0.0f, 1.0f, 0.0f),
                  vec3_make(0.6f, t * 2.2f, 0.4f),
@@ -321,7 +312,7 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
         float hover = sinf(t * 3.8f + (float)i * 1.4f) * 0.18f;
         float roll = (p->spin_timer > 0.0f) ? (p->spin_timer * 18.0f) : sinf(t * 2.0f + (float)i) * 0.12f;
         r3d_color_t col = (p->shot == SD_SHOT_FALSE || p->shot == SD_SHOT_WRONG)
-                        ? r3d_rgb(130, 120, 145) : ctx->players[i].color;
+                        ? r3d_rgb(90, 96, 118) : ctx->players[i].color;
 
         m = mat4_trs(vec3_make(p->pos.x, p->pos.y + hover, p->pos.z),
                      vec3_make(0.0f, p->yaw, roll),
@@ -334,13 +325,9 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
             vec3_t mid = vec3_lerp(ship_p, target, 0.5f);
             float dist = vec3_dist(ship_p, target);
             float beam_yaw = atan2f(target.x - ship_p.x, target.z - ship_p.z);
-            float thick = 0.24f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
+            float thick = 0.22f * dcg_clampf(p->beam_timer / 0.55f, 0.2f, 1.0f);
             m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick, thick, dist));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, 200),
-                          R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
-
-            m = mat4_trs(mid, vec3_make(0.0f, beam_yaw, 0.0f), vec3_make(thick * 0.45f, thick * 0.45f, dist));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(255, 255, 255, 225),
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgba(ctx->players[i].color.r, ctx->players[i].color.g, ctx->players[i].color.b, 230),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
             {
@@ -357,24 +344,28 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
     }
 
     r3d_begin_2d();
-    r3d_draw_rect_2d(180.0f, 10.0f, 280.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
-    r3d_draw_rect_outline_2d(180.0f, 10.0f, 280.0f, 34.0f, 2.0f, R3D_COLOR_MAGENTA);
-    snprintf(buf, sizeof(buf), "DUEL COSMIQUE  MANCHE %d/%d",
+    r3d_draw_rect_2d(178.0f, 10.0f, 284.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(178.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(255, 0, 92));
+    r3d_draw_rect_outline_2d(178.0f, 10.0f, 284.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "DUEL // MANCHE %d/%d",
              (st->round < DUEL_ROUNDS) ? (st->round + 1) : DUEL_ROUNDS, DUEL_ROUNDS);
-    r3d_draw_text_centered_2d(320.0f, 19.0f, 1.5f, R3D_COLOR_WHITE, buf);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, R3D_COLOR_WHITE, buf);
 
     if (st->phase == SD_PHASE_WAIT) {
-        r3d_draw_rect_2d(170.0f, 54.0f, 300.0f, 34.0f, r3d_rgba(12, 18, 42, 215));
-        r3d_draw_text_centered_2d(320.0f, 64.0f, 1.75f, R3D_COLOR_CYAN, "ATTENDEZ LE SIGNAL...");
+        r3d_draw_rect_2d(170.0f, 52.0f, 300.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(170.0f, 52.0f, 5.0f, 32.0f, r3d_rgb(0, 240, 255));
+        r3d_draw_text_centered_2d(322.0f, 61.0f, 1.5f, r3d_rgb(0, 240, 255), "ATTENDEZ LE SIGNAL...");
     } else if (st->phase == SD_PHASE_SIGNAL) {
         const char *msg = (st->target_btn == DCG_BTN_A) ? "FEU ! APPUYEZ A !" : "FEU ! APPUYEZ B !";
-        r3d_color_t mc = (st->target_btn == DCG_BTN_A) ? r3d_rgb(80, 255, 130) : R3D_COLOR_MAGENTA;
-        r3d_draw_rect_2d(150.0f, 52.0f, 340.0f, 42.0f, r3d_rgba(12, 18, 42, 230));
-        r3d_draw_rect_outline_2d(150.0f, 52.0f, 340.0f, 42.0f, 3.0f, mc);
-        r3d_draw_text_centered_2d(320.0f, 62.0f, 2.5f, mc, msg);
+        r3d_color_t mc = (st->target_btn == DCG_BTN_A) ? r3d_rgb(56, 255, 108) : r3d_rgb(255, 0, 92);
+        r3d_draw_rect_2d(150.0f, 50.0f, 340.0f, 40.0f, r3d_rgba(7, 9, 15, 240));
+        r3d_draw_rect_2d(150.0f, 50.0f, 6.0f, 40.0f, mc);
+        r3d_draw_rect_outline_2d(150.0f, 50.0f, 340.0f, 40.0f, 2.0f, mc);
+        r3d_draw_text_centered_2d(322.0f, 60.0f, 2.25f, mc, msg);
     } else {
-        r3d_draw_rect_2d(180.0f, 54.0f, 280.0f, 34.0f, r3d_rgba(12, 18, 42, 215));
-        r3d_draw_text_centered_2d(320.0f, 64.0f, 1.75f, R3D_COLOR_GOLD, "BILAN DE LA MANCHE");
+        r3d_draw_rect_2d(180.0f, 52.0f, 280.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(180.0f, 52.0f, 5.0f, 32.0f, r3d_rgb(252, 238, 10));
+        r3d_draw_text_centered_2d(322.0f, 61.0f, 1.5f, r3d_rgb(252, 238, 10), "BILAN DE LA MANCHE");
     }
 
     for (i = 0; i < n; ++i) {
@@ -386,25 +377,26 @@ static void sd_render(const dcg_minigame_ctx_t *ctx) {
         if (st->p[i].shot == SD_SHOT_HIT) {
             snprintf(stat_buf, sizeof(stat_buf), "%3dMS", st->p[i].react_ms);
             stat = stat_buf;
-            sc = r3d_rgb(100, 255, 140);
+            sc = r3d_rgb(56, 255, 108);
         } else if (st->p[i].shot == SD_SHOT_FALSE) {
             stat = "FAUX";
-            sc = r3d_rgb(255, 90, 90);
+            sc = r3d_rgb(255, 0, 92);
         } else if (st->p[i].shot == SD_SHOT_WRONG) {
             stat = "RATE";
-            sc = r3d_rgb(255, 140, 64);
+            sc = r3d_rgb(255, 132, 32);
         }
 
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 215));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s  PTS:%2d", ctx->players[i].name, st->p[i].points);
-            r3d_draw_text_2d(x + 8.0f, y + 7.0f, 1.25f, ctx->players[i].color, buf);
-            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, sc, stat);
+            r3d_draw_text_2d(x + 9.0f, y + 7.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 26.0f, 1.25f, sc, stat);
         } else {
             snprintf(buf, sizeof(buf), "%s P:%2d %s", ctx->players[i].name, st->p[i].points, stat);
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
                              (st->p[i].shot == SD_SHOT_NONE) ? ctx->players[i].color : sc, buf);
         }
     }
@@ -421,7 +413,7 @@ const dcg_minigame_t MG_SPACE_DUEL = {
     "Degainez le laser le plus vite au signal (attention aux faux departs)!",
     "A ou B SELON LA COULEUR DU NOYAU",
     45.0f,
-    { 255, 72, 180, 255 },
+    { 255, 0, 92, 255 },
     sd_init,
     sd_update,
     sd_render,

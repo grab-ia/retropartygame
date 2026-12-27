@@ -258,7 +258,7 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
     int i;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(16, 22, 50));
+    r3d_begin_frame(r3d_rgb(6, 9, 18));
 
     cam.pos = vec3_make(0.0f, 15.0f, 16.0f);
     cam.target = vec3_make(0.0f, 0.3f, 0.2f);
@@ -269,49 +269,49 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.4f, 0.88f, 0.45f));
-    light.diffuse = r3d_rgb(240, 240, 250);
-    light.ambient = r3d_rgb(86, 92, 125);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(74, 84, 108);
     r3d_set_light(&light);
 
-    /* Sky dome backdrop */
+    /* Night-city cyber sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Stadium floor & border walls */
+    /* Dark carbon AG stadium floor & neon border rails */
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(KH_ARENA_HALF * 2.0f, 0.7f, KH_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(100, 155, 225), a->tex_grid, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(154, 184, 212), a->tex_grid, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.25f, -KH_ARENA_HALF - 0.3f), vec3_make(0,0,0),
                  vec3_make(KH_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, 0.25f, KH_ARENA_HALF + 0.3f), vec3_make(0,0,0),
                  vec3_make(KH_ARENA_HALF * 2.0f + 1.2f, 0.6f, 0.6f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(-KH_ARENA_HALF - 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, KH_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(KH_ARENA_HALF + 0.3f, 0.25f, 0.0f), vec3_make(0,0,0),
                  vec3_make(0.6f, 0.6f, KH_ARENA_HALF * 2.0f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), a->tex_metal, R3D_FLAG_NONE);
 
-    /* 4 Corner stadium floodlight pylons */
+    /* 4 Corner titanium floodlight pylons */
     for (i = 0; i < 4; ++i) {
         float px = (i & 1) ? (KH_ARENA_HALF + 0.7f) : -(KH_ARENA_HALF + 0.7f);
         float pz = (i & 2) ? (KH_ARENA_HALF + 0.7f) : -(KH_ARENA_HALF + 0.7f);
-        r3d_color_t zc = (st->occupants == 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN;
+        r3d_color_t zc = (st->occupants == 1) ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 240, 255);
         m = mat4_trs(vec3_make(px, 1.15f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.2f, 0.55f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(122, 138, 185), a->tex_stone, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(72, 82, 104), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(px, 2.55f, pz), vec3_make(0, 0, 0), vec3_make(0.42f, 0.42f, 0.42f));
         r3d_draw_mesh(&a->mesh_sphere, &m, zc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
     /* 5 Base Pads */
     for (i = 0; i < KH_PAD_COUNT; ++i) {
-        r3d_color_t pc = (i == st->active_pad) ? R3D_COLOR_GOLD : r3d_rgb(80, 102, 148);
+        r3d_color_t pc = (i == st->active_pad) ? r3d_rgb(252, 238, 10) : r3d_rgb(56, 68, 92);
         m = mat4_trs(vec3_make(KH_PADS[i][0], 0.02f, KH_PADS[i][1]), vec3_make(0, 0, 0),
                      vec3_make(KH_ZONE_R, 1.0f, KH_ZONE_R));
         r3d_draw_mesh(&a->mesh_disc, &m, pc, a->tex_checker, R3D_FLAG_NONE);
@@ -322,18 +322,18 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(KH_PADS[st->next_pad][0], 0.06f, KH_PADS[st->next_pad][1]),
                      vec3_make(0, ctx->elapsed_time * 3.0f, 0),
                      vec3_make(KH_ZONE_R * 0.9f, 1.0f, KH_ZONE_R * 0.9f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(64, 224, 255, 200),
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(0, 240, 255, 220),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
     }
 
-    /* Active Crown Zone ring + translucent pillar + floating trophy */
+    /* Active Crown Zone ring + floating trophy (no muddy vertical fog cylinder) */
     {
-        r3d_color_t zc = (st->occupants == 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN;
+        r3d_color_t zc = (st->occupants == 1) ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 240, 255);
         if (st->occupants == 1) {
             int o;
             for (o = 0; o < n; ++o) {
                 if (st->p[o].in_zone) {
-                    zc = r3d_color_lerp(R3D_COLOR_GOLD, ctx->players[o].color, 0.45f);
+                    zc = r3d_color_lerp(r3d_rgb(252, 238, 10), ctx->players[o].color, 0.45f);
                     break;
                 }
             }
@@ -341,11 +341,6 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(zx, 0.05f, zz), vec3_make(0, ctx->elapsed_time * 2.5f, 0),
                      vec3_make(KH_ZONE_R * 1.05f, 1.0f, KH_ZONE_R * 1.05f));
         r3d_draw_mesh(&a->mesh_ring, &m, zc, R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
-
-        m = mat4_trs(vec3_make(zx, 1.8f, zz), vec3_make(0, 0, 0),
-                     vec3_make(KH_ZONE_R * 0.92f, 1.8f, KH_ZONE_R * 0.92f));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgba(zc.r, zc.g, zc.b, 55),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
         if (st->occupants == 1) {
             int s;
@@ -355,32 +350,21 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
                 m = mat4_trs(vec3_make(zx + cosf(sa) * 1.6f, 0.45f + sp, zz + sinf(sa) * 1.6f),
                              vec3_make(0, ctx->elapsed_time * 4.0f, 0),
                              vec3_make(0.28f, 0.28f, 0.28f));
-                r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+                r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_UNLIT);
             }
         }
-
-        m = mat4_trs(vec3_make(zx, 0.04f, zz), vec3_make(0, 0, 0), vec3_make(0.75f, 1.0f, 0.75f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(8, 10, 22, 110),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_trs(vec3_make(zx, 3.0f + sinf(ctx->elapsed_time * 3.5f) * 0.18f, zz),
                      vec3_make(0, ctx->elapsed_time * 2.0f, 0),
                      vec3_make(0.85f, 0.85f, 0.85f));
-        r3d_draw_mesh(&a->mesh_trophy, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_trophy, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
     }
 
-    /* Players, Shadows & Shockwaves */
+    /* Players & Shockwaves */
     for (i = 0; i < n; ++i) {
         const kh_player_t *p = &st->p[i];
         float spd = sqrtf(p->vel.x * p->vel.x + p->vel.z * p->vel.z);
         float bob = dcg_absf(sinf(ctx->elapsed_time * 11.0f + (float)i)) * dcg_minf(spd * 0.02f, 0.14f);
-
-        if (p->shock_cd <= 0.0f) {
-            m = mat4_trs(vec3_make(p->pos.x, 0.05f, p->pos.z), vec3_make(0, 0, 0),
-                         vec3_make(0.70f, 1.0f, 0.70f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(72, 232, 255, 115), R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-        }
 
         r3d_draw_fighter_pawn(p->pos, p->yaw, bob, dcg_clampf(spd * 0.022f, 0.0f, 0.22f),
                               ctx->players[i].color, p->dash_timer > 0.0f, false);
@@ -390,7 +374,7 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
             uint8_t al = (uint8_t)(210.0f * (1.0f - prog));
             m = mat4_trs(vec3_make(p->shock_origin.x, 0.22f, p->shock_origin.z),
                          vec3_make(0, prog * 4.0f, 0), vec3_make(rad, 1.0f, rad));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(80, 235, 255, al),
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(0, 240, 255, al),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
@@ -399,13 +383,14 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(140.0f, 10.0f, 360.0f, 34.0f, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(140.0f, 10.0f, 360.0f, 34.0f, 2.0f, R3D_COLOR_GOLD);
-        snprintf(buf, sizeof(buf), "ROI COLLINE %02d.%01dS %s",
+        r3d_draw_rect_2d(140.0f, 10.0f, 360.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(140.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(252, 238, 10));
+        r3d_draw_rect_outline_2d(140.0f, 10.0f, 360.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+        snprintf(buf, sizeof(buf), "ROI COLLINE // %02d.%01dS %s",
                  (int)rem, (int)((rem - (int)rem) * 10.0f),
-                 (st->occupants == 1) ? "(SOLO x2!)" : "");
-        r3d_draw_text_centered_2d(320.0f, 18.0f, 1.45f,
-                                  (st->occupants == 1) ? R3D_COLOR_GOLD : R3D_COLOR_WHITE, buf);
+                 (st->occupants == 1) ? "(x2!)" : "");
+        r3d_draw_text_centered_2d(322.0f, 18.0f, 1.45f,
+                                  (st->occupants == 1) ? r3d_rgb(252, 238, 10) : R3D_COLOR_WHITE, buf);
     }
 
     for (i = 0; i < n; ++i) {
@@ -413,20 +398,21 @@ static void kh_render(const dcg_minigame_ctx_t *ctx) {
         int pts = (int)(st->p[i].score_f + 0.5f);
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
         r3d_draw_rect_2d(x, y, w, h,
-                         st->p[i].in_zone ? r3d_rgba(48, 42, 16, 225) : r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f,
-                                 st->p[i].in_zone ? R3D_COLOR_GOLD : ctx->players[i].color);
+                         st->p[i].in_zone ? r3d_rgba(42, 38, 10, 236) : r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, st->p[i].in_zone ? r3d_rgb(252, 238, 10) : ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f,
+                                 st->p[i].in_zone ? r3d_rgb(252, 238, 10) : r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s  PTS:%3d", ctx->players[i].name, pts);
-            r3d_draw_text_2d(x + 8.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
-            r3d_draw_progress_bar_2d(x + 8.0f, y + 26.0f, w - 16.0f, 10.0f,
+            r3d_draw_text_2d(x + 9.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 9.0f, y + 26.0f, w - 17.0f, 9.0f,
                                      1.0f - dcg_clampf(st->p[i].dash_cd / 1.05f, 0.0f, 1.0f),
-                                     r3d_rgb(30, 34, 58), R3D_COLOR_CYAN, R3D_COLOR_WHITE);
+                                     r3d_rgb(18, 22, 34), r3d_rgb(0, 240, 255), r3d_rgb(44, 58, 82));
         } else {
             snprintf(buf, sizeof(buf), "%s %3dPTS%s", ctx->players[i].name, pts,
                      st->p[i].in_zone ? "+" : "");
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
-                             st->p[i].in_zone ? R3D_COLOR_GOLD : ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
+                             st->p[i].in_zone ? r3d_rgb(252, 238, 10) : ctx->players[i].color, buf);
         }
     }
     r3d_end_2d();
@@ -442,7 +428,7 @@ const dcg_minigame_t MG_KING_HILL = {
     "Controlez la zone doree (x2 en solo) et ejectez les rivaux!",
     "STICK: BOUGER   A: DASH   B: ONDE DE CHOC",
     40.0f,
-    { 255, 168, 42, 255 },
+    { 252, 238, 10, 255 },
     kh_init,
     kh_update,
     kh_render,

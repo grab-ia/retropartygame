@@ -555,7 +555,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(28, 92, 168));
+    r3d_begin_frame(r3d_rgb(6, 10, 20));
     cam.pos = vec3_make(0.0f, 15.5f, 23.5f);
     cam.target = vec3_make(0.0f, 1.5f, -6.0f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -565,79 +565,66 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.35f));
-    light.diffuse = r3d_rgb(255, 248, 230);
-    light.ambient = r3d_rgb(76, 94, 118);
+    light.diffuse = r3d_rgb(236, 244, 255);
+    light.ambient = r3d_rgb(72, 86, 110);
     r3d_set_light(&light);
 
-    /* Bright countryside sky dome */
+    /* Night-city sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, -15.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                      vec3_make(42.0f, 28.0f, 42.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(125, 195, 255), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Giant striped grass stadium runway (top flush at y=0.00) */
+    /* Cyber-turf striped AG runway (top flush at y=0.00) */
     for (s = 0; s < 5; ++s) {
-        r3d_color_t gc = (s & 1) ? r3d_rgb(76, 182, 74) : r3d_rgb(62, 158, 62);
+        r3d_color_t gc = (s & 1) ? r3d_rgb(42, 118, 92) : r3d_rgb(30, 88, 76);
         m = mat4_trs(vec3_make(0.0f, -0.30f, CT_START_Z - 6.0f - (float)s * 13.0f),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(24.0f, 0.6f, 13.0f));
-        r3d_draw_mesh(&a->mesh_cube, &m, gc, a->tex_stone, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, gc, a->tex_grid, R3D_FLAG_NONE);
     }
 
-    /* Throw line + distance markers + white wooden side fences */
+    /* Cyber Yellow throw line + distance pylons + neon side rails */
     m = mat4_trs(vec3_make(0.0f, 0.02f, CT_START_Z - 1.5f),
                  vec3_make(0.0f, 0.0f, 0.0f), vec3_make(22.0f, 0.04f, 0.35f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
     for (s = 1; s <= 4; ++s) {
         float mz = CT_START_Z - (float)s * 15.0f;
         m = mat4_trs(vec3_make(-11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.40f, 1.3f, 0.40f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make( 11.2f, 1.3f, mz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.40f, 1.3f, 0.40f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(0, 240, 255), a->tex_metal, R3D_FLAG_NONE);
     }
     for (s = -1; s <= 1; s += 2) {
         float fx = (float)s * 11.6f;
-        m = mat4_trs(vec3_make(fx, 0.72f, CT_START_Z - 32.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.18f, 0.14f, 62.0f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(244, 240, 228), R3D_TEX_NONE, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(fx, 0.34f, CT_START_Z - 32.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.18f, 0.14f, 62.0f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(232, 226, 212), R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_color_t rc = (s < 0) ? r3d_rgb(255, 0, 92) : r3d_rgb(0, 240, 255);
+        m = mat4_trs(vec3_make(fx, 0.52f, CT_START_Z - 32.0f), vec3_make(0.0f, 0.0f, 0.0f),
+                     vec3_make(0.22f, 0.22f, 62.0f));
+        r3d_draw_mesh(&a->mesh_cube, &m, rc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* Countryside red barn silhouette & golden hay bales at far end */
+    /* Neo-Cyber Barn terminal at far end */
     {
         float bz = CT_START_Z - CT_RUNWAY_LEN - 4.0f;
         m = mat4_trs(vec3_make(0.0f, 3.6f, bz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(12.0f, 7.2f, 7.0f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(198, 48, 42), a->tex_stone, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(168, 26, 72), a->tex_stone, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(-3.1f, 8.2f, bz), vec3_make(0.0f, 0.0f, 0.44f), vec3_make(7.4f, 0.55f, 7.6f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(118, 60, 34), R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(48, 56, 74), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make( 3.1f, 8.2f, bz), vec3_make(0.0f, 0.0f, -0.44f), vec3_make(7.4f, 0.55f, 7.6f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(118, 60, 34), R3D_TEX_NONE, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(0.0f, 7.9f, bz), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(5.4f, 2.2f, 7.05f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(186, 44, 38), a->tex_stone, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(48, 56, 74), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(0.0f, 2.1f, bz + 3.56f), vec3_make(0.0f, 0.0f, 0.0f), vec3_make(3.6f, 4.2f, 0.18f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(245, 240, 228), a->tex_hazard, R3D_FLAG_NONE);
-        /* Hay bales flanking runway */
-        for (s = -1; s <= 1; s += 2) {
-            m = mat4_trs(vec3_make((float)s * 13.8f, 0.9f, CT_START_Z - 18.0f),
-                         vec3_make(0.0f, 0.3f, DCG_PI * 0.5f), vec3_make(0.9f, 1.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(232, 192, 68), a->tex_hazard, R3D_FLAG_NONE);
-            m = mat4_trs(vec3_make((float)s * 13.8f, 0.9f, CT_START_Z - 42.0f),
-                         vec3_make(0.0f, -0.2f, DCG_PI * 0.5f), vec3_make(0.9f, 1.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(226, 184, 58), a->tex_hazard, R3D_FLAG_NONE);
-        }
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_hazard, R3D_FLAG_NONE);
     }
 
-    /* Floating golden turbo rings */
+    /* Floating Cyber Yellow turbo rings */
     for (r = 0; r < CT_RING_COUNT; ++r) {
         m = mat4_trs(vec3_make(st->rings[r].x, st->rings[r].y, st->rings[r].z),
                      vec3_make(DCG_PI * 0.5f, 0.0f, ctx->elapsed_time * 1.4f),
                      vec3_make(2.0f, 1.0f, 2.0f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 220), R3D_TEX_NONE,
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, 225), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
@@ -652,9 +639,9 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_fighter_pawn(vec3_make(p->lane_x, 0.0f, CT_START_Z),
                               p->yaw, bob, tilt, col, hot, p->dizzy_timer > 0.0f);
 
-        /* Tether aura ring + taut rope connecting fighter to spinning cow + aim chevron */
+        /* Tether aura ring + taut laser cable connecting fighter to spinning cow + aim chevron */
         if (p->phase == CT_SPIN) {
-            r3d_color_t rc = (p->rpm > 0.96f) ? r3d_rgba(255, 68, 48, 210) : r3d_rgba(col.r, col.g, col.b, 180);
+            r3d_color_t rc = (p->rpm > 0.96f) ? r3d_rgba(255, 0, 92, 220) : r3d_rgba(col.r, col.g, col.b, 180);
             float dx = p->cow_pos.x - p->lane_x;
             float dz = p->cow_pos.z - CT_START_Z;
             float rope_len = sqrtf(dx * dx + dz * dz);
@@ -676,7 +663,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
                 float ry = atan2f(dx, dz);
                 m = mat4_trs(vec3_make(p->lane_x + dx * 0.5f, 0.72f + p->rpm * 0.28f, CT_START_Z + dz * 0.5f),
                              vec3_make(0.0f, ry, 0.0f), vec3_make(0.07f, 0.07f, rope_len));
-                r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(228, 198, 128), R3D_TEX_NONE, R3D_FLAG_NONE);
+                r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), R3D_TEX_NONE, R3D_FLAG_UNLIT);
             }
         }
 
@@ -684,7 +671,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(p->cow_pos, vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
                          vec3_make(0.95f + sinf(ctx->elapsed_time * 16.0f) * 0.15f, 1.0f,
                                    0.95f + sinf(ctx->elapsed_time * 16.0f) * 0.15f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 68, 165), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, 175), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
 
@@ -709,10 +696,11 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 36.0f, r3d_rgba(12, 22, 46, 215));
-    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, R3D_COLOR_GOLD);
-    snprintf(buf, sizeof(buf), "LANCER DE VACHE   %02d SEC", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, R3D_COLOR_GOLD, buf);
+    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(155.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(56, 255, 108));
+    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "LANCER DE VACHE // %02d SEC", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
 
     /* Centered live power gauge & step prompt for first human player (or J1) */
     {
@@ -732,19 +720,19 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
                 if (fp->rpm > 0.96f) {
                     msg = "TROP FORT ! [B] VITE !";
                     msg_c = (((int)(ctx->elapsed_time * 10.0f) & 1) == 0)
-                                ? r3d_rgb(255, 76, 64) : R3D_COLOR_GOLD;
+                                ? r3d_rgb(255, 0, 92) : r3d_rgb(252, 238, 10);
                 } else if (fp->rpm >= 0.72f) {
                     msg = "ZONE OR ! [B] POUR LANCER !";
-                    msg_c = R3D_COLOR_GOLD;
+                    msg_c = r3d_rgb(252, 238, 10);
                 } else {
                     msg = "1. TAPOTEZ / MAINTENEZ [A] !";
-                    msg_c = R3D_COLOR_CYAN;
+                    msg_c = r3d_rgb(0, 240, 255);
                 }
             } else if (fp->phase == CT_FLY) {
                 int cur_m = (int)dcg_clampf(CT_START_Z - fp->cow_pos.z, 0.0f, CT_RUNWAY_LEN);
                 snprintf(buf, sizeof(buf), fp->perfect_throw ? "ZONE OR ! EN VOL : %dm" : "EN VOL ! %dm", cur_m);
                 msg = buf;
-                msg_c = fp->perfect_throw ? R3D_COLOR_GOLD : r3d_rgb(120, 240, 150);
+                msg_c = fp->perfect_throw ? r3d_rgb(252, 238, 10) : r3d_rgb(56, 255, 108);
             } else {
                 snprintf(buf, sizeof(buf), "LANCER : %dm  (RECORD : %dm)",
                          (int)fp->last_dist, (int)fp->best_dist);
@@ -752,15 +740,16 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
                 msg_c = R3D_COLOR_WHITE;
             }
 
-            r3d_draw_rect_2d(gx, gy, gw, gh, r3d_rgba(10, 16, 36, 224));
-            r3d_draw_rect_outline_2d(gx, gy, gw, gh, 2.0f, ctx->players[focus].color);
-            r3d_draw_text_centered_2d(320.0f, gy + 8.0f, 1.15f, msg_c, msg);
+            r3d_draw_rect_2d(gx, gy, gw, gh, r3d_rgba(7, 9, 15, 236));
+            r3d_draw_rect_2d(gx, gy, 5.0f, gh, ctx->players[focus].color);
+            r3d_draw_rect_outline_2d(gx, gy, gw, gh, 1.0f, r3d_rgb(44, 58, 82));
+            r3d_draw_text_centered_2d(322.0f, gy + 8.0f, 1.15f, msg_c, msg);
 
-            /* Segmented power bar: Blue (0..72%), Gold sweet spot (72..96%), Red danger (96..100%) */
-            r3d_draw_rect_2d(bx, by, bw * 0.72f, bh, r3d_rgb(48, 128, 224));
-            r3d_draw_rect_2d(bx + bw * 0.72f, by, bw * 0.24f, bh, r3d_rgb(255, 206, 48));
-            r3d_draw_rect_2d(bx + bw * 0.96f, by, bw * 0.04f, bh, r3d_rgb(238, 56, 56));
-            r3d_draw_rect_outline_2d(bx, by, bw, bh, 1.5f, r3d_rgb(220, 232, 255));
+            /* Segmented power bar: Cyan (0..72%), Cyber Yellow (72..96%), Signal Magenta (96..100%) */
+            r3d_draw_rect_2d(bx, by, bw * 0.72f, bh, r3d_rgb(0, 178, 224));
+            r3d_draw_rect_2d(bx + bw * 0.72f, by, bw * 0.24f, bh, r3d_rgb(252, 238, 10));
+            r3d_draw_rect_2d(bx + bw * 0.96f, by, bw * 0.04f, bh, r3d_rgb(255, 0, 92));
+            r3d_draw_rect_outline_2d(bx, by, bw, bh, 1.0f, r3d_rgb(220, 232, 255));
             r3d_draw_rect_2d(needle_x - 2.5f, by - 3.0f, 5.0f, bh + 6.0f, R3D_COLOR_WHITE);
         }
     }
@@ -769,15 +758,16 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
         const ct_player_t *p = &st->p[i];
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 16, 36, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         snprintf(buf, sizeof(buf), "%s %2dm", ctx->players[i].name, (int)p->best_dist);
-        r3d_draw_text_2d(x + 6.0f, y + 6.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
-        r3d_draw_progress_bar_2d(x + 6.0f, y + h - 12.0f, w - 12.0f, 7.0f,
+        r3d_draw_text_2d(x + 8.0f, y + 6.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+        r3d_draw_progress_bar_2d(x + 8.0f, y + h - 12.0f, w - 14.0f, 7.0f,
                                  dcg_clampf(p->rpm, 0.0f, 1.0f),
-                                 r3d_rgb(24, 30, 52),
-                                 (p->rpm > 0.96f) ? r3d_rgb(255, 72, 56) : R3D_COLOR_GOLD,
-                                 r3d_rgb(90, 110, 150));
+                                 r3d_rgb(18, 22, 34),
+                                 (p->rpm > 0.96f) ? r3d_rgb(255, 0, 92) : r3d_rgb(252, 238, 10),
+                                 r3d_rgb(44, 58, 82));
     }
     r3d_end_2d();
 }
@@ -788,7 +778,7 @@ const dcg_minigame_t MG_COW_TOSS = {
     "CHARGEZ EN ZONE OR PUIS LANCEZ DANS LES ANNEAUX !",
     "A / STICK: CHARGER  |  < >: VISER  |  B: LANCER",
     38.0f,
-    { 118, 224, 92, 255 },
+    { 56, 255, 108, 255 },
     ct_init,
     ct_update,
     ct_render,

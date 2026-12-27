@@ -54,10 +54,10 @@ typedef struct cf_state_t {
 } cf_state_t;
 
 static const r3d_color_t CF_HUES[4] = {
-    { 238,  66,  66, 255 }, /* 0: ROUGE */
-    {  58, 152, 255, 255 }, /* 1: BLEU */
-    {  62, 214, 110, 255 }, /* 2: VERT */
-    { 255, 204,  44, 255 }  /* 3: OR */
+    { 255,  24,  86, 255 }, /* 0: ROUGE */
+    {   0, 224, 255, 255 }, /* 1: BLEU */
+    {  56, 245, 110, 255 }, /* 2: VERT */
+    { 252, 238,  10, 255 }  /* 3: OR */
 };
 
 static const char *const CF_NAMES[4] = {
@@ -360,7 +360,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     int i;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(16, 18, 44));
+    r3d_begin_frame(r3d_rgb(6, 8, 16));
 
     cam.pos = vec3_make(0.0f, 13.8f, 15.2f);
     cam.target = vec3_make(0.0f, 0.4f, 0.2f);
@@ -371,11 +371,11 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.4f, 0.88f, 0.45f));
-    light.diffuse = r3d_rgb(235, 240, 250);
-    light.ambient = r3d_rgb(85, 90, 125);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(74, 84, 108);
     r3d_set_light(&light);
 
-    /* Sky dome backdrop */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
@@ -418,7 +418,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
         }
     }
 
-    /* 4 Corner neon stage pylons + Target Color Beacon with additive halo ring */
+    /* 4 Corner titanium pylons + Target Color Beacon */
     {
         r3d_color_t bc = (st->phase == CF_PHASE_IDLE) ? R3D_COLOR_WHITE : CF_HUES[st->target_color];
         float by = 4.4f + sinf(ctx->elapsed_time * 3.0f) * 0.2f;
@@ -426,7 +426,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
             float px = (i & 1) ? 8.6f : -8.6f;
             float pz = (i & 2) ? 8.6f : -8.6f;
             m = mat4_trs(vec3_make(px, 0.9f, pz), vec3_make(0, 0, 0), vec3_make(0.55f, 1.15f, 0.55f));
-            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 132, 185), a->tex_metal, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(72, 82, 104), a->tex_metal, R3D_FLAG_NONE);
             m = mat4_trs(vec3_make(px, 2.25f, pz), vec3_make(0, 0, 0), vec3_make(0.38f, 0.38f, 0.38f));
             r3d_draw_mesh(&a->mesh_sphere, &m, bc, R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
@@ -435,12 +435,6 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
                      vec3_make(ctx->elapsed_time * 1.4f, ctx->elapsed_time * 2.2f, 0.0f),
                      vec3_make(1.25f, 1.25f, 1.25f));
         r3d_draw_mesh(&a->mesh_crate, &m, bc, a->tex_metal, R3D_FLAG_SPECULAR);
-
-        m = mat4_trs(vec3_make(0.0f, by, -8.5f),
-                     vec3_make(0.55f, ctx->elapsed_time * 3.2f, 0.35f),
-                     vec3_make(2.15f, 1.0f, 2.15f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(bc.r, bc.g, bc.b, 200), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
     /* Players & grounded contact shadows on active tiles */
@@ -458,33 +452,35 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     /* HUD */
     r3d_begin_2d();
     {
-        r3d_color_t bc = (st->phase == CF_PHASE_IDLE) ? R3D_COLOR_CYAN : CF_HUES[st->target_color];
-        r3d_draw_rect_2d(165.0f, 10.0f, 310.0f, 38.0f, r3d_rgba(10, 14, 34, 215));
-        r3d_draw_rect_outline_2d(165.0f, 10.0f, 310.0f, 38.0f, 3.0f, bc);
+        r3d_color_t bc = (st->phase == CF_PHASE_IDLE) ? r3d_rgb(0, 240, 255) : CF_HUES[st->target_color];
+        r3d_draw_rect_2d(164.0f, 10.0f, 312.0f, 34.0f, r3d_rgba(7, 9, 15, 236));
+        r3d_draw_rect_2d(164.0f, 10.0f, 6.0f, 34.0f, bc);
+        r3d_draw_rect_outline_2d(164.0f, 10.0f, 312.0f, 34.0f, 1.0f, bc);
         if (st->phase == CF_PHASE_IDLE) {
-            snprintf(buf, sizeof(buf), "VAGUE %d - PREPAREZ-VOUS", st->wave + 1);
+            snprintf(buf, sizeof(buf), "VAGUE %d // PREPAREZ-VOUS", st->wave + 1);
         } else {
-            snprintf(buf, sizeof(buf), "COULEUR SURE: %s !", CF_NAMES[st->target_color]);
+            snprintf(buf, sizeof(buf), "COULEUR SURE // %s !", CF_NAMES[st->target_color]);
         }
-        r3d_draw_text_centered_2d(320.0f, 20.0f, 1.75f, bc, buf);
+        r3d_draw_text_centered_2d(322.0f, 19.0f, 1.5f, bc, buf);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         bool ok = st->p[i].alive && !st->p[i].falling;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ok ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name, ok ? "ACTIF" : "CHUTE!");
-            r3d_draw_text_2d(x + 8.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
             snprintf(buf, sizeof(buf), "VAGUES:%d", st->p[i].waves_survived);
-            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
         } else {
             snprintf(buf, sizeof(buf), "%s %s V:%d", ctx->players[i].name, ok ? "OK" : "KO",
                      st->p[i].waves_survived);
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
-                             ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
+                             ok ? ctx->players[i].color : r3d_rgb(110, 120, 140), buf);
         }
     }
     r3d_end_2d();
@@ -500,7 +496,7 @@ const dcg_minigame_t MG_COLOR_FLOOR = {
     "Courez sur la couleur annoncee avant la chute!",
     "STICK: COURIR   A: DASH / POUSSER",
     45.0f,
-    { 64, 218, 108, 255 },
+    { 56, 255, 108, 255 },
     cf_init,
     cf_update,
     cf_render,

@@ -458,7 +458,7 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(42, 118, 188));
+    r3d_begin_frame(r3d_rgb(6, 10, 20));
     cam.pos = vec3_make(0.0f, 22.5f, 18.5f);
     cam.target = vec3_make(0.0f, 0.0f, 0.5f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -468,82 +468,82 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.40f, 0.90f, 0.30f));
-    light.diffuse = r3d_rgb(255, 244, 218);
-    light.ambient = r3d_rgb(82, 92, 108);
+    light.diffuse = r3d_rgb(236, 244, 255);
+    light.ambient = r3d_rgb(72, 84, 108);
     r3d_set_light(&light);
 
-    /* Countryside sky dome */
+    /* Night-city sky dome */
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.02f, 0.0f),
                      vec3_make(36.0f, 24.0f, 36.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(138, 202, 255), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Outer dirt track oval (top flush at y=0.00) + inner green meadow island (top at y=+0.03) */
+    /* Carbon-slate cyber oval track (top flush at y=0.00) + dark emerald infield (top at y=+0.03) */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(PR_TRACK_RX + PR_TRACK_HALF + 0.6f, 0.45f,
                            PR_TRACK_RZ + PR_TRACK_HALF + 0.6f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(182, 134, 82), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(138, 152, 178), a->tex_grid, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, -0.40f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(PR_TRACK_RX - PR_TRACK_HALF - 0.3f, 0.43f,
                            PR_TRACK_RZ - PR_TRACK_HALF - 0.3f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(78, 178, 72), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(38, 108, 86), a->tex_stone, R3D_FLAG_NONE);
 
-    /* 8 outer white farm fence posts */
-    for (i = 0; i < 8; ++i) {
-        float ang = (float)i * (DCG_TAU / 8.0f) + 0.39f;
+    /* 4 cardinal titanium perimeter pylons */
+    for (i = 0; i < 4; ++i) {
+        float ang = (float)i * (DCG_TAU / 4.0f) + 0.7854f;
         float fx = cosf(ang) * (PR_TRACK_RX + PR_TRACK_HALF + 0.85f);
         float fz = sinf(ang) * (PR_TRACK_RZ + PR_TRACK_HALF + 0.85f);
         m = mat4_trs(vec3_make(fx, 0.55f, fz), vec3_make(0.0f, -ang, 0.0f),
-                     vec3_make(0.24f, 0.62f, 0.24f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(245, 240, 228), a->tex_stone, R3D_FLAG_NONE);
+                     vec3_make(0.28f, 0.72f, 0.28f));
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(76, 86, 110), a->tex_metal, R3D_FLAG_NONE);
     }
 
-    /* Checkered start/finish line + overhead gantry arch */
+    /* Checkered start/finish line + Cyber Yellow gantry arch */
     m = mat4_trs(vec3_make(PR_TRACK_RX, 0.03f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(PR_TRACK_HALF * 2.0f, 0.06f, 1.0f));
     r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_UNLIT);
     m = mat4_trs(vec3_make(PR_TRACK_RX - PR_TRACK_HALF - 0.35f, 2.2f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 2.2f, 0.32f));
-    r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(PR_TRACK_RX + PR_TRACK_HALF + 0.35f, 2.2f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 2.2f, 0.32f));
-    r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(PR_TRACK_RX, 4.45f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f), vec3_make(PR_TRACK_HALF * 2.0f + 1.4f, 0.72f, 0.44f));
-    r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_WHITE, a->tex_checker, R3D_FLAG_UNLIT);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_checker, R3D_FLAG_UNLIT);
 
-    /* Center barn hay-stack landmark */
+    /* Center cyber-cube beacon */
     m = mat4_trs(vec3_make(0.0f, 1.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.4f, 0.0f),
                  vec3_make(2.4f, 2.0f, 2.4f));
-    r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(232, 188, 74), a->tex_hazard, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(252, 238, 10), a->tex_hazard, R3D_FLAG_NONE);
 
-    /* Golden carrot turbo pads with floating 3D orange carrots */
+    /* Cyber Yellow carrot turbo pads with floating 3D orange carrots */
     for (i = 0; i < PR_PAD_COUNT; ++i) {
         vec3_t pp = pr_track_pos(st->pad_ang[i], st->pad_lane[i], 0.05f);
         float yaw = pr_track_yaw(st->pad_ang[i]);
         float bob = sinf(ctx->elapsed_time * 3.8f + (float)i) * 0.16f;
         m = mat4_trs(pp, vec3_make(0.0f, yaw, 0.0f), vec3_make(1.1f, 1.0f, 1.1f));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 198, 42, 220), R3D_TEX_NONE,
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(0, 240, 255, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         /* 3D carrot body (cone tip pointing down) + green leaf tuft */
         m = mat4_trs(vec3_make(pp.x, 0.72f + bob, pp.z),
                      vec3_make(DCG_PI, ctx->elapsed_time * 2.2f + (float)i, 0.25f),
                      vec3_make(0.24f, 0.48f, 0.24f));
-        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(255, 132, 28), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(255, 118, 20), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         m = mat4_trs(vec3_make(pp.x, 1.24f + bob, pp.z),
                      vec3_make(0.0f, ctx->elapsed_time * 2.2f + (float)i, 0.25f),
                      vec3_make(0.22f, 0.16f, 0.22f));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(64, 214, 72), R3D_TEX_NONE, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(56, 255, 108), R3D_TEX_NONE, R3D_FLAG_NONE);
     }
 
-    /* Mud puddles */
+    /* Oil-mud slick puddles */
     for (i = 0; i < PR_MUD_COUNT; ++i) {
         vec3_t mp = pr_track_pos(st->mud_ang[i], st->mud_lane[i], 0.04f);
         m = mat4_trs(mp, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(1.25f, 1.0f, 1.25f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(92, 62, 38), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(72, 42, 26), R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
     /* Turbo Pigs + Riders */
@@ -558,25 +558,27 @@ static void pr_render(const dcg_minigame_ctx_t *ctx) {
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 36.0f, r3d_rgba(24, 16, 12, 215));
-    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, r3d_rgb(255, 152, 184));
-    snprintf(buf, sizeof(buf), "RODEO COCHON (3 TOURS) %02dS", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, r3d_rgb(255, 198, 218), buf);
+    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(155.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(255, 0, 92));
+    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "RODEO COCHON // %02dS", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
 
     for (i = 0; i < n; ++i) {
         const pr_racer_t *r = &st->p[i];
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(20, 14, 12, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         snprintf(buf, sizeof(buf), "%s T%d/%d", ctx->players[i].name,
                  r->laps < PR_TARGET_LAPS ? r->laps + 1 : PR_TARGET_LAPS, PR_TARGET_LAPS);
-        r3d_draw_text_2d(x + 6.0f, y + 6.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
-        r3d_draw_progress_bar_2d(x + 6.0f, y + h - 12.0f, w - 12.0f, 7.0f,
+        r3d_draw_text_2d(x + 8.0f, y + 6.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+        r3d_draw_progress_bar_2d(x + 8.0f, y + h - 12.0f, w - 14.0f, 7.0f,
                                  r->boost_fuel,
-                                 r3d_rgb(36, 26, 20),
-                                 (r->boost_timer > 0.0f) ? R3D_COLOR_GOLD : r3d_rgb(255, 148, 178),
-                                 r3d_rgb(110, 88, 72));
+                                 r3d_rgb(18, 22, 34),
+                                 (r->boost_timer > 0.0f) ? r3d_rgb(252, 238, 10) : r3d_rgb(0, 240, 255),
+                                 r3d_rgb(44, 58, 82));
     }
     r3d_end_2d();
 }
@@ -587,7 +589,7 @@ const dcg_minigame_t MG_PIG_RODEO = {
     "COURSE DE COCHONS TURBO (3 TOURS) ! EVITEZ LA BOUE !",
     "STICK: DIRIGER | A: TURBO | B: SAUTER",
     45.0f,
-    { 255, 148, 178, 255 },
+    { 255, 110, 180, 255 },
     pr_init,
     pr_update,
     pr_render,
