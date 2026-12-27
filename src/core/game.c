@@ -173,17 +173,17 @@ static float mg_bgm_go_pitch(const char *id) {
 }
 
 static const char *mg_bgm_tag(const char *id) {
-    if (!id) return "JUNGLE 170 BPM";
-    if (strcmp(id, "rhythm_bwaah") == 0) return "FUNK 125 BPM";
+    if (!id) return "JUNGLE 178 BPM";
+    if (strcmp(id, "rhythm_bwaah") == 0) return "FUNK 125x2 BPM";
     if (strcmp(id, "arena_brawl") == 0 || strcmp(id, "bumper_balls") == 0 ||
         strcmp(id, "meteor_blitz") == 0 || strcmp(id, "bomb_tag") == 0 ||
-        strcmp(id, "king_hill") == 0) return "ACID 156 BPM";
+        strcmp(id, "king_hill") == 0) return "RAVE 172 BPM";
     if (strcmp(id, "cow_toss") == 0 || strcmp(id, "carrot_plunge") == 0 ||
         strcmp(id, "pig_rodeo") == 0 || strcmp(id, "coin_frenzy") == 0 ||
-        strcmp(id, "color_floor") == 0) return "BIGBEAT 138 BPM";
+        strcmp(id, "color_floor") == 0) return "BIGBEAT 154 BPM";
     if (strcmp(id, "star_rush") == 0 || strcmp(id, "ice_drift") == 0 ||
-        strcmp(id, "hyper_slalom") == 0) return "DNB 168 BPM";
-    return "JUNGLE 170 BPM";
+        strcmp(id, "hyper_slalom") == 0) return "DNB 180 BPM";
+    return "JUNGLE 178 BPM";
 }
 
 static void start_minigame_index(dcg_game_t *game, int mg_idx, bool skip_intro) {
@@ -1310,7 +1310,7 @@ void game_render(const dcg_game_t *game) {
         /* Spec micro-line + diagonal hazard bar */
         tdr_draw_hatch_strip(22.0f, 322.0f, 224.0f, TDR_INK);
         r3d_draw_text_2d(22.0f, 336.0f, 0.90f, TDR_INK, "18 ARENES // 3 PLATEAUX");
-        r3d_draw_text_2d(22.0f, 349.0f, 0.90f, TDR_INK, "2-8 PILOTES // 136-170 BPM");
+        r3d_draw_text_2d(22.0f, 349.0f, 0.90f, TDR_INK, "2-8 PILOTES // 152-180 BPM");
 
         /* Bold Start Launch Block */
         if (((int)(game->global_time * 2.8f) & 1) == 0) {
