@@ -160,16 +160,30 @@ static void reset_party_scores(dcg_game_t *game) {
 
 static float mg_bgm_go_pitch(const char *id) {
     if (!id) return 1.00f;
-    if (strcmp(id, "rhythm_bwaah") == 0) return 1.02f; /* Exact 125.0 BPM Disco Fever */
+    if (strcmp(id, "rhythm_bwaah") == 0) return 1.02f; /* Exact 125.0 BPM SSX Funk */
     if (strcmp(id, "arena_brawl") == 0 || strcmp(id, "bumper_balls") == 0 ||
         strcmp(id, "meteor_blitz") == 0 || strcmp(id, "bomb_tag") == 0 ||
-        strcmp(id, "king_hill") == 0) return 0.96f; /* Volcano Brawl */
+        strcmp(id, "king_hill") == 0) return 0.96f; /* FSOL Industrial Rave 156 BPM */
     if (strcmp(id, "cow_toss") == 0 || strcmp(id, "carrot_plunge") == 0 ||
         strcmp(id, "pig_rodeo") == 0 || strcmp(id, "coin_frenzy") == 0 ||
-        strcmp(id, "color_floor") == 0) return 0.98f; /* Rabbids Funk */
+        strcmp(id, "color_floor") == 0) return 0.98f; /* Mix Master Mike Big Beat 138 BPM */
     if (strcmp(id, "star_rush") == 0 || strcmp(id, "ice_drift") == 0 ||
-        strcmp(id, "hyper_slalom") == 0) return 1.04f; /* Crystal Star */
-    return 1.00f; /* Cyber Action */
+        strcmp(id, "hyper_slalom") == 0) return 1.04f; /* Liquid DnB Speed 168 BPM */
+    return 1.00f; /* WipEout 2097 Jungle / DnB 170 BPM */
+}
+
+static const char *mg_bgm_tag(const char *id) {
+    if (!id) return "JUNGLE 170 BPM";
+    if (strcmp(id, "rhythm_bwaah") == 0) return "FUNK 125 BPM";
+    if (strcmp(id, "arena_brawl") == 0 || strcmp(id, "bumper_balls") == 0 ||
+        strcmp(id, "meteor_blitz") == 0 || strcmp(id, "bomb_tag") == 0 ||
+        strcmp(id, "king_hill") == 0) return "ACID 156 BPM";
+    if (strcmp(id, "cow_toss") == 0 || strcmp(id, "carrot_plunge") == 0 ||
+        strcmp(id, "pig_rodeo") == 0 || strcmp(id, "coin_frenzy") == 0 ||
+        strcmp(id, "color_floor") == 0) return "BIGBEAT 138 BPM";
+    if (strcmp(id, "star_rush") == 0 || strcmp(id, "ice_drift") == 0 ||
+        strcmp(id, "hyper_slalom") == 0) return "DNB 168 BPM";
+    return "JUNGLE 170 BPM";
 }
 
 static void start_minigame_index(dcg_game_t *game, int mg_idx, bool skip_intro) {
@@ -204,53 +218,354 @@ static void start_minigame_index(dcg_game_t *game, int mg_idx, bool skip_intro) 
     game->intro_countdown_stage = -1;
     s_intro_briefing = !skip_intro;
     game->screen = skip_intro ? SCREEN_MINIGAME_PLAY : SCREEN_MINIGAME_INTRO;
-    /* Start this minigame's dedicated 2000s Electro track immediately on entry */
     audio_play_sfx(SFX_COUNTDOWN_GO, 0.0f, mg_bgm_go_pitch(mg->id));
     platform_set_vmu_status(mg->title, game->players[0].total_score);
 }
 
-/* The Designers Republic / WipEout / Cyberpunk 2077 Swiss-Industrial UI Palette */
-#define TDR_BG       r3d_rgba(7, 9, 15, 240)
-#define TDR_BG_SUB   r3d_rgba(14, 18, 28, 232)
-#define TDR_YELLOW   r3d_rgb(252, 238, 10)
-#define TDR_CYAN     r3d_rgb(0, 240, 255)
-#define TDR_MAGENTA  r3d_rgb(255, 0, 92)
-#define TDR_LIME     r3d_rgb(56, 255, 108)
-#define TDR_MUTED    r3d_rgb(138, 154, 178)
+/* ============================================================================
+ * The Designers Republic / Formula Fusion / DONTFOLLOWTHIS.LINK Design System
+ * ============================================================================ */
+#define TDR_BG         r3d_rgba(10, 12, 16, 246)
+#define TDR_BG_SUB     r3d_rgba(18, 22, 30, 240)
+#define TDR_INK        r3d_rgb(12, 14, 18)
+#define TDR_PAPER      r3d_rgb(242, 242, 236)
+#define TDR_AMBER      r3d_rgb(228, 154, 12)
+#define TDR_YELLOW     r3d_rgb(245, 216, 0)
+#define TDR_CYAN       r3d_rgb(0, 186, 240)
+#define TDR_CARD_CYAN  r3d_rgb(0, 114, 168)
+#define TDR_CARD_ORG   r3d_rgb(217, 67, 0)
+#define TDR_CARD_CRIM  r3d_rgb(184, 10, 45)
+#define TDR_CARD_TEAL  r3d_rgb(13, 114, 97)
+#define TDR_CARD_GOLD  r3d_rgb(212, 152, 0)
+#define TDR_MAGENTA    r3d_rgb(232, 24, 96)
+#define TDR_LIME       r3d_rgb(24, 218, 148)
+#define TDR_MUTED      r3d_rgb(132, 144, 162)
 
-/* Shared low-quad tDR / Cyberpunk 2077 panel: obsidian fill + 6px left stripe + 1px hairline + corner tab */
+typedef enum tdr_emblem_t {
+    TDR_EMB_HEX_CHEVRON = 0, /* Card 1: Hexagon + upward chevron (TOPOPLOT / TOURNOI / COURSE) */
+    TDR_EMB_SLASH_BOLT,      /* Card 2: Kinetic twin diagonal slash (PINCEAU / PLATEAU / COMBAT) */
+    TDR_EMB_STAR,            /* Card 3: Crisp modernist 5-point star (STICKERS / ARENES / COLLECTE) */
+    TDR_EMB_SHIELD,          /* Card 4: Geometric shield core (AUTHENTIK / PILOTES / SURVIE) */
+    TDR_EMB_TARGET,          /* Crosshair reticle + corner frame (ADRESSE / TIR) */
+    TDR_EMB_EQ_WAVE          /* Kinetic rhythm equalizer bars (RYTHME / FUNK) */
+} tdr_emblem_t;
+
 static void draw_panel_framed(float x, float y, float w, float h,
                               r3d_color_t bg, r3d_color_t border) {
     r3d_draw_rect_2d(x, y, w, h, bg);
-    r3d_draw_rect_2d(x, y, 6.0f, h, border);
-    r3d_draw_rect_2d(x + w - 18.0f, y, 18.0f, 3.0f, border);
+    r3d_draw_rect_2d(x, y, 5.0f, h, border);
+    r3d_draw_rect_2d(x + w - 20.0f, y, 20.0f, 3.0f, border);
     r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, border);
 }
 
 static void draw_ui_star_icon(float x, float y, float sz) {
     const r3d_assets_t *a = r3d_assets_get();
     if (a->initialized && a->tex_star != R3D_TEX_NONE) {
-        r3d_draw_quad_2d(x, y, sz, sz, 0.0f, 0.0f, 1.0f, 1.0f, R3D_COLOR_WHITE, a->tex_star);
+        r3d_draw_quad_2d(x, y, sz, sz, 0.0f, 0.0f, 1.0f, 1.0f, TDR_YELLOW, a->tex_star);
     } else {
         r3d_draw_rect_2d(x + 1.0f, y + 1.0f, sz - 2.0f, sz - 2.0f, TDR_YELLOW);
     }
 }
 
 static void draw_ui_coin_icon(float x, float y, float sz) {
-    r3d_draw_rect_2d(x, y, sz, sz, r3d_rgb(18, 22, 32));
+    r3d_draw_rect_2d(x, y, sz, sz, TDR_INK);
     r3d_draw_rect_2d(x + 1.5f, y + 1.5f, sz - 3.0f, sz - 3.0f, TDR_YELLOW);
-    r3d_draw_rect_2d(x + sz * 0.42f, y + 3.0f, dcg_maxf(2.0f, sz * 0.16f), sz - 6.0f,
-                     r3d_rgb(18, 22, 32));
+    r3d_draw_rect_2d(x + sz * 0.42f, y + 3.0f, dcg_maxf(2.0f, sz * 0.16f), sz - 6.0f, TDR_INK);
 }
 
 static void draw_key_pill(float x, float y, float w,
                           const char *key_label, const char *action_label,
                           r3d_color_t key_bg) {
-    r3d_draw_rect_2d(x, y, w, 32.0f, TDR_BG_SUB);
-    r3d_draw_rect_outline_2d(x, y, w, 32.0f, 1.0f, key_bg);
-    r3d_draw_rect_2d(x + 3.0f, y + 3.0f, 54.0f, 26.0f, key_bg);
-    r3d_draw_text_centered_2d(x + 30.0f, y + 12.0f, 1.0f, R3D_COLOR_BLACK, key_label);
-    r3d_draw_text_2d(x + 64.0f, y + 12.0f, 1.0f, R3D_COLOR_WHITE, action_label);
+    r3d_draw_rect_2d(x, y, w, 30.0f, TDR_BG_SUB);
+    r3d_draw_rect_2d(x, y, 52.0f, 30.0f, key_bg);
+    r3d_draw_rect_outline_2d(x, y, w, 30.0f, 1.0f, key_bg);
+    r3d_draw_text_centered_2d(x + 26.0f, y + 11.0f, 1.0f, TDR_INK, key_label);
+    r3d_draw_text_2d(x + 60.0f, y + 11.0f, 1.0f, TDR_PAPER, action_label);
+}
+
+/* Iconic tDR Geometric Logo Mark (top-left torii/bot mark from Emigre/Idea/DFTL) */
+static void tdr_draw_logo_mark(float x, float y, float s, r3d_color_t col) {
+    r3d_draw_rect_2d(x + 1.0f * s, y, 12.0f * s, 2.5f * s, col);
+    r3d_draw_rect_2d(x + 2.0f * s, y + 3.5f * s, 10.0f * s, 5.5f * s, col);
+    r3d_draw_rect_2d(x + 4.0f * s, y + 5.0f * s, 2.2f * s, 2.5f * s, TDR_INK);
+    r3d_draw_rect_2d(x + 7.8f * s, y + 5.0f * s, 2.2f * s, 2.5f * s, TDR_INK);
+    r3d_draw_rect_2d(x,            y + 9.5f * s, 14.0f * s, 2.0f * s, col);
+    r3d_draw_rect_2d(x + 1.5f * s, y + 11.5f * s, 3.0f * s, 3.5f * s, col);
+    r3d_draw_rect_2d(x + 9.5f * s, y + 11.5f * s, 3.0f * s, 3.5f * s, col);
+}
+
+/* Signature bottom diagonal/stepped hatch divider from DONTFOLLOWTHIS.LINK cards */
+static void tdr_draw_hatch_strip(float x, float y, float w, r3d_color_t col) {
+    float cx;
+    r3d_color_t soft = r3d_rgba(col.r, col.g, col.b, 155);
+    r3d_draw_rect_2d(x, y, w, 1.0f, soft);
+    for (cx = x; cx < x + w - 4.0f; cx += 9.0f) {
+        r3d_draw_rect_2d(cx + 2.0f, y + 3.0f, 4.0f, 2.0f, col);
+        r3d_draw_rect_2d(cx,        y + 5.0f, 4.0f, 2.0f, col);
+    }
+}
+
+/* Authentic tDR Barcode for bottom-right footer */
+static void tdr_draw_barcode(float x, float y, float h, r3d_color_t col) {
+    static const uint8_t bars[16] = { 3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 2, 1, 2, 1, 3 };
+    float cx = x;
+    int i;
+    for (i = 0; i < 16; ++i) {
+        float bw = (float)bars[i];
+        r3d_draw_rect_2d(cx, y, bw, h, col);
+        cx += bw + ((i & 1) ? 2.0f : 1.5f);
+    }
+}
+
+/* Giant Bold Geometric Vector Emblem centered inside poster cards (inspired by DFTL + Formula Fusion) */
+static void tdr_draw_emblem(tdr_emblem_t kind, float cx, float cy, float sz,
+                            r3d_color_t fg, r3d_color_t bg) {
+    float hs = sz * 0.5f;
+    float t  = sz * 0.12f;
+    switch (kind) {
+    case TDR_EMB_HEX_CHEVRON:
+        /* Crisp chamfered hexagonal frame + bold upward chevron ^ (TOPOPLOT / TOURNOI) */
+        r3d_draw_rect_2d(cx - hs * 0.62f, cy - hs,         sz * 0.62f, t,          fg);
+        r3d_draw_rect_2d(cx - hs * 0.62f, cy + hs - t,     sz * 0.62f, t,          fg);
+        r3d_draw_rect_2d(cx - hs,         cy - hs * 0.52f, t,          sz * 0.52f, fg);
+        r3d_draw_rect_2d(cx + hs - t,     cy - hs * 0.52f, t,          sz * 0.52f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.82f, cy - hs * 0.78f, t * 1.1f,   t * 1.1f,   fg);
+        r3d_draw_rect_2d(cx + hs * 0.82f - t * 1.1f, cy - hs * 0.78f, t * 1.1f, t * 1.1f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.82f, cy + hs * 0.78f - t * 1.1f, t * 1.1f, t * 1.1f, fg);
+        r3d_draw_rect_2d(cx + hs * 0.82f - t * 1.1f, cy + hs * 0.78f - t * 1.1f, t * 1.1f, t * 1.1f, fg);
+        /* Sharp inner upward chevron ^ */
+        r3d_draw_rect_2d(cx - t * 0.65f,  cy - hs * 0.36f, t * 1.3f,   t * 1.1f,   fg);
+        r3d_draw_rect_2d(cx - hs * 0.36f, cy - hs * 0.10f, t * 1.3f,   t * 1.1f,   fg);
+        r3d_draw_rect_2d(cx + hs * 0.36f - t * 1.3f, cy - hs * 0.10f, t * 1.3f, t * 1.1f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.54f, cy + hs * 0.16f, t * 1.3f,   t * 1.1f,   fg);
+        r3d_draw_rect_2d(cx + hs * 0.54f - t * 1.3f, cy + hs * 0.16f, t * 1.3f, t * 1.1f, fg);
+        break;
+
+    case TDR_EMB_SLASH_BOLT: {
+        /* Smooth continuous kinetic twin-slash mark: left tab + / + / + right foot (strictly inside sz) */
+        int st;
+        float bw = t * 1.25f;
+        float sh = sz * 0.16f;
+        /* Top-left horizontal accent tab */
+        r3d_draw_rect_2d(cx - hs * 0.86f, cy - hs * 0.30f, sz * 0.24f, t * 1.05f, fg);
+        /* Left continuous diagonal slash */
+        for (st = 0; st < 6; ++st) {
+            float sx = cx + hs * 0.02f - (float)st * (sz * 0.075f);
+            float sy = cy - hs * 0.68f + (float)st * (sz * 0.105f);
+            r3d_draw_rect_2d(sx, sy, bw, sh, fg);
+        }
+        /* Right continuous diagonal slash */
+        for (st = 0; st < 6; ++st) {
+            float sx = cx + hs * 0.56f - (float)st * (sz * 0.075f);
+            float sy = cy - hs * 0.68f + (float)st * (sz * 0.105f);
+            r3d_draw_rect_2d(sx, sy, bw, sh, fg);
+        }
+        /* Bottom-right horizontal foot bar */
+        r3d_draw_rect_2d(cx + hs * 0.24f, cy + hs * 0.34f, sz * 0.32f, t * 1.05f, fg);
+        break;
+    }
+
+    case TDR_EMB_STAR: {
+        const r3d_assets_t *a = r3d_assets_get();
+        if (a->initialized && a->tex_star != R3D_TEX_NONE) {
+            r3d_draw_quad_2d(cx - hs * 1.05f, cy - hs * 1.05f, sz * 1.05f, sz * 1.05f,
+                             0.0f, 0.0f, 1.0f, 1.0f, fg, a->tex_star);
+        } else {
+            r3d_draw_rect_2d(cx - hs * 0.5f, cy - hs * 0.5f, hs, hs, fg);
+        }
+        break;
+    }
+
+    case TDR_EMB_SHIELD:
+        /* Bold geometric thick-walled shield with center slot (AUTHENTIK / Pilot Helmet) */
+        r3d_draw_rect_2d(cx - hs * 0.72f, cy - hs * 0.86f, sz * 0.72f, sz * 0.58f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.54f, cy + hs * 0.28f, sz * 0.54f, sz * 0.22f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.30f, cy + hs * 0.64f, sz * 0.30f, sz * 0.16f, fg);
+        r3d_draw_rect_2d(cx - hs * 0.44f, cy - hs * 0.58f, sz * 0.44f, sz * 0.44f, bg);
+        r3d_draw_rect_2d(cx - hs * 0.26f, cy + hs * 0.24f, sz * 0.26f, sz * 0.16f, bg);
+        r3d_draw_rect_2d(cx - hs * 0.14f, cy - hs * 0.30f, sz * 0.14f, sz * 0.28f, fg);
+        break;
+
+    case TDR_EMB_TARGET:
+        /* Sharp Formula-Fusion crosshair + bracket frame */
+        r3d_draw_rect_outline_2d(cx - hs * 0.76f, cy - hs * 0.76f, sz * 0.76f, sz * 0.76f, t * 0.9f, fg);
+        r3d_draw_rect_2d(cx - hs,         cy - t * 0.35f, sz * 0.34f, t * 0.7f, fg);
+        r3d_draw_rect_2d(cx + hs * 0.32f, cy - t * 0.35f, sz * 0.34f, t * 0.7f, fg);
+        r3d_draw_rect_2d(cx - t * 0.35f,  cy - hs,        t * 0.7f,   sz * 0.34f, fg);
+        r3d_draw_rect_2d(cx - t * 0.35f,  cy + hs * 0.32f, t * 0.7f,  sz * 0.34f, fg);
+        r3d_draw_rect_2d(cx - t * 0.65f,  cy - t * 0.65f, t * 1.3f,   t * 1.3f, fg);
+        break;
+
+    case TDR_EMB_EQ_WAVE:
+    default: {
+        static const float hmul[4] = { 0.48f, 0.96f, 0.68f, 0.84f };
+        float bw = sz * 0.17f;
+        float gap = sz * 0.08f;
+        float sx = cx - (4.0f * bw + 3.0f * gap) * 0.5f;
+        int k;
+        for (k = 0; k < 4; ++k) {
+            float bh = sz * hmul[k];
+            r3d_draw_rect_2d(sx + (float)k * (bw + gap), cy + hs - bh, bw, bh, fg);
+        }
+        r3d_draw_rect_2d(cx - hs * 0.88f, cy + hs + 3.0f, sz * 0.88f, t * 0.55f, fg);
+        break;
+    }
+    }
+}
+
+/* Full DONTFOLLOWTHIS.LINK™ Top Chrome:
+ *   y=0..15  Amber utility bar
+ *   y=15..19 4-color razor racing stripe
+ *   y=19..54 Obsidian hero header + tDR logo mark + animated 9-bar EQ
+ *   y=54..68 Off-white scrolling telemetry ticker (optional when ticker != NULL) */
+static void tdr_draw_top_chrome(float time_s, const char *title, const char *subtitle,
+                                const char *right_tag, const char *ticker_text) {
+    int k;
+    /* 1. Amber top utility strip */
+    r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 15.0f, TDR_AMBER);
+    r3d_draw_rect_2d(6.0f, 2.0f, 56.0f, 11.0f, TDR_INK);
+    r3d_draw_text_2d(10.0f, 4.0f, 0.85f, TDR_PAPER, "DCG//");
+    r3d_draw_text_2d(70.0f, 4.0f, 0.85f, TDR_INK, "SYSTEM.2097");
+    if (right_tag) {
+        size_t rlen = strlen(right_tag);
+        float rx = 632.0f - (float)rlen * 8.0f * 0.85f;
+        r3d_draw_text_2d(rx, 4.0f, 0.85f, TDR_INK, right_tag);
+    }
+
+    /* 2. Multi-color razor racing stripe (exact DFTL signature) */
+    r3d_draw_rect_2d(0.0f, 15.0f, 640.0f, 1.0f, TDR_CARD_CYAN);
+    r3d_draw_rect_2d(0.0f, 16.0f, 640.0f, 1.0f, TDR_CARD_ORG);
+    r3d_draw_rect_2d(0.0f, 17.0f, 640.0f, 1.0f, TDR_YELLOW);
+    r3d_draw_rect_2d(0.0f, 18.0f, 640.0f, 1.0f, TDR_PAPER);
+
+    /* 3. Sleek obsidian main header with tDR geometric logo + animated audio EQ */
+    r3d_draw_rect_2d(0.0f, 19.0f, 640.0f, 35.0f, TDR_BG);
+    tdr_draw_logo_mark(12.0f, 25.0f, 1.45f, TDR_PAPER);
+    r3d_draw_text_2d(40.0f, 24.0f, 1.85f, TDR_PAPER, title);
+    if (subtitle) {
+        r3d_draw_text_2d(40.0f, 43.0f, 0.85f, TDR_MUTED, subtitle);
+    }
+
+    /* Live 9-bar multi-color audio equalizer on right */
+    for (k = 0; k < 9; ++k) {
+        float phase = time_s * 9.5f + (float)k * 0.85f;
+        float lvl = 0.25f + 0.75f * dcg_absf(sinf(phase) * cosf(phase * 0.43f + 0.6f));
+        float bh = 3.0f + lvl * 18.0f;
+        r3d_color_t ec = (k < 3) ? TDR_CYAN :
+                         (k < 5) ? TDR_LIME :
+                         (k < 7) ? TDR_YELLOW :
+                                   TDR_CARD_ORG;
+        r3d_draw_rect_2d(538.0f + (float)k * 7.0f, 47.0f - bh, 5.0f, bh, ec);
+    }
+    /* Orange directional mark + boxed cyan close-glyph (DFTL header right accent) */
+    r3d_draw_rect_2d(605.0f, 33.0f, 9.0f, 3.0f, TDR_CARD_ORG);
+    r3d_draw_rect_2d(611.0f, 33.0f, 3.0f, 10.0f, TDR_CARD_ORG);
+    r3d_draw_rect_outline_2d(618.0f, 31.0f, 13.0f, 13.0f, 1.0f, TDR_CYAN);
+    r3d_draw_rect_2d(622.0f, 35.0f, 5.0f, 5.0f, TDR_CYAN);
+
+    /* 4. Crisp off-white scrolling telemetry ticker strip */
+    if (ticker_text && ticker_text[0]) {
+        char win[80];
+        size_t tlen = strlen(ticker_text);
+        int shift = ((int)(time_s * 14.0f)) % (int)tlen;
+        int i;
+        for (i = 0; i < 76; ++i) {
+            win[i] = ticker_text[(shift + i) % (int)tlen];
+        }
+        win[76] = '\0';
+        r3d_draw_rect_2d(0.0f, 54.0f, 640.0f, 14.0f, TDR_PAPER);
+        r3d_draw_text_2d(6.0f, 58.0f, 0.85f, TDR_INK, win);
+    }
+}
+
+static void tdr_draw_footer_bar(const char *left_hint) {
+    r3d_draw_rect_2d(0.0f, 456.0f, 640.0f, 24.0f, TDR_BG);
+    r3d_draw_rect_2d(0.0f, 456.0f, 640.0f, 1.0f, r3d_rgb(42, 50, 66));
+    if (left_hint) {
+        r3d_draw_text_2d(12.0f, 464.0f, 0.90f, TDR_MUTED, left_hint);
+    }
+    tdr_draw_barcode(560.0f, 461.0f, 14.0f, TDR_PAPER);
+}
+
+/* Signature DONTFOLLOWTHIS.LINK Vertical Color-Block Poster Card */
+static void tdr_draw_poster_card(float x, float y, float w, float h,
+                                 r3d_color_t bg, bool selected,
+                                 const char *idx_lbl, const char *tag_lbl,
+                                 tdr_emblem_t emb,
+                                 const char *title_l1, const char *title_l2,
+                                 const char *sub_line) {
+    float cy = selected ? (y - 4.0f) : y;
+    r3d_color_t ink_main = TDR_PAPER;
+    r3d_color_t ink_sub  = r3d_rgba(242, 242, 236, 210);
+    bool bright_bg = ((int)bg.r + (int)bg.g + (int)bg.b) > 420;
+    if (bright_bg) {
+        ink_main = TDR_INK;
+        ink_sub  = r3d_rgb(30, 34, 42);
+    }
+
+    r3d_draw_rect_2d(x, cy, w, h, bg);
+
+    /* Top-left index stamp */
+    if (idx_lbl) {
+        r3d_draw_text_2d(x + 8.0f, cy + 8.0f, 1.0f, ink_main, idx_lbl);
+    }
+
+    /* Top-right micro tag pill + +++ pips (exact DFTL top-right detail) */
+    if (tag_lbl) {
+        size_t tl = strlen(tag_lbl);
+        float tw = (float)tl * 6.8f + 10.0f;
+        float tx = x + w - tw - 7.0f;
+        r3d_draw_rect_outline_2d(tx, cy + 7.0f, tw, 13.0f, 1.0f, ink_main);
+        r3d_draw_text_2d(tx + 5.0f, cy + 10.0f, 0.80f, ink_main, tag_lbl);
+        r3d_draw_text_2d(x + w - 26.0f, cy + 22.0f, 0.75f, ink_sub, "+++");
+    }
+
+    /* Giant centered geometric emblem */
+    tdr_draw_emblem(emb, x + w * 0.5f, cy + h * 0.43f, dcg_minf(w * 0.54f, h * 0.30f),
+                    ink_main, bg);
+
+    /* Bottom diagonal hatch divider + crisp typography */
+    tdr_draw_hatch_strip(x + 8.0f, cy + h - 72.0f, w - 16.0f, ink_main);
+    if (title_l1) {
+        r3d_draw_text_2d(x + 8.0f, cy + h - 58.0f, 1.25f, ink_main, title_l1);
+    }
+    if (title_l2 && title_l2[0]) {
+        r3d_draw_text_2d(x + 8.0f, cy + h - 42.0f, 1.10f, ink_main, title_l2);
+    }
+    if (sub_line && sub_line[0]) {
+        r3d_draw_text_2d(x + 8.0f, cy + h - 22.0f, 0.80f, ink_sub, sub_line);
+    }
+
+    /* Selected pop frame + active indicator strip */
+    if (selected) {
+        r3d_draw_rect_outline_2d(x - 2.0f, cy - 2.0f, w + 4.0f, h + 4.0f, 2.5f, TDR_YELLOW);
+        r3d_draw_rect_2d(x, cy, w, 4.0f, TDR_YELLOW);
+        r3d_draw_rect_2d(x + w - 18.0f, cy + h - 18.0f, 12.0f, 12.0f, TDR_YELLOW);
+        r3d_draw_text_2d(x + w - 15.0f, cy + h - 16.0f, 0.9f, TDR_INK, ">");
+    } else {
+        r3d_draw_rect_2d(x + w - 14.0f, cy + h - 16.0f, 6.0f, 6.0f, ink_sub);
+    }
+}
+
+static r3d_color_t category_card_color(const char *cat) {
+    if (!cat) return TDR_CARD_CYAN;
+    if (strstr(cat, "COMBAT") != NULL)  return TDR_CARD_ORG;
+    if (strstr(cat, "SURVIE") != NULL || strstr(cat, "REFLEX") != NULL) return TDR_CARD_CRIM;
+    if (strstr(cat, "COLLECT") != NULL) return TDR_CARD_TEAL;
+    if (strstr(cat, "RYTHME") != NULL || strstr(cat, "ADRESSE") != NULL ||
+        strstr(cat, "TIR") != NULL || strstr(cat, "CONTROLE") != NULL) return TDR_CARD_GOLD;
+    return TDR_CARD_CYAN;
+}
+
+static tdr_emblem_t category_card_emblem(const char *cat) {
+    if (!cat) return TDR_EMB_HEX_CHEVRON;
+    if (strstr(cat, "COMBAT") != NULL)  return TDR_EMB_SLASH_BOLT;
+    if (strstr(cat, "SURVIE") != NULL)  return TDR_EMB_SHIELD;
+    if (strstr(cat, "COLLECT") != NULL) return TDR_EMB_STAR;
+    if (strstr(cat, "RYTHME") != NULL)  return TDR_EMB_EQ_WAVE;
+    if (strstr(cat, "ADRESSE") != NULL || strstr(cat, "TIR") != NULL ||
+        strstr(cat, "REFLEX") != NULL)  return TDR_EMB_TARGET;
+    return TDR_EMB_HEX_CHEVRON;
 }
 
 #include "core/minigame_guides.inc"
@@ -435,6 +750,12 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
             game->menu_cursor += MENU_VISIBLE_MGS;
             if (game->menu_cursor >= total_items) game->menu_cursor = total_items - 1;
             audio_play_sfx(SFX_MENU_MOVE, 0.6f, 1.08f);
+        } else if (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1 &&
+                   (nav & (DCG_BTN_LEFT | DCG_BTN_RIGHT))) {
+            /* Horizontal card navigation inside the 4-card Arena Poster Deck */
+            int dir = (nav & DCG_BTN_LEFT) ? -1 : 1;
+            game->menu_cursor = (game->menu_cursor + dir + total_items) % total_items;
+            audio_play_sfx(SFX_MENU_MOVE, 0.6f, (dir > 0) ? 1.06f : 0.94f);
         }
 
         if (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1) {
@@ -641,8 +962,15 @@ void game_update(dcg_game_t *game, const dcg_input_t *input, float dt) {
     }
 }
 
-static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
+/* Bright Formula Fusion / WipEout Hangar 3D Showcase (shifts camera right on Title split-screen) */
+static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent, bool split_right) {
     const r3d_assets_t *a = r3d_assets_get();
+    static const r3d_color_t totem_cols[4] = {
+        {   0, 114, 168, 255 }, /* Cyan */
+        { 217,  67,   0, 255 }, /* Vermilion */
+        { 184,  10,  45, 255 }, /* Crimson */
+        {  13, 114,  97, 255 }  /* Teal */
+    };
     r3d_camera_t cam;
     r3d_light_t light;
     mat4_t m;
@@ -650,70 +978,84 @@ static void render_stage_showcase(const dcg_game_t *game, r3d_color_t accent) {
     int n = game->active_player_count;
     int i;
 
-    r3d_begin_frame(r3d_color_lerp(r3d_rgb(6, 8, 14), accent, 0.10f));
+    r3d_begin_frame(r3d_rgb(18, 34, 62));
 
-    cam.pos = vec3_make(0.0f, 5.0f, 11.4f);
-    cam.target = vec3_make(0.0f, 1.0f, 0.0f);
-    cam.up = vec3_make(0.0f, 1.0f, 0.0f);
-    cam.fov_deg = 52.0f;
+    cam.pos    = vec3_make(split_right ? -2.4f : 0.0f, 5.2f, 11.8f);
+    cam.target = vec3_make(split_right ? -2.1f : 0.0f, 1.3f, 0.0f);
+    cam.up     = vec3_make(0.0f, 1.0f, 0.0f);
+    cam.fov_deg = 50.0f;
     cam.znear = 0.3f;
     cam.zfar = 90.0f;
     r3d_set_camera(&cam);
 
-    light.dir = vec3_norm(vec3_make(0.45f, 0.88f, 0.50f));
-    light.diffuse = r3d_rgb(236, 244, 255);
-    light.ambient = r3d_rgb(56, 66, 88);
+    light.dir = vec3_norm(vec3_make(0.42f, 0.90f, 0.52f));
+    light.diffuse = r3d_rgb(252, 250, 244);
+    light.ambient = r3d_rgb(96, 108, 130);
     r3d_set_light(&light);
 
-    /* Night-city megastructure sky dome */
+    /* Bright WipEout / SSX architectural twilight-cobalt sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
-                 vec3_make(0.0f, t * 0.025f, 0.0f),
-                 vec3_make(28.0f, 22.0f, 28.0f));
+                 vec3_make(0.0f, t * 0.03f, 0.0f),
+                 vec3_make(30.0f, 22.0f, 30.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Carbon AG-pad rotating stage + gunmetal center pedestal (top flush at y=0.00) */
+    /* Bright Swiss-Titanium AG-Turntable deck (top flush at y=0.00) */
     m = mat4_trs(vec3_make(0.0f, -0.18f, 0.0f),
-                 vec3_make(0.0f, t * 0.25f, 0.0f),
-                 vec3_make(5.8f, 0.18f, 5.8f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(130, 148, 178), a->tex_grid, R3D_FLAG_NONE);
+                 vec3_make(0.0f, t * 0.22f, 0.0f),
+                 vec3_make(5.6f, 0.18f, 5.6f));
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(228, 234, 240), a->tex_stone, R3D_FLAG_NONE);
 
+    /* Center dark-slate metallic plinth */
     m = mat4_trs(vec3_make(0.0f, 0.22f, 0.0f),
                  vec3_make(0.0f, -t * 0.25f, 0.0f),
                  vec3_make(1.25f, 0.22f, 1.25f));
-    r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(120, 138, 168), a->tex_metal, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(48, 56, 72), a->tex_metal, R3D_FLAG_SPECULAR);
 
-    /* Iconic tDR hazard/accent outer rim (single crisp ring, zero overdraw clutter) */
-    m = mat4_trs(vec3_make(0.0f, 0.03f, 0.0f),
-                 vec3_make(0.0f, -t * 0.45f, 0.0f),
-                 vec3_make(6.05f, 1.0f, 6.05f));
+    /* Crisp Formula Fusion outer racing track ring */
+    m = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f),
+                 vec3_make(0.0f, -t * 0.35f, 0.0f),
+                 vec3_make(5.85f, 1.0f, 5.85f));
     r3d_draw_mesh(&a->mesh_ring, &m, accent, R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                  R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Four brutalist titanium pylons */
+    /* 4 Corporate tDR Sponsor Monolith Totems around the hangar */
     for (i = 0; i < 4; ++i) {
         float pang = ((float)i / 4.0f) * DCG_TAU + 0.78f;
-        float px = cosf(pang) * 8.2f;
-        float pz = sinf(pang) * 8.2f;
-        m = mat4_trs(vec3_make(px, 1.3f, pz),
-                     vec3_make(0.0f, -pang, 0.0f),
-                     vec3_make(0.75f, 1.6f, 0.75f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(118, 132, 160), a->tex_metal, R3D_FLAG_NONE);
+        float px = cosf(pang) * 8.4f;
+        float pz = sinf(pang) * 8.4f;
+        m = mat4_trs(vec3_make(px, 2.2f, pz),
+                     vec3_make(0.0f, -pang + DCG_PI * 0.5f, 0.0f),
+                     vec3_make(1.5f, 4.2f, 0.32f));
+        r3d_draw_mesh(&a->mesh_cube, &m, totem_cols[i], a->tex_metal, R3D_FLAG_NONE);
     }
 
-    /* Center rotating cyber-gold trophy (clean silhouette without muddy spotlight cylinder) */
-    m = mat4_trs(vec3_make(0.0f, 1.75f + sinf(t * 2.2f) * 0.16f, 0.0f),
+    /* Twin Formula Fusion AG-Craft orbiting cleanly above the hangar deck */
+    for (i = 0; i < 2; ++i) {
+        float ang = t * 1.15f + (float)i * DCG_PI;
+        float sx = cosf(ang) * 3.6f;
+        float sz = sinf(ang) * 3.6f;
+        float sy = 3.55f + sinf(t * 2.4f + (float)i) * 0.22f;
+        r3d_color_t sc = (i == 0) ? TDR_CARD_ORG : TDR_CYAN;
+        m = mat4_trs(vec3_make(sx, sy, sz),
+                     vec3_make(0.0f, -ang, 0.25f),
+                     vec3_make(0.72f, 0.72f, 0.72f));
+        r3d_draw_mesh(&a->mesh_ship, &m, sc, a->tex_metal, R3D_FLAG_SPECULAR);
+    }
+
+    /* Spinning Championship Trophy */
+    m = mat4_trs(vec3_make(0.0f, 1.72f + sinf(t * 2.2f) * 0.14f, 0.0f),
                  vec3_make(0.0f, t * 1.15f, 0.0f),
-                 vec3_make(1.25f, 1.25f, 1.25f));
+                 vec3_make(1.22f, 1.22f, 1.22f));
     r3d_draw_mesh(&a->mesh_trophy, &m, TDR_YELLOW, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
-    /* Active cyber-pilots circling the AG-pad */
+    /* Active pilots circling the titanium deck */
     for (i = 0; i < n; ++i) {
         float ang = t * 0.65f + (float)i * (DCG_TAU / (float)n);
-        float rad = (n > 4) ? 3.8f : 3.1f;
+        float rad = (n > 4) ? 3.8f : 3.0f;
         float px = cosf(ang) * rad;
         float pz = sinf(ang) * rad;
-        float bob = dcg_absf(sinf(t * 5.0f + (float)i * 1.1f)) * 0.22f;
+        float bob = dcg_absf(sinf(t * 5.2f + (float)i * 1.1f)) * 0.22f;
         r3d_draw_fighter_pawn(vec3_make(px, 0.0f, pz), -ang, bob, 0.12f,
                               game->players[i].color, false, false);
     }
@@ -733,7 +1075,7 @@ static void render_podium_3d(const dcg_game_t *game) {
     int i;
 
     get_sorted_standings(game, order);
-    r3d_begin_frame(r3d_rgb(6, 8, 15));
+    r3d_begin_frame(r3d_rgb(18, 34, 62));
 
     cam.pos = vec3_make(0.0f, 4.8f, 11.4f);
     cam.target = vec3_make(0.0f, 1.8f, -0.3f);
@@ -744,29 +1086,39 @@ static void render_podium_3d(const dcg_game_t *game) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.88f, 0.55f));
-    light.diffuse = r3d_rgb(240, 246, 255);
-    light.ambient = r3d_rgb(60, 68, 92);
+    light.diffuse = r3d_rgb(252, 250, 244);
+    light.ambient = r3d_rgb(96, 108, 130);
     r3d_set_light(&light);
 
-    /* Night-city sky dome */
+    /* Bright twilight sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                  vec3_make(0.0f, t * 0.02f, 0.0f),
-                 vec3_make(28.0f, 22.0f, 28.0f));
+                 vec3_make(30.0f, 22.0f, 30.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* WipEout carbon grid floor + twin brutalist titanium pylons */
+    /* Bright Swiss-titanium floor + sponsor monoliths */
     m = mat4_trs(vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(9.5f, 1.0f, 9.5f));
-    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(135, 155, 185), a->tex_grid, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(228, 234, 240), a->tex_stone, R3D_FLAG_NONE);
 
     for (i = 0; i < 2; ++i) {
-        float px = (i == 0) ? -4.8f : 4.8f;
-        m = mat4_trs(vec3_make(px, 1.6f, -1.6f),
-                     vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.85f, 1.75f, 0.85f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 130, 162), a->tex_metal, R3D_FLAG_NONE);
+        float px = (i == 0) ? -5.0f : 5.0f;
+        r3d_color_t mc = (i == 0) ? TDR_CARD_CYAN : TDR_CARD_ORG;
+        m = mat4_trs(vec3_make(px, 2.1f, -2.0f),
+                     vec3_make(0.0f, (i == 0) ? 0.3f : -0.3f, 0.0f),
+                     vec3_make(1.4f, 4.2f, 0.35f));
+        r3d_draw_mesh(&a->mesh_cube, &m, mc, a->tex_metal, R3D_FLAG_NONE);
+    }
+
+    /* Flyby AG-ship overhead */
+    {
+        float ang = t * 1.1f;
+        m = mat4_trs(vec3_make(cosf(ang) * 5.8f, 4.2f, -1.2f + sinf(ang) * 2.0f),
+                     vec3_make(0.0f, -ang, 0.25f),
+                     vec3_make(0.95f, 0.95f, 0.95f));
+        r3d_draw_mesh(&a->mesh_ship, &m, TDR_YELLOW, a->tex_metal, R3D_FLAG_SPECULAR);
     }
 
     /* Top 3 Pedestals + remaining pilots */
@@ -779,7 +1131,7 @@ static void render_podium_3d(const dcg_game_t *game) {
             float jump = (i == 0) ? dcg_absf(sinf(t * 5.2f)) * 0.48f
                                   : dcg_absf(sinf(t * 3.5f + (float)i)) * 0.16f;
             r3d_color_t ped_c = (i == 0) ? TDR_YELLOW
-                                         : ((i == 1) ? TDR_CYAN : r3d_rgb(255, 106, 0));
+                                         : ((i == 1) ? TDR_CARD_CYAN : TDR_CARD_ORG);
             m = mat4_trs(vec3_make(px, h * 0.5f, pz),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(1.75f, h, 1.75f));
@@ -799,18 +1151,18 @@ static void render_podium_3d(const dcg_game_t *game) {
         }
     }
 
-    /* Spinning Trophy above 1st place + crisp halo ring (no overlapping cylinder beam) */
+    /* Spinning Trophy above 1st place */
     m = mat4_trs(vec3_make(slot_x[0], slot_h[0] + 0.05f, slot_z[0]),
                  vec3_make(0.0f, t * 1.4f, 0.0f),
                  vec3_make(1.32f, 1.0f, 1.32f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, 190), R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    r3d_draw_mesh(&a->mesh_ring, &m, TDR_YELLOW, R3D_TEX_NONE,
+                  R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     m = mat4_trs(vec3_make(slot_x[0], slot_h[0] + 2.45f + sinf(t * 2.5f) * 0.14f, slot_z[0]),
                  vec3_make(0.0f, t * 1.8f, 0.0f),
                  vec3_make(0.9f, 0.9f, 0.9f));
     r3d_draw_mesh(&a->mesh_trophy, &m, TDR_YELLOW, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
 
-    /* 12 crisp cyber-confetti shards (lighter draw budget) */
+    /* 12 crisp confetti shards */
     for (i = 0; i < 12; ++i) {
         float phase = fmodf(t * (1.2f + (float)(i % 4) * 0.35f) + (float)i * 0.9f, 6.5f);
         float cx = -5.2f + ((float)((i * 43) % 104) / 10.0f);
@@ -829,15 +1181,15 @@ static void render_hud_debug(const dcg_game_t *game) {
     int i;
     int pos = 0;
     if (!game->show_debug) return;
-    r3d_draw_rect_2d(8.0f, 8.0f, 340.0f, 44.0f, r3d_rgba(0, 0, 0, 180));
+    r3d_draw_rect_2d(8.0f, 8.0f, 340.0f, 44.0f, r3d_rgba(0, 0, 0, 195));
     snprintf(buf, sizeof(buf), "DCG DEBUG | FPS:%d | DC:%d | J:%d",
              game->last_fps, r3d_get_draw_calls(), game->active_player_count);
-    r3d_draw_text_2d(14.0f, 14.0f, 1.0f, R3D_COLOR_CYAN, buf);
+    r3d_draw_text_2d(14.0f, 14.0f, 1.0f, TDR_CYAN, buf);
     for (i = 0; i < game->active_player_count && pos < (int)sizeof(buf) - 6; ++i) {
         pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%d:%c ",
                         i + 1, game->players[i].is_bot ? 'B' : 'H');
     }
-    r3d_draw_text_2d(14.0f, 32.0f, 1.0f, R3D_COLOR_WHITE, buf);
+    r3d_draw_text_2d(14.0f, 32.0f, 1.0f, TDR_PAPER, buf);
 }
 
 static int format_podium_line(const dcg_game_t *game, const int order[DCG_MAX_PLAYERS],
@@ -885,25 +1237,25 @@ static void render_podium_standings(const dcg_game_t *game, const int order[DCG_
             int p_i = order[r];
             float rx = sx + (float)r * 124.0f;
             snprintf(line, sizeof(line), "%d.%s", r + 1, game->players[p_i].name);
-            r3d_draw_text_2d(rx, 62.0f, 1.0f, game->players[p_i].color, line);
-            draw_ui_star_icon(rx + 42.0f, 59.0f, 13.0f);
+            r3d_draw_text_2d(rx, 80.0f, 1.0f, game->players[p_i].color, line);
+            draw_ui_star_icon(rx + 42.0f, 77.0f, 13.0f);
             snprintf(line, sizeof(line), "%d", s_board.p[p_i].stars);
-            r3d_draw_text_2d(rx + 56.0f, 62.0f, 1.0f, R3D_COLOR_GOLD, line);
-            draw_ui_coin_icon(rx + 74.0f, 60.0f, 11.0f);
+            r3d_draw_text_2d(rx + 56.0f, 80.0f, 1.0f, TDR_YELLOW, line);
+            draw_ui_coin_icon(rx + 74.0f, 78.0f, 11.0f);
             snprintf(line, sizeof(line), "%d", s_board.p[p_i].coins);
-            r3d_draw_text_2d(rx + 87.0f, 62.0f, 1.0f, R3D_COLOR_WHITE, line);
+            r3d_draw_text_2d(rx + 87.0f, 80.0f, 1.0f, TDR_PAPER, line);
         }
         if (n > 4) {
             format_podium_line(game, order, 4, n, line, sizeof(line));
-            r3d_draw_text_centered_2d(320.0f, 79.0f, 1.0f, r3d_rgba(215, 220, 240, 255), line);
+            r3d_draw_text_centered_2d(320.0f, 98.0f, 0.95f, TDR_PAPER, line);
         }
     } else {
         int lim = (n < 4) ? n : 4;
         format_podium_line(game, order, 0, lim, line, sizeof(line));
-        r3d_draw_text_centered_2d(320.0f, 62.0f, 1.25f, R3D_COLOR_WHITE, line);
+        r3d_draw_text_centered_2d(320.0f, 80.0f, 1.15f, TDR_PAPER, line);
         if (n > 4) {
             format_podium_line(game, order, 4, n, line, sizeof(line));
-            r3d_draw_text_centered_2d(320.0f, 79.0f, 1.15f, r3d_rgba(215, 220, 240, 255), line);
+            r3d_draw_text_centered_2d(320.0f, 98.0f, 1.0f, TDR_MUTED, line);
         }
     }
 }
@@ -919,35 +1271,72 @@ void game_render(const dcg_game_t *game) {
 
     switch (game->screen) {
     case SCREEN_TITLE: {
-        render_stage_showcase(game, TDR_YELLOW);
+        static const r3d_color_t sponsor_cols[4] = {
+            {   0, 114, 168, 255 }, { 217,  67,   0, 255 },
+            { 184,  10,  45, 255 }, {  13, 114,  97, 255 }
+        };
+        render_stage_showcase(game, TDR_YELLOW, true);
         r3d_begin_2d();
-        /* Iconic tDR / Cyberpunk 2077 asymmetric header block */
-        r3d_draw_rect_2d(36.0f, 24.0f, 568.0f, 18.0f, TDR_BG);
-        r3d_draw_rect_2d(36.0f, 24.0f, 92.0f, 18.0f, TDR_CYAN);
-        r3d_draw_text_2d(44.0f, 29.0f, 1.0f, R3D_COLOR_BLACK, "DCG//OS.2097");
-        r3d_draw_text_2d(138.0f, 29.0f, 1.0f, TDR_MUTED, "AG-PARTY SYSTEM  //  8P MULTI-ARENA  //  ELECTRO");
 
-        /* Solid Cyber Yellow title slab with stark black typography */
-        r3d_draw_rect_2d(36.0f, 44.0f, 568.0f, 64.0f, TDR_YELLOW);
-        r3d_draw_rect_2d(36.0f, 108.0f, 568.0f, 4.0f, TDR_MAGENTA);
-        r3d_draw_text_centered_2d(320.0f, 56.0f, 4.0f, R3D_COLOR_BLACK, "DREAMCASTAGNE");
-        r3d_draw_rect_2d(36.0f, 114.0f, 568.0f, 22.0f, TDR_BG);
-        r3d_draw_text_centered_2d(320.0f, 121.0f, 1.15f, TDR_CYAN,
-                                  "18 EPREUVES 3D  //  3 PLATEAUX CYBER  //  2-8 PILOTES");
+        /* 1. Full DONTFOLLOWTHIS.LINK™ top chrome + scrolling telemetry ticker */
+        tdr_draw_top_chrome(game->global_time,
+                            "DREAMCASTAGNE",
+                            "DCG 2097 // AG-PARTY VECTOR LEAGUE // 18 ARENES // 03 PLATEAUX",
+                            "SERIES 2097",
+                            "/// 01 TOURNOI AG-PARTY  *  02 MODE PLATEAU 3D  *  18 ARENES  *  WIPEOUT/SSX BREAKBEAT  *  2-8 PILOTES  ");
 
-        if (((int)(game->global_time * 2.6f) & 1) == 0) {
-            r3d_draw_rect_2d(128.0f, 386.0f, 384.0f, 40.0f, TDR_YELLOW);
-            r3d_draw_rect_2d(128.0f, 386.0f, 12.0f, 40.0f, TDR_MAGENTA);
-            r3d_draw_text_centered_2d(326.0f, 398.0f, 1.9f, R3D_COLOR_BLACK,
-                                      "[A] / ENTREE :: DEMARRER");
-        } else {
-            draw_panel_framed(128.0f, 386.0f, 384.0f, 40.0f, TDR_BG, TDR_CYAN);
-            r3d_draw_text_centered_2d(326.0f, 398.0f, 1.9f, TDR_CYAN,
-                                      "[A] / ENTREE :: DEMARRER");
+        /* 2. LEFT FORMULA FUSION YELLOW POSTER SLAB (inspired by Formula Fusion poster) */
+        r3d_draw_rect_2d(12.0f, 76.0f, 244.0f, 372.0f, TDR_YELLOW);
+        r3d_draw_text_2d(22.0f, 84.0f, 0.85f, TDR_INK, "WORLD AG-PARTY LEAGUE");
+        r3d_draw_rect_2d(22.0f, 96.0f, 224.0f, 2.0f, TDR_INK);
+
+        /* Giant stacked brutalist Swiss poster typography */
+        r3d_draw_text_2d(22.0f, 106.0f, 4.1f, TDR_INK, "DREAM");
+        r3d_draw_text_2d(22.0f, 144.0f, 4.1f, TDR_INK, "CAST");
+        r3d_draw_text_2d(22.0f, 182.0f, 4.1f, TDR_INK, "AGNE");
+
+        /* Bold black graphic band + 2097 stamp + >>> chevrons */
+        r3d_draw_rect_2d(22.0f, 224.0f, 224.0f, 26.0f, TDR_INK);
+        r3d_draw_text_2d(30.0f, 231.0f, 1.5f, TDR_YELLOW, "SERIES 2097");
+        r3d_draw_text_2d(194.0f, 231.0f, 1.5f, TDR_CYAN, ">>>");
+
+        /* 4 Miniature Formula-Fusion Team Sponsor Badges */
+        for (i = 0; i < 4; ++i) {
+            float bx = 22.0f + (float)i * 57.0f;
+            r3d_draw_rect_2d(bx, 260.0f, 52.0f, 52.0f, sponsor_cols[i]);
+            tdr_draw_emblem((tdr_emblem_t)i, bx + 26.0f, 286.0f, 32.0f, TDR_PAPER, sponsor_cols[i]);
         }
-        r3d_draw_rect_2d(36.0f, 444.0f, 568.0f, 20.0f, TDR_BG);
-        r3d_draw_text_centered_2d(320.0f, 450.0f, 1.0f, TDR_MUTED,
-                                  "CLAVIER J1-J3 + 8 MANETTES USB  //  F1-F8: BOTS  //  F11: PLEIN ECRAN");
+
+        /* Spec micro-line + diagonal hazard bar */
+        tdr_draw_hatch_strip(22.0f, 322.0f, 224.0f, TDR_INK);
+        r3d_draw_text_2d(22.0f, 336.0f, 0.90f, TDR_INK, "18 ARENES // 3 PLATEAUX");
+        r3d_draw_text_2d(22.0f, 349.0f, 0.90f, TDR_INK, "2-8 PILOTES // 136-170 BPM");
+
+        /* Bold Start Launch Block */
+        if (((int)(game->global_time * 2.8f) & 1) == 0) {
+            r3d_draw_rect_2d(22.0f, 374.0f, 224.0f, 60.0f, TDR_INK);
+            r3d_draw_rect_2d(22.0f, 374.0f, 10.0f, 60.0f, TDR_CARD_ORG);
+            r3d_draw_text_2d(42.0f, 386.0f, 1.55f, TDR_YELLOW, "[A] DEMARRER");
+            r3d_draw_text_2d(42.0f, 409.0f, 0.95f, TDR_PAPER, "OU TOUCHE ENTREE >>>");
+        } else {
+            r3d_draw_rect_2d(22.0f, 374.0f, 224.0f, 60.0f, TDR_CARD_ORG);
+            r3d_draw_rect_2d(22.0f, 374.0f, 10.0f, 60.0f, TDR_INK);
+            r3d_draw_text_2d(42.0f, 386.0f, 1.55f, TDR_PAPER, "[A] DEMARRER");
+            r3d_draw_text_2d(42.0f, 409.0f, 0.95f, TDR_YELLOW, "OU TOUCHE ENTREE >>>");
+        }
+
+        /* 3. RIGHT LIVE 3D HANGAR FRAME (crisp technical viewfinder over live 3D scene) */
+        r3d_draw_rect_outline_2d(266.0f, 76.0f, 362.0f, 372.0f, 1.5f, r3d_rgba(242, 242, 236, 185));
+        r3d_draw_rect_2d(266.0f, 76.0f, 142.0f, 18.0f, TDR_BG);
+        r3d_draw_text_2d(272.0f, 81.0f, 0.90f, TDR_CYAN, "CAM_01 // HANGAR");
+        r3d_draw_rect_2d(566.0f, 76.0f, 62.0f, 18.0f, TDR_CARD_CRIM);
+        r3d_draw_text_2d(572.0f, 81.0f, 0.90f, TDR_PAPER, "* LIVE");
+        r3d_draw_rect_2d(266.0f, 424.0f, 362.0f, 24.0f, r3d_rgba(10, 12, 16, 210));
+        tdr_draw_hatch_strip(274.0f, 431.0f, 180.0f, TDR_YELLOW);
+        r3d_draw_text_2d(464.0f, 432.0f, 0.85f, TDR_PAPER, "AG-TURBO 60HZ");
+
+        /* 4. Bottom obsidian footer + barcode */
+        tdr_draw_footer_bar("CLAVIER J1-J3 + 8 MANETTES   //   F1-F8: BOTS   //   F11: PLEIN ECRAN");
         render_hud_debug(game);
         r3d_end_2d();
         break;
@@ -955,234 +1344,275 @@ void game_render(const dcg_game_t *game) {
 
     case SCREEN_MENU: {
         int mg_cnt = mg_registry_count();
-        const dcg_minigame_t *preview_mg = mg_registry_get(game->selected_minigame);
-        r3d_color_t accent = (game->menu_cursor == 1)
-                                 ? TDR_LIME
-                                 : (preview_mg ? preview_mg->theme_color : TDR_YELLOW);
-        int visible = (mg_cnt < MENU_VISIBLE_MGS) ? mg_cnt : MENU_VISIBLE_MGS;
+        bool in_arena_deck = (game->menu_cursor >= 2 && game->menu_cursor <= mg_cnt + 1);
+        int humans = count_human_players(game);
+        int bots = game->active_player_count - humans;
+        mg_bot_diff_t diff = mg_bot_get_difficulty();
 
-        render_stage_showcase(game, accent);
+        /* Clean dark backdrop behind the 4 bold DONTFOLLOWTHIS.LINK vertical poster cards */
+        r3d_begin_frame(TDR_INK);
         r3d_begin_2d();
 
-        /* tDR Top Telemetry Header */
-        draw_panel_framed(36.0f, 10.0f, 568.0f, 48.0f, TDR_BG, TDR_YELLOW);
-        r3d_draw_rect_2d(46.0f, 16.0f, 118.0f, 16.0f, TDR_YELLOW);
-        r3d_draw_text_centered_2d(105.0f, 20.0f, 1.0f, R3D_COLOR_BLACK, "SYS // MENU");
-        r3d_draw_text_2d(174.0f, 17.0f, 1.85f, R3D_COLOR_WHITE, "SELECTION MODE");
-        r3d_draw_text_2d(48.0f, 42.0f, 1.0f, TDR_CYAN,
-                         "UP/DOWN: NAV   A/ENTREE: LANCER   L/R: PAGE   B: TITRE");
+        tdr_draw_top_chrome(game->global_time,
+                            in_arena_deck ? "ARENA DECK" : "DREAMCASTAGNE",
+                            in_arena_deck
+                                ? "DCG 2097 // 18 EPREUVES 3D // GAUCHE/DROITE: CARTE // L/R: SAUT"
+                                : "DCG 2097 // SELECTION DE MODE // 04 MODULES PRINCIPAUX",
+                            in_arena_deck ? "ARENES 18X" : "04 MODULES",
+                            "/// 01 TOURNOI AG-PARTY  *  02 PLATEAU 3D  *  03 18 ARENES  *  04 PILOTES & IA  *  UP/DOWN/LEFT/RIGHT: NAV  ");
 
-        /* Item 0: Party Tour */
-        {
-            float y = 64.0f;
-            bool sel = (game->menu_cursor == 0);
+        if (!in_arena_deck) {
+            /* ================================================================
+             * VIEW A: 4 TALL VERTICAL COLOR-BLOCK POSTER CARDS (exact DFTL layout)
+             *   Card 1 (Cyan)      : 01 TOURNOI™   (cursor == 0)
+             *   Card 2 (Vermilion) : 02 PLATEAU®   (cursor == 1)
+             *   Card 3 (Crimson)   : 03 ARENES™    (preview, DOWN -> Arena Deck!)
+             *   Card 4 (Teal)      : 04 PILOTES®   (cursors mg_cnt+2 / +3 / +4)
+             * ================================================================ */
             int max_r = (mg_cnt <= 16) ? mg_cnt : 16;
             int cur_r = (game->party_total_rounds >= 1 && game->party_total_rounds <= max_r)
                             ? game->party_total_rounds : max_r;
-            draw_panel_framed(48.0f, y, 544.0f, 34.0f,
-                              sel ? TDR_YELLOW : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : TDR_YELLOW);
-            snprintf(line, sizeof(line), "01 // TOURNOI AG-PARTY  < %d MANCHES >", cur_r);
-            r3d_draw_text_2d(66.0f, y + 10.0f, 1.45f,
-                             sel ? R3D_COLOR_BLACK : TDR_YELLOW, line);
-        }
+            bool cfg_sel = (game->menu_cursor >= mg_cnt + 2);
+            const dcg_minigame_t *pmg = mg_registry_get(game->selected_minigame);
+            char s1[40], s2[40], s3[40];
 
-        /* Item 1: Cyber Board Mode */
-        {
-            float y = 102.0f;
-            bool sel = (game->menu_cursor == 1);
-            draw_panel_framed(48.0f, y, 544.0f, 34.0f,
-                              sel ? TDR_CYAN : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : TDR_CYAN);
-            draw_ui_star_icon(62.0f, y + 6.0f, 22.0f);
-            snprintf(line, sizeof(line), "02 // MODE PLATEAU  < %d TOURS >", s_board_turns);
-            r3d_draw_text_2d(92.0f, y + 10.0f, 1.45f,
-                             sel ? R3D_COLOR_BLACK : TDR_CYAN, line);
-        }
+            snprintf(s1, sizeof(s1), "< %d MANCHES >", cur_r);
+            tdr_draw_poster_card(12.0f, 78.0f, 146.0f, 324.0f,
+                                 TDR_CARD_CYAN, (game->menu_cursor == 0),
+                                 "01", "CUP", TDR_EMB_HEX_CHEVRON,
+                                 "TOURNOI", s1, "MULTI-MANCHES");
 
-        /* Visible window of individual minigames (items 2 .. mg_cnt + 1) */
-        for (i = 0; i < visible; ++i) {
-            int mg_idx = game->menu_scroll + i;
-            const dcg_minigame_t *mg = mg_registry_get(mg_idx);
-            const mg_guide_t *guide = mg ? mg_guide_find(mg->id) : NULL;
-            float y = 142.0f + (float)i * 42.0f;
-            bool sel = (game->menu_cursor == (mg_idx + 2));
-            if (!mg) continue;
-            draw_panel_framed(48.0f, y, 544.0f, 38.0f,
-                              sel ? TDR_YELLOW : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : mg->theme_color);
-            snprintf(line, sizeof(line), "%02d/%02d  %s", mg_idx + 1, mg_cnt, mg->title);
-            r3d_draw_text_2d(64.0f, y + 5.0f, 1.35f,
-                             sel ? R3D_COLOR_BLACK : R3D_COLOR_WHITE, line);
-            if (guide && guide->category) {
-                r3d_draw_rect_2d(468.0f, y + 5.0f, 108.0f, 14.0f,
-                                 sel ? R3D_COLOR_BLACK : TDR_BG_SUB);
-                r3d_draw_rect_outline_2d(468.0f, y + 5.0f, 108.0f, 14.0f, 1.0f,
-                                         sel ? R3D_COLOR_BLACK : mg->theme_color);
-                r3d_draw_text_centered_2d(522.0f, y + 8.0f, 0.9f,
-                                          sel ? TDR_YELLOW : mg->theme_color, guide->category);
+            snprintf(s2, sizeof(s2), "< %d TOURS >", s_board_turns);
+            tdr_draw_poster_card(168.0f, 78.0f, 146.0f, 324.0f,
+                                 TDR_CARD_ORG, (game->menu_cursor == 1),
+                                 "02", "BRD", TDR_EMB_SLASH_BOLT,
+                                 "PLATEAU", s2, "3 PLATEAUX 3D");
+
+            snprintf(s3, sizeof(s3), "%02d EPREUVES", mg_cnt);
+            tdr_draw_poster_card(324.0f, 78.0f, 146.0f, 324.0f,
+                                 TDR_CARD_CRIM, false,
+                                 "03", "18X", TDR_EMB_STAR,
+                                 "ARENES", s3, pmg ? pmg->title : "BAS: PARCOURIR");
+
+            /* Card 4 (Teal): PILOTES & IA with interactive 3-row tactical config inside! */
+            {
+                float cx = 480.0f;
+                float cy = cfg_sel ? 74.0f : 78.0f;
+                float cw = 148.0f, ch = 324.0f;
+                bool sel_cnt  = (game->menu_cursor == mg_cnt + 2);
+                bool sel_mix  = (game->menu_cursor == mg_cnt + 3);
+                bool sel_diff = (game->menu_cursor == mg_cnt + 4);
+
+                r3d_draw_rect_2d(cx, cy, cw, ch, TDR_CARD_TEAL);
+                r3d_draw_text_2d(cx + 8.0f, cy + 8.0f, 1.0f, TDR_PAPER, "04");
+                r3d_draw_rect_outline_2d(cx + cw - 40.0f, cy + 7.0f, 33.0f, 13.0f, 1.0f, TDR_PAPER);
+                r3d_draw_text_2d(cx + cw - 35.0f, cy + 10.0f, 0.80f, TDR_PAPER, "CFG");
+                r3d_draw_text_2d(cx + cw - 26.0f, cy + 22.0f, 0.75f, TDR_PAPER, "+++");
+
+                /* Upper centered geometric shield emblem */
+                tdr_draw_emblem(TDR_EMB_SHIELD, cx + cw * 0.5f, cy + 102.0f, 74.0f, TDR_PAPER, TDR_CARD_TEAL);
+                tdr_draw_hatch_strip(cx + 8.0f, cy + 162.0f, cw - 16.0f, TDR_PAPER);
+                r3d_draw_text_2d(cx + 8.0f, cy + 174.0f, 1.25f, TDR_PAPER, "PILOTES");
+
+                /* Interactive 3-slot config pills inside Card 4 */
+                r3d_draw_rect_2d(cx + 8.0f, cy + 198.0f, cw - 16.0f, 34.0f,
+                                 sel_cnt ? TDR_YELLOW : r3d_rgba(8, 28, 24, 210));
+                r3d_draw_text_2d(cx + 14.0f, cy + 203.0f, 0.80f,
+                                 sel_cnt ? TDR_INK : TDR_LIME, "ACTIFS");
+                snprintf(line, sizeof(line), "< %d / %d >", game->active_player_count, DCG_MAX_PLAYERS);
+                r3d_draw_text_2d(cx + 14.0f, cy + 216.0f, 1.05f,
+                                 sel_cnt ? TDR_INK : TDR_PAPER, line);
+
+                r3d_draw_rect_2d(cx + 8.0f, cy + 238.0f, cw - 16.0f, 34.0f,
+                                 sel_mix ? TDR_YELLOW : r3d_rgba(8, 28, 24, 210));
+                r3d_draw_text_2d(cx + 14.0f, cy + 243.0f, 0.80f,
+                                 sel_mix ? TDR_INK : TDR_LIME, "EQUIPAGE");
+                snprintf(line, sizeof(line), "< %dH / %dB >", humans, bots);
+                r3d_draw_text_2d(cx + 14.0f, cy + 256.0f, 1.05f,
+                                 sel_mix ? TDR_INK : TDR_PAPER, line);
+
+                r3d_draw_rect_2d(cx + 8.0f, cy + 278.0f, cw - 16.0f, 34.0f,
+                                 sel_diff ? TDR_YELLOW : r3d_rgba(8, 28, 24, 210));
+                r3d_draw_text_2d(cx + 14.0f, cy + 283.0f, 0.80f,
+                                 sel_diff ? TDR_INK : TDR_LIME, "NIVEAU IA");
+                snprintf(line, sizeof(line), "< %s >", mg_bot_difficulty_name(diff));
+                r3d_draw_text_2d(cx + 14.0f, cy + 296.0f, 0.95f,
+                                 sel_diff ? TDR_INK : TDR_PAPER, line);
+
+                if (cfg_sel) {
+                    r3d_draw_rect_outline_2d(cx - 2.0f, cy - 2.0f, cw + 4.0f, ch + 4.0f, 2.5f, TDR_YELLOW);
+                    r3d_draw_rect_2d(cx, cy, cw, 4.0f, TDR_YELLOW);
+                }
             }
-            r3d_draw_text_2d(64.0f, y + 23.0f, 1.0f,
-                             sel ? r3d_rgb(16, 20, 28) : TDR_MUTED,
-                             mg->subtitle);
-        }
-        if (game->menu_scroll > 0) {
-            r3d_draw_text_2d(576.0f, 144.0f, 1.25f, TDR_YELLOW, "^");
-        }
-        if (game->menu_scroll + MENU_VISIBLE_MGS < mg_cnt) {
-            r3d_draw_text_2d(576.0f, 250.0f, 1.25f, TDR_YELLOW, "v");
-        }
+        } else {
+            /* ================================================================
+             * VIEW B: 4-CARD VERTICAL ARENA POSTER DECK (pages of 4 minigames!)
+             * ================================================================ */
+            int cur_mg = game->menu_cursor - 2;
+            int page = cur_mg / 4;
+            int page_start = page * 4;
+            int total_pages = (mg_cnt + 3) / 4;
+            for (i = 0; i < 4; ++i) {
+                int idx = page_start + i;
+                float x = 12.0f + (float)i * 156.0f;
+                if (idx < mg_cnt) {
+                    const dcg_minigame_t *mg = mg_registry_get(idx);
+                    const mg_guide_t *g = mg ? mg_guide_find(mg->id) : NULL;
+                    r3d_color_t cc = category_card_color(g ? g->category : NULL);
+                    tdr_emblem_t em = category_card_emblem(g ? g->category : NULL);
+                    char id_str[32], t1[20], t2[20];
+                    const char *sp;
+                    bool sel = (idx == cur_mg);
 
-        /* Item mg_cnt + 2: Active Player Count (2..8) */
-        {
-            float y = 274.0f;
-            bool sel = (game->menu_cursor == mg_cnt + 2);
-            draw_panel_framed(48.0f, y, 544.0f, 32.0f,
-                              sel ? TDR_CYAN : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : TDR_CYAN);
-            snprintf(line, sizeof(line), "PILOTES ACTIFS :: < %d / %d >",
-                     game->active_player_count, DCG_MAX_PLAYERS);
-            r3d_draw_text_2d(66.0f, y + 10.0f, 1.35f,
-                             sel ? R3D_COLOR_BLACK : R3D_COLOR_WHITE, line);
-        }
-
-        /* Item mg_cnt + 3: Human / Bot mix */
-        {
-            float y = 310.0f;
-            bool sel = (game->menu_cursor == mg_cnt + 3);
-            int humans = count_human_players(game);
-            int bots = game->active_player_count - humans;
-            int pos = 0;
-            draw_panel_framed(48.0f, y, 544.0f, 38.0f,
-                              sel ? TDR_LIME : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : TDR_LIME);
-            snprintf(line, sizeof(line), "EQUIPAGE :: < %d HUMAINS / %d BOTS >", humans, bots);
-            r3d_draw_text_2d(66.0f, y + 5.0f, 1.35f,
-                             sel ? R3D_COLOR_BLACK : R3D_COLOR_WHITE, line);
-            for (i = 0; i < game->active_player_count && pos < (int)sizeof(line) - 8; ++i) {
-                pos += snprintf(line + pos, sizeof(line) - (size_t)pos, "J%d:%c ",
-                                i + 1, game->players[i].is_bot ? 'B' : 'H');
+                    snprintf(id_str, sizeof(id_str), "%02d/%02d", idx + 1, mg_cnt);
+                    /* Cleanly split minigame title into 2 punchy lines fitting 146px card */
+                    t1[0] = '\0';
+                    t2[0] = '\0';
+                    if (mg && mg->title) {
+                        sp = strchr(mg->title, ' ');
+                        if (sp && (size_t)(sp - mg->title) <= 13u) {
+                            size_t n1 = (size_t)(sp - mg->title);
+                            memcpy(t1, mg->title, n1);
+                            t1[n1] = '\0';
+                            snprintf(t2, sizeof(t2), "%.14s", sp + 1);
+                        } else {
+                            snprintf(t1, sizeof(t1), "%.13s", mg->title);
+                        }
+                    }
+                    tdr_draw_poster_card(x, 78.0f, 146.0f, 324.0f,
+                                         cc, sel, id_str,
+                                         (g && g->category) ? g->category : "ARENE",
+                                         em, t1, t2, mg_bgm_tag(mg ? mg->id : NULL));
+                } else {
+                    /* Clean graphic filler card on last page (pages 17-18) showing page summary */
+                    r3d_draw_rect_2d(x, 78.0f, 146.0f, 324.0f, TDR_BG_SUB);
+                    r3d_draw_rect_outline_2d(x, 78.0f, 146.0f, 324.0f, 1.0f, r3d_rgb(44, 52, 68));
+                    tdr_draw_logo_mark(x + 56.0f, 194.0f, 2.2f, r3d_rgb(56, 66, 84));
+                    tdr_draw_hatch_strip(x + 8.0f, 330.0f, 130.0f, r3d_rgb(76, 86, 104));
+                    snprintf(line, sizeof(line), "PAGE %d/%d", page + 1, total_pages);
+                    r3d_draw_text_2d(x + 12.0f, 348.0f, 1.0f, TDR_MUTED, line);
+                    r3d_draw_text_2d(x + 12.0f, 366.0f, 0.85f, TDR_MUTED, "BAS -> PILOTES");
+                }
             }
-            r3d_draw_text_2d(66.0f, y + 23.0f, 1.0f,
-                             sel ? R3D_COLOR_BLACK : TDR_MUTED, line);
         }
 
-        /* Item mg_cnt + 4: AI Difficulty selector (FACILE default / NORMAL / DIFFICILE) */
-        {
-            float y = 352.0f;
-            bool sel = (game->menu_cursor == mg_cnt + 4);
-            mg_bot_diff_t diff = mg_bot_get_difficulty();
-            r3d_color_t dc = (diff == MG_BOT_EASY)   ? TDR_LIME :
-                             (diff == MG_BOT_NORMAL) ? TDR_YELLOW :
-                                                       TDR_MAGENTA;
-            draw_panel_framed(48.0f, y, 544.0f, 34.0f,
-                              sel ? dc : TDR_BG,
-                              sel ? R3D_COLOR_WHITE : dc);
-            snprintf(line, sizeof(line), "NIVEAU IA :: < %s >", mg_bot_difficulty_name(diff));
-            r3d_draw_text_2d(66.0f, y + 10.0f, 1.45f,
-                             sel ? R3D_COLOR_BLACK : dc, line);
+        /* Compact Live Roster & Page Ribbon (y=410..450) */
+        r3d_draw_rect_2d(12.0f, 410.0f, 616.0f, 40.0f, TDR_BG_SUB);
+        r3d_draw_rect_outline_2d(12.0f, 410.0f, 616.0f, 40.0f, 1.0f, r3d_rgb(40, 48, 64));
+        if (in_arena_deck) {
+            const dcg_minigame_t *sel_mg = mg_registry_get(game->menu_cursor - 2);
+            int cur_page = (game->menu_cursor - 2) / 4;
+            int total_pages = (mg_cnt + 3) / 4;
+            int p;
+            if (sel_mg) {
+                r3d_draw_text_2d(20.0f, 416.0f, 0.90f, TDR_YELLOW, sel_mg->subtitle);
+            }
+            for (p = 0; p < total_pages; ++p) {
+                float px = 20.0f + (float)p * 26.0f;
+                r3d_draw_rect_2d(px, 432.0f, 20.0f, 12.0f,
+                                 (p == cur_page) ? TDR_YELLOW : r3d_rgb(34, 42, 56));
+                snprintf(line, sizeof(line), "%d", p + 1);
+                r3d_draw_text_centered_2d(px + 10.0f, 435.0f, 0.80f,
+                                          (p == cur_page) ? TDR_INK : TDR_PAPER, line);
+            }
+            r3d_draw_text_2d(172.0f, 434.0f, 0.85f, TDR_CYAN,
+                             "[A] BRIEFING & JOUER   //   HAUT: MODES   //   BAS: PILOTES");
+        } else {
+            /* Show colored team chips for all active pilots + quick navigation guide */
+            for (i = 0; i < game->active_player_count; ++i) {
+                float px = 20.0f + (float)i * 74.0f;
+                r3d_draw_rect_2d(px, 416.0f, 8.0f, 12.0f, game->players[i].color);
+                snprintf(line, sizeof(line), "J%d:%c", i + 1, game->players[i].is_bot ? 'B' : 'H');
+                r3d_draw_text_2d(px + 12.0f, 418.0f, 0.90f, TDR_PAPER, line);
+            }
+            r3d_draw_text_2d(20.0f, 434.0f, 0.85f, TDR_YELLOW,
+                             "HAUT/BAS: NAVIGUER   //   GAUCHE/DROITE: REGLER   //   [A] LANCER");
         }
 
-        r3d_draw_rect_2d(48.0f, 396.0f, 544.0f, 18.0f, TDR_BG);
-        r3d_draw_text_centered_2d(320.0f, 401.0f, 1.0f, TDR_MUTED,
-                                  "GAUCHE/DROITE: REGLER  //  L/R: PAGE  //  F1-F8: H/BOT");
-
+        tdr_draw_footer_bar("UP/DOWN: MODES & ARENES   //   L/R: SAUT   //   F1-F8: BOTS   //   B: TITRE");
         render_hud_debug(game);
         r3d_end_2d();
         break;
     }
 
     case SCREEN_MINIGAME_INTRO: {
-        r3d_color_t theme = game->active_mg ? game->active_mg->theme_color : TDR_YELLOW;
-        if (game->active_mg && game->active_mg->render) {
-            game->active_mg->render(&game->mg_ctx);
+        const dcg_minigame_t *mg = game->active_mg;
+        const mg_guide_t *g = mg ? mg_guide_find(mg->id) : NULL;
+        r3d_color_t card_c = category_card_color(g ? g->category : NULL);
+        tdr_emblem_t emb = category_card_emblem(g ? g->category : NULL);
+
+        if (mg && mg->render) {
+            mg->render(&game->mg_ctx);
         } else {
-            render_stage_showcase(game, TDR_YELLOW);
+            render_stage_showcase(game, TDR_YELLOW, false);
         }
         r3d_begin_2d();
-        if (s_intro_briefing && game->active_mg) {
-            const mg_guide_t *g = mg_guide_find(game->active_mg->id);
-            float pill_x = 58.0f;
-            float pill_y = 282.0f;
-            float pill_w = 166.0f;
-            int pill_n = 0;
+        if (s_intro_briefing && mg && g) {
+            char ctx_str[64];
+            float pill_y = 264.0f;
 
-            r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(3, 5, 10, 165));
-            draw_panel_framed(40.0f, 50.0f, 560.0f, 378.0f, TDR_BG, TDR_YELLOW);
-
-            /* Top context ribbon */
+            r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(8, 10, 14, 215));
             if (s_board.active) {
-                snprintf(line, sizeof(line), "PLATEAU // TOUR %d/%d",
+                snprintf(ctx_str, sizeof(ctx_str), "MODE PLATEAU // TOUR %d/%d",
                          s_board.turn + 1, s_board.total_turns);
             } else if (game->party_mode) {
-                snprintf(line, sizeof(line), "TOURNOI // MANCHE %d/%d",
+                snprintf(ctx_str, sizeof(ctx_str), "TOURNOI AG-PARTY // MANCHE %d/%d",
                          game->party_round + 1, game->party_total_rounds);
             } else {
-                snprintf(line, sizeof(line), "PROTOCOLE LIBRE // %d PILOTES",
+                snprintf(ctx_str, sizeof(ctx_str), "ARENE LIBRE // %d PILOTES ACTIFS",
                          game->active_player_count);
             }
-            r3d_draw_text_2d(58.0f, 66.0f, 1.1f, TDR_CYAN, line);
-            r3d_draw_rect_2d(458.0f, 62.0f, 124.0f, 20.0f, theme);
-            r3d_draw_text_centered_2d(520.0f, 68.0f, 1.0f, R3D_COLOR_BLACK, g->category);
+            tdr_draw_top_chrome(game->global_time, "BRIEFING", ctx_str, g->category, NULL);
 
-            /* Bold title slab */
-            r3d_draw_rect_2d(56.0f, 92.0f, 528.0f, 36.0f, TDR_BG_SUB);
-            r3d_draw_rect_2d(56.0f, 92.0f, 8.0f, 36.0f, theme);
-            r3d_draw_text_centered_2d(320.0f, 100.0f, 2.3f, TDR_YELLOW, game->active_mg->title);
-            r3d_draw_text_centered_2d(320.0f, 134.0f, 1.05f, TDR_MUTED, "BRIEFING // COMMENT JOUER");
+            /* LEFT VERTICAL COLOR-BLOCK POSTER (Formula Fusion / DFTL card) */
+            tdr_draw_poster_card(16.0f, 64.0f, 202.0f, 382.0f,
+                                 card_c, true, "LIVE", g->category, emb,
+                                 mg->title, "", mg_bgm_tag(mg->id));
 
-            /* Objective panel */
-            r3d_draw_rect_2d(58.0f, 152.0f, 524.0f, 74.0f, TDR_BG_SUB);
-            r3d_draw_rect_2d(58.0f, 152.0f, 6.0f, 74.0f, TDR_CYAN);
-            r3d_draw_text_2d(74.0f, 160.0f, 1.1f, TDR_YELLOW, "OBJECTIF");
-            r3d_draw_text_2d(74.0f, 180.0f, 1.1f, R3D_COLOR_WHITE, g->goal_l1);
-            r3d_draw_text_2d(74.0f, 200.0f, 1.1f, r3d_rgb(206, 224, 242), g->goal_l2);
+            /* RIGHT SWISS-MODERNIST SPEC SHEET (Emigre paper + obsidian controls) */
+            r3d_draw_rect_2d(228.0f, 64.0f, 396.0f, 152.0f, TDR_PAPER);
+            r3d_draw_rect_2d(228.0f, 64.0f, 8.0f, 152.0f, card_c);
+            r3d_draw_rect_2d(244.0f, 74.0f, 112.0f, 16.0f, TDR_INK);
+            r3d_draw_text_2d(250.0f, 78.0f, 0.90f, TDR_YELLOW, "01 // OBJECTIF");
+            r3d_draw_text_2d(244.0f, 102.0f, 1.05f, TDR_INK, g->goal_l1);
+            r3d_draw_text_2d(244.0f, 124.0f, 1.05f, r3d_rgb(44, 52, 66), g->goal_l2);
 
-            /* Tip bar */
-            r3d_draw_rect_2d(58.0f, 234.0f, 524.0f, 32.0f, r3d_rgba(26, 22, 8, 235));
-            r3d_draw_rect_outline_2d(58.0f, 234.0f, 524.0f, 32.0f, 1.0f, TDR_YELLOW);
-            r3d_draw_text_centered_2d(320.0f, 246.0f, 1.0f, TDR_YELLOW, g->tip);
+            /* Astuce pro banner inside spec sheet */
+            r3d_draw_rect_2d(244.0f, 154.0f, 368.0f, 48.0f, TDR_YELLOW);
+            r3d_draw_text_2d(252.0f, 162.0f, 0.85f, TDR_INK, "ASTUCE PRO //");
+            r3d_draw_text_2d(252.0f, 178.0f, 0.95f, TDR_INK, g->tip);
 
-            /* Controls row */
-            if (g->ctrl_stick) ++pill_n;
-            if (g->ctrl_a) ++pill_n;
-            if (g->ctrl_b) ++pill_n;
-            if (pill_n > 0) {
-                float gap = 12.0f;
-                float total_w = (float)pill_n * pill_w + (float)(pill_n - 1) * gap;
-                pill_x = 320.0f - total_w * 0.5f;
-            }
+            /* Obsidian Controls Dock */
+            r3d_draw_rect_2d(228.0f, 224.0f, 396.0f, 222.0f, TDR_BG);
+            r3d_draw_rect_outline_2d(228.0f, 224.0f, 396.0f, 222.0f, 1.0f, r3d_rgb(48, 56, 72));
+            r3d_draw_text_2d(244.0f, 236.0f, 0.95f, TDR_CYAN, "02 // CONTROLES");
+
             if (g->ctrl_stick) {
-                draw_key_pill(pill_x, pill_y, pill_w, "STICK", g->ctrl_stick, TDR_CYAN);
-                pill_x += pill_w + 12.0f;
+                draw_key_pill(244.0f, pill_y, 364.0f, "STICK", g->ctrl_stick, TDR_CYAN);
+                pill_y += 36.0f;
             }
             if (g->ctrl_a) {
-                draw_key_pill(pill_x, pill_y, pill_w, "A", g->ctrl_a, TDR_LIME);
-                pill_x += pill_w + 12.0f;
+                draw_key_pill(244.0f, pill_y, 364.0f, "A", g->ctrl_a, TDR_LIME);
+                pill_y += 36.0f;
             }
             if (g->ctrl_b) {
-                draw_key_pill(pill_x, pill_y, pill_w, "B", g->ctrl_b, TDR_MAGENTA);
+                draw_key_pill(244.0f, pill_y, 364.0f, "B", g->ctrl_b, TDR_CARD_ORG);
             }
 
-            /* Ready CTA button */
+            /* Launch CTA */
             if (((int)(game->global_time * 3.0f) & 1) == 0) {
-                r3d_draw_rect_2d(166.0f, 336.0f, 308.0f, 40.0f, TDR_YELLOW);
-                r3d_draw_rect_2d(166.0f, 336.0f, 10.0f, 40.0f, TDR_MAGENTA);
-                r3d_draw_text_centered_2d(324.0f, 350.0f, 1.4f, R3D_COLOR_BLACK,
-                                          "[A] / ENTREE :: LANCER !");
+                r3d_draw_rect_2d(244.0f, 384.0f, 364.0f, 44.0f, TDR_YELLOW);
+                r3d_draw_rect_2d(244.0f, 384.0f, 10.0f, 44.0f, TDR_CARD_ORG);
+                r3d_draw_text_centered_2d(430.0f, 400.0f, 1.35f, TDR_INK, "[A] / ENTREE :: LANCER !");
             } else {
-                draw_panel_framed(166.0f, 336.0f, 308.0f, 40.0f, TDR_BG_SUB, TDR_CYAN);
-                r3d_draw_text_centered_2d(324.0f, 350.0f, 1.4f, TDR_CYAN,
-                                          "[A] / ENTREE :: LANCER !");
+                r3d_draw_rect_2d(244.0f, 384.0f, 364.0f, 44.0f, TDR_CARD_ORG);
+                r3d_draw_rect_2d(244.0f, 384.0f, 10.0f, 44.0f, TDR_YELLOW);
+                r3d_draw_text_centered_2d(430.0f, 400.0f, 1.35f, TDR_PAPER, "[A] / ENTREE :: LANCER !");
             }
 
-            if (!game->party_mode && !s_board.active) {
-                r3d_draw_text_centered_2d(320.0f, 394.0f, 1.0f, TDR_MUTED,
-                                          "[B] RETOUR MENU");
-            } else if (count_human_players(game) == 0) {
-                r3d_draw_text_centered_2d(320.0f, 394.0f, 1.0f, TDR_CYAN,
-                                          "DEPART AUTO...");
-            }
+            tdr_draw_footer_bar((!game->party_mode && !s_board.active)
+                                    ? "[A] LANCER L'EPREUVE   //   [B] RETOUR MENU"
+                                    : "[A] LANCER L'EPREUVE   //   MODE COMPETITION");
         } else {
             static const char *go_cries[4] = { "GO // 2097!", "CASTAGNE!", "OVERDRIVE!", "EN PISTE!" };
             static const char *cd[3] = { "03", "02", "01" };
@@ -1194,12 +1624,14 @@ void game_render(const dcg_game_t *game) {
             if (st > 3) st = 3;
             txt = (st == 3) ? go_cries[game->seed_counter & 3u] : cd[st];
 
-            draw_panel_framed(130.0f, 14.0f, 380.0f, 42.0f, TDR_BG, theme);
-            if (game->active_mg) {
-                r3d_draw_text_centered_2d(320.0f, 28.0f, 1.6f, TDR_YELLOW, game->active_mg->title);
+            r3d_draw_rect_2d(120.0f, 14.0f, 400.0f, 38.0f, TDR_BG);
+            r3d_draw_rect_2d(120.0f, 14.0f, 8.0f, 38.0f, card_c);
+            r3d_draw_rect_2d(120.0f, 52.0f, 400.0f, 2.0f, TDR_YELLOW);
+            if (mg) {
+                r3d_draw_text_centered_2d(320.0f, 26.0f, 1.55f, TDR_PAPER, mg->title);
             }
             r3d_draw_text_centered_2d(320.0f, 210.0f, pop_scale,
-                                      (st == 3) ? TDR_YELLOW : TDR_CYAN, txt);
+                                      (st == 3) ? TDR_YELLOW : TDR_PAPER, txt);
         }
         render_hud_debug(game);
         r3d_end_2d();
@@ -1214,16 +1646,20 @@ void game_render(const dcg_game_t *game) {
             r3d_begin_2d();
             if (game->paused) {
                 static const char *opts[3] = { "REPRENDRE", "RECOMMENCER", "MENU PRINCIPAL" };
-                r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(3, 5, 10, 170));
-                draw_panel_framed(166.0f, 128.0f, 308.0f, 214.0f, TDR_BG, TDR_YELLOW);
-                r3d_draw_text_centered_2d(320.0f, 146.0f, 2.4f, TDR_YELLOW, "SYS // PAUSE");
+                r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(6, 8, 12, 185));
+                r3d_draw_rect_2d(166.0f, 122.0f, 308.0f, 14.0f, TDR_AMBER);
+                r3d_draw_rect_2d(166.0f, 136.0f, 308.0f, 216.0f, TDR_BG);
+                r3d_draw_rect_outline_2d(166.0f, 122.0f, 308.0f, 230.0f, 1.5f, TDR_PAPER);
+                r3d_draw_text_2d(176.0f, 125.0f, 0.85f, TDR_INK, "DCG // SYSTEM PAUSE");
+                r3d_draw_text_centered_2d(320.0f, 152.0f, 2.2f, TDR_PAPER, "PAUSE");
                 for (i = 0; i < 3; ++i) {
                     bool sel = (game->pause_cursor == i);
-                    float y = 200.0f + (float)i * 40.0f;
-                    r3d_draw_rect_2d(194.0f, y - 4.0f, 252.0f, 30.0f,
+                    float y = 204.0f + (float)i * 42.0f;
+                    r3d_draw_rect_2d(194.0f, y - 4.0f, 252.0f, 32.0f,
                                      sel ? TDR_YELLOW : TDR_BG_SUB);
-                    r3d_draw_text_centered_2d(320.0f, y + 4.0f, 1.45f,
-                                              sel ? R3D_COLOR_BLACK : R3D_COLOR_WHITE, opts[i]);
+                    if (sel) r3d_draw_rect_2d(194.0f, y - 4.0f, 8.0f, 32.0f, TDR_CARD_ORG);
+                    r3d_draw_text_centered_2d(320.0f, y + 6.0f, 1.35f,
+                                              sel ? TDR_INK : TDR_PAPER, opts[i]);
                 }
             }
             render_hud_debug(game);
@@ -1239,33 +1675,30 @@ void game_render(const dcg_game_t *game) {
             game->active_mg->render(&game->mg_ctx);
         }
         r3d_begin_2d();
-        r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(3, 5, 10, 185));
-        draw_panel_framed(40.0f, 26.0f, 560.0f, 424.0f, TDR_BG, TDR_YELLOW);
+        r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(8, 10, 14, 218));
 
         if (s_board.active) {
-            snprintf(line, sizeof(line), "RESULTATS // TOUR %d/%d",
-                     s_board.turn + 1, s_board.total_turns);
-            r3d_draw_text_centered_2d(320.0f, 42.0f, 1.85f, TDR_YELLOW, line);
+            snprintf(line, sizeof(line), "PLATEAU // TOUR %d/%d // %s",
+                     s_board.turn + 1, s_board.total_turns,
+                     game->active_mg ? game->active_mg->title : "");
         } else if (game->party_mode) {
-            snprintf(line, sizeof(line), "RESULTATS // MANCHE %d/%d",
-                     game->party_round + 1, game->party_total_rounds);
-            r3d_draw_text_centered_2d(320.0f, 42.0f, 1.95f, TDR_YELLOW, line);
+            snprintf(line, sizeof(line), "TOURNOI // MANCHE %d/%d // %s",
+                     game->party_round + 1, game->party_total_rounds,
+                     game->active_mg ? game->active_mg->title : "");
         } else {
-            r3d_draw_text_centered_2d(320.0f, 42.0f, 2.15f, TDR_YELLOW, "TELEMETRIE // RESULTATS");
+            snprintf(line, sizeof(line), "CLASSEMENT // %s",
+                     game->active_mg ? game->active_mg->title : "");
         }
-        if (game->active_mg) {
-            r3d_draw_text_centered_2d(320.0f, 74.0f, 1.35f, TDR_CYAN,
-                                      game->active_mg->title);
-        }
+        tdr_draw_top_chrome(game->global_time, "RESULTATS", line, "TELEMETRIE", NULL);
 
         for (i = 0; i < n; ++i) {
             int p_idx = 0;
             int best_r = 99;
             int rank_val;
             int p;
-            float y = 102.0f + (float)i * 36.0f;
+            float y = 72.0f + (float)i * 40.0f;
             r3d_color_t badge_bg;
-            r3d_color_t badge_fg = R3D_COLOR_BLACK;
+            r3d_color_t badge_fg = TDR_INK;
 
             for (p = 0; p < n; ++p) {
                 if (best_used[p]) continue;
@@ -1278,45 +1711,49 @@ void game_render(const dcg_game_t *game) {
             rank_val = (int)game->mg_ctx.result.rank[p_idx];
 
             if (rank_val == 1)      badge_bg = TDR_YELLOW;
-            else if (rank_val == 2) badge_bg = TDR_CYAN;
-            else if (rank_val == 3) badge_bg = r3d_rgb(255, 106, 0);
+            else if (rank_val == 2) badge_bg = TDR_CARD_CYAN;
+            else if (rank_val == 3) badge_bg = TDR_CARD_ORG;
             else {
-                badge_bg = r3d_rgb(38, 46, 66);
-                badge_fg = R3D_COLOR_WHITE;
+                badge_bg = r3d_rgb(38, 44, 58);
+                badge_fg = TDR_PAPER;
             }
+            if (rank_val == 2 || rank_val == 3) badge_fg = TDR_PAPER;
 
-            r3d_draw_rect_2d(62.0f, y, 516.0f, 30.0f, TDR_BG_SUB);
-            r3d_draw_rect_2d(62.0f, y, 5.0f, 30.0f, game->players[p_idx].color);
-            r3d_draw_rect_outline_2d(62.0f, y, 516.0f, 30.0f, 1.0f,
-                                     (rank_val == 1) ? TDR_YELLOW : r3d_rgb(44, 54, 76));
-            r3d_draw_rect_2d(70.0f, y + 4.0f, 36.0f, 22.0f, badge_bg);
+            r3d_draw_rect_2d(24.0f, y, 592.0f, 34.0f, (rank_val == 1) ? TDR_PAPER : TDR_BG_SUB);
+            r3d_draw_rect_2d(24.0f, y, 8.0f, 34.0f, game->players[p_idx].color);
+            r3d_draw_rect_2d(36.0f, y + 4.0f, 42.0f, 26.0f, badge_bg);
             snprintf(line, sizeof(line), "#%d", rank_val);
-            r3d_draw_text_centered_2d(88.0f, y + 10.0f, 1.1f, badge_fg, line);
+            r3d_draw_text_centered_2d(57.0f, y + 12.0f, 1.15f, badge_fg, line);
 
             snprintf(line, sizeof(line), "%s [%c]",
                      game->players[p_idx].name,
                      game->players[p_idx].is_bot ? 'B' : 'H');
-            r3d_draw_text_2d(116.0f, y + 10.0f, 1.25f, game->players[p_idx].color, line);
+            r3d_draw_text_2d(90.0f, y + 12.0f, 1.25f,
+                             (rank_val == 1) ? TDR_INK : game->players[p_idx].color, line);
 
             if (s_board.active) {
                 int coin_gain = board_coin_award_for_rank(rank_val);
+                r3d_color_t val_c = (rank_val == 1) ? TDR_INK : TDR_PAPER;
                 snprintf(line, sizeof(line), "SC:%4d", (int)game->mg_ctx.result.scores[p_idx]);
-                r3d_draw_text_2d(242.0f, y + 10.0f, 1.15f, R3D_COLOR_WHITE, line);
-                draw_ui_coin_icon(346.0f, y + 8.0f, 14.0f);
+                r3d_draw_text_2d(232.0f, y + 12.0f, 1.15f, val_c, line);
+                draw_ui_coin_icon(344.0f, y + 10.0f, 14.0f);
                 snprintf(line, sizeof(line), "+%d", coin_gain);
-                r3d_draw_text_2d(364.0f, y + 10.0f, 1.15f, TDR_LIME, line);
-                draw_ui_star_icon(426.0f, y + 7.0f, 16.0f);
+                r3d_draw_text_2d(362.0f, y + 12.0f, 1.15f,
+                                 (rank_val == 1) ? TDR_CARD_TEAL : TDR_LIME, line);
+                draw_ui_star_icon(432.0f, y + 9.0f, 16.0f);
                 snprintf(line, sizeof(line), "%d", s_board.p[p_idx].stars);
-                r3d_draw_text_2d(446.0f, y + 10.0f, 1.15f, TDR_YELLOW, line);
-                draw_ui_coin_icon(492.0f, y + 8.0f, 14.0f);
+                r3d_draw_text_2d(452.0f, y + 12.0f, 1.15f,
+                                 (rank_val == 1) ? TDR_CARD_ORG : TDR_YELLOW, line);
+                draw_ui_coin_icon(504.0f, y + 10.0f, 14.0f);
                 snprintf(line, sizeof(line), "%d", s_board.p[p_idx].coins + coin_gain);
-                r3d_draw_text_2d(510.0f, y + 10.0f, 1.15f, R3D_COLOR_WHITE, line);
+                r3d_draw_text_2d(522.0f, y + 12.0f, 1.15f, val_c, line);
             } else {
-                snprintf(line, sizeof(line), "SC:%4d  +%2d  TOT:%3d",
+                r3d_color_t val_c = (rank_val == 1) ? TDR_INK : TDR_PAPER;
+                snprintf(line, sizeof(line), "SC:%4d   +%2d PTS   TOTAL:%3d",
                          (int)game->mg_ctx.result.scores[p_idx],
                          (int)game->mg_ctx.result.award_points[p_idx],
                          (int)game->players[p_idx].total_score);
-                r3d_draw_text_2d(262.0f, y + 10.0f, 1.2f, R3D_COLOR_WHITE, line);
+                r3d_draw_text_2d(224.0f, y + 12.0f, 1.15f, val_c, line);
             }
         }
 
@@ -1331,9 +1768,11 @@ void game_render(const dcg_game_t *game) {
             } else {
                 next_prompt = "[A] / ENTREE :: MENU PRINCIPAL";
             }
-            r3d_draw_rect_2d(150.0f, 404.0f, 340.0f, 30.0f, TDR_YELLOW);
-            r3d_draw_text_centered_2d(320.0f, 413.0f, 1.25f, R3D_COLOR_BLACK, next_prompt);
+            r3d_draw_rect_2d(130.0f, 404.0f, 380.0f, 36.0f, TDR_YELLOW);
+            r3d_draw_rect_2d(130.0f, 404.0f, 10.0f, 36.0f, TDR_CARD_ORG);
+            r3d_draw_text_centered_2d(324.0f, 417.0f, 1.25f, TDR_INK, next_prompt);
         }
+        tdr_draw_footer_bar("DCG // 2097 TELEMETRIE OFFICIELLE");
         render_hud_debug(game);
         r3d_end_2d();
         break;
@@ -1341,36 +1780,33 @@ void game_render(const dcg_game_t *game) {
 
     case SCREEN_PODIUM: {
         int order[DCG_MAX_PLAYERS];
-        float banner_h = (game->active_player_count > 4) ? 88.0f : 72.0f;
         get_sorted_standings(game, order);
         render_podium_3d(game);
         r3d_begin_2d();
 
-        draw_panel_framed(44.0f, 14.0f, 552.0f, banner_h, TDR_BG, TDR_YELLOW);
-        r3d_draw_rect_2d(50.0f, 18.0f, 92.0f, 16.0f, TDR_YELLOW);
-        r3d_draw_text_centered_2d(96.0f, 22.0f, 1.0f, R3D_COLOR_BLACK, "AG // FINAL");
-
         if (s_board_podium) {
-            snprintf(line, sizeof(line), "CHAMPION: %s", game->players[order[0]].name);
-            r3d_draw_text_centered_2d(268.0f, 28.0f, 2.0f, game->players[order[0]].color, line);
-            draw_ui_star_icon(388.0f, 25.0f, 20.0f);
-            snprintf(line, sizeof(line), "%d", s_board.p[order[0]].stars);
-            r3d_draw_text_2d(412.0f, 29.0f, 1.8f, TDR_YELLOW, line);
-            draw_ui_coin_icon(450.0f, 28.0f, 16.0f);
-            snprintf(line, sizeof(line), "%d", s_board.p[order[0]].coins);
-            r3d_draw_text_2d(470.0f, 29.0f, 1.8f, R3D_COLOR_WHITE, line);
+            snprintf(line, sizeof(line), "CHAMPION PLATEAU // %s (%d ETOILES, %d PIECES)",
+                     game->players[order[0]].name,
+                     s_board.p[order[0]].stars, s_board.p[order[0]].coins);
         } else {
-            snprintf(line, sizeof(line), "CHAMPION: %s (%d PTS)",
-                     game->players[order[0]].name, (int)game->players[order[0]].total_score);
-            r3d_draw_text_centered_2d(344.0f, 28.0f, 2.0f, game->players[order[0]].color, line);
+            snprintf(line, sizeof(line), "CHAMPION TOURNOI // %s (%d PTS)",
+                     game->players[order[0]].name,
+                     (int)game->players[order[0]].total_score);
         }
+        tdr_draw_top_chrome(game->global_time, "PODIUM FINAL", line, "CHAMPION", NULL);
 
+        /* Compact Swiss standings strip right under chrome */
+        r3d_draw_rect_2d(24.0f, 64.0f, 592.0f, (game->active_player_count > 4) ? 50.0f : 34.0f,
+                         r3d_rgba(10, 12, 16, 224));
+        r3d_draw_rect_2d(24.0f, 64.0f, 6.0f, (game->active_player_count > 4) ? 50.0f : 34.0f,
+                         TDR_YELLOW);
         render_podium_standings(game, order);
 
-        r3d_draw_rect_2d(130.0f, 422.0f, 380.0f, 36.0f, TDR_YELLOW);
-        r3d_draw_rect_2d(130.0f, 422.0f, 10.0f, 36.0f, TDR_CYAN);
-        r3d_draw_text_centered_2d(324.0f, 434.0f, 1.4f, R3D_COLOR_BLACK,
+        r3d_draw_rect_2d(130.0f, 408.0f, 380.0f, 38.0f, TDR_YELLOW);
+        r3d_draw_rect_2d(130.0f, 408.0f, 10.0f, 38.0f, TDR_CARD_CYAN);
+        r3d_draw_text_centered_2d(324.0f, 421.0f, 1.35f, TDR_INK,
                                   "[A] / ENTREE :: MENU PRINCIPAL");
+        tdr_draw_footer_bar("DREAMCASTAGNE // FIN DE SESSION");
         render_hud_debug(game);
         r3d_end_2d();
         break;

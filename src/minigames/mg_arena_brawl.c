@@ -353,7 +353,7 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
     int i;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(6, 9, 18));
+    r3d_begin_frame(r3d_rgb(20, 38, 72));
 
     cam.pos = vec3_make(0.0f, (n > 4) ? 14.2f : 12.8f, (n > 4) ? 16.8f : 15.2f);
     cam.target = vec3_make(0.0f, 0.2f, 0.4f);
@@ -364,8 +364,8 @@ static void arena_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.45f, 0.85f, 0.5f));
-    light.diffuse = r3d_rgb(230, 242, 255);
-    light.ambient = r3d_rgb(74, 84, 106);
+    light.diffuse = r3d_rgb(252, 248, 240);
+    light.ambient = r3d_rgb(104, 114, 134);
     r3d_set_light(&light);
 
     /* Night-city cyber sky dome */

@@ -8,6 +8,14 @@
 #define DCG_ACTIVE_SFX_CAP   4
 #define DCG_SFX_COOLDOWN_SMP 1320  /* ~60 ms anti-spam gate for 8-player chaos */
 
+/* Drum bit flags for 64-step breakbeat & turntablism patterns */
+#define DR_KICK    0x01u  /* Slammed 909/Breakbeat kick + transient click */
+#define DR_CH      0x02u  /* Tight 16th-note metallic hi-hat */
+#define DR_SNARE   0x04u  /* Cracking pitched-body + wire breakbeat snare */
+#define DR_OH      0x08u  /* Open hi-hat / ride crash */
+#define DR_GHOST   0x10u  /* Syncopated Amen/SSX ghost snare / roll */
+#define DR_SCRATCH 0x20u  /* Mix Master Mike style vinyl turntable scratch chop */
+
 typedef struct synth_sfx_t {
     int16_t *samples;
     int      length;
@@ -36,15 +44,15 @@ typedef enum bgm_track_id_t {
 } bgm_track_id_t;
 
 typedef enum bgm_bass_mode_t {
-    BASS_SUB_FUNK = 0,  /* Punchy sine+square octave electro-funk (French House / Big Beat) */
-    BASS_ACID_303,      /* Squelchy resonant TB-303 sawtooth (Acid Techno / Industrial) */
-    BASS_REESE_DNB      /* Dual detuned dark sawtooth Reese (WipEout Drum & Bass / Trance) */
+    BASS_FUNK_SLAP = 0, /* Punchy saturated octave-slap electro-funk (Rasmus / SSX) */
+    BASS_ACID_303,      /* Overdriven screaming TB-303 acid sawtooth (FSOL / John Morgan) */
+    BASS_REESE_DNB      /* Snarling dual-detuned + sub Reese bass (WipEout 2097 DnB/Jungle) */
 } bgm_bass_mode_t;
 
 typedef enum bgm_lead_mode_t {
-    LEAD_FM_PLUCK = 0,  /* 2-op metallic cyber FM pluck (WipEout 3 / Cyberpunk 2077) */
-    LEAD_SUPERSAW,      /* Dual detuned 2000s trance/house supersaw */
-    LEAD_HOOVER_STAB    /* Wide PWM rave/big-beat stab */
+    LEAD_RAVE_STAB = 0, /* 3-voice stacked minor/5th rave power-chord stab (SSX / Prodigy) */
+    LEAD_FM_ACID,       /* Aggressive metallic FSOL / WipEout 2097 FM overdrive riff */
+    LEAD_SUPERSAW       /* High-energy detuned 2000s anthem supersaw */
 } bgm_lead_mode_t;
 
 typedef struct bgm_state_t {
@@ -55,20 +63,21 @@ typedef struct bgm_state_t {
     uint32_t       loop_count;
     uint32_t       lfo_phase;
 
-    /* Ch 1: Signature Electro Lead (detuned supersaw / 2-op FM / hoover PWM) */
+    /* Ch 1: Signature Rave Stab / FM Acid / Supersaw Lead */
     uint32_t       lead_ph;
     uint32_t       lead_ph2;
+    uint32_t       lead_ph3;
     uint32_t       lead_inc;
     int32_t        lead_env;
     int32_t        lead_lp;
     int32_t        lead_cut;
 
-    /* Ch 2: Sparse High-Tech Arpeggio / Rim Accent */
+    /* Ch 2: Driving 16th-Note Syncopated Pulse/Acid Arp */
     uint32_t       arp_ph;
     uint32_t       arp_inc;
     int32_t        arp_env;
 
-    /* Ch 3: Electro Bass (303 Acid / Reese DnB / Sub-Funk) + resonant 1-pole LPF */
+    /* Ch 3: Overdriven Electro/Acid/Reese Bass + resonant 2-state LPF */
     uint32_t       bass_ph;
     uint32_t       bass_ph2;
     uint32_t       bass_inc;
@@ -77,13 +86,21 @@ typedef struct bgm_state_t {
     int32_t        bass_bp;
     int32_t        bass_cut;
 
-    /* Ch 4: 909 Sine Pitch-Drop Kick + Sidechain Envelope + HPF Clap/Hat */
+    /* Ch 4: Slammed Breakbeat Kit (Kick + Click + Pitched Snare + Wire + Hats + Vinyl Scratch) */
     uint32_t       kick_ph;
     uint32_t       kick_inc;
     int32_t        kick_env;
-    int32_t        sidechain;   /* 0..256 duck depth driven by kick */
+    int32_t        kick_click;
+    int32_t        sidechain;   /* 0..256 pump depth driven by kick */
+    uint32_t       snare_ph;
+    uint32_t       snare_inc;
     int32_t        snare_env;
+    int32_t        snare_body;
     int32_t        hat_env;
+    uint32_t       scratch_ph;
+    uint32_t       scratch_inc;
+    int32_t        scratch_env;
+    int32_t        scratch_t;
     uint32_t       lfsr;
     int32_t        prev_noise;
 } bgm_state_t;
@@ -120,11 +137,12 @@ static const uint32_t BGM_NOTE_INC_Q32[48] = {
 #define BGM_LEN  64
 
 typedef struct bgm_track_def_t {
-    int32_t         step_samples; /* 16th-note length at 22050 Hz */
+    int32_t         step_samples;    /* 16th-note length at 22050 Hz */
     bgm_bass_mode_t bass_mode;
     bgm_lead_mode_t lead_mode;
-    uint8_t         sidechain_depth; /* 0..160: how deeply kick pumps synth bus */
-    uint8_t         bass_res;        /* 0..160: TB-303 filter resonance feedback */
+    uint8_t         sidechain_depth; /* 0..176: how deeply kick pumps synth bus */
+    uint8_t         bass_res;        /* 0..172: TB-303 filter resonance feedback */
+    uint8_t         drive;           /* 0..3: integer overdrive grit on bass/lead */
     int16_t         lead_peak;
     int16_t         arp_peak;
     int16_t         bass_peak;
@@ -136,321 +154,353 @@ typedef struct bgm_track_def_t {
     int8_t          lead[BGM_LEN];
     int8_t          arp[BGM_LEN];
     int8_t          bass[BGM_LEN];
-    /* bit 0 = 909 kick, bit 1 = closed hat, bit 2 = snare/clap, bit 3 = open hat / rim */
     uint8_t         drums[BGM_LEN];
 } bgm_track_def_t;
 
-/* 10 Distinct 2000s Electro / WipEout / Acid Techno / DnB / French House Tracks
+/* Compact drum shorthands for readable breakbeat charts */
+#define K  (DR_KICK)
+#define KH (DR_KICK | DR_CH)
+#define KO (DR_KICK | DR_OH)
+#define H  (DR_CH)
+#define O  (DR_OH)
+#define S  (DR_SNARE | DR_CH)
+#define SO (DR_SNARE | DR_OH)
+#define KS (DR_KICK | DR_SNARE)
+#define G  (DR_GHOST | DR_CH)
+#define X  (DR_SCRATCH)
+#define KX (DR_KICK | DR_SCRATCH)
+#define SX (DR_SNARE | DR_SCRATCH)
+
+/* 10 High-Adrenaline WipEout 2097 / SSX Tricky Tracks (136-170 BPM + exact 125.0 BPM Funk)
+ * Inspired by FSOL ("We Have Explosive"), Mix Master Mike, Rasmus, John Morgan & Prodigy.
  * Note index: 0=C2, 12=C3, 24=C4, 36=C5, 47=B5 ; -1=REST, -2=HOLD */
 static const bgm_track_def_t BGM_TRACKS[BGM_TRACK_COUNT] = {
-    /* 0: BGM_TRACK_MENU — WipEout 3 Minimal Electro Lounge (122 BPM, A minor) */
+    /* 0: BGM_TRACK_MENU — SSX Tricky Big-Beat Turntablism (136 BPM, E minor — Mix Master Mike / Rasmus) */
     {
-        2711, BASS_SUB_FUNK, LEAD_FM_PLUCK, 110, 48,
-        3600, 1450, 4400, 4600, 232, 206, 238, 0x02400000u,
+        2432, BASS_FUNK_SLAP, LEAD_RAVE_STAB, 140, 118, 2,
+        4200, 1950, 5200, 5600, 224, 194, 234, 0x02B00000u,
         {
-            33,-1,-1,36, -1,-1,40,-1,  38,-1,36,-1, 33,-2,-1,-1,
-            31,-1,-1,33, -1,-1,36,-1,  35,-1,33,-1, 28,-2,-1,-1,
-            45,-1,-1,43, -1,-1,40,-1,  38,-1,40,43, 40,-2,-1,-1,
-            36,-1,38,-1, 40,-1,36,-1,  33,-1,31,-1, 33,-2,-1,-1
+            28,-1,28,31, -1,35,33,31,  28,-1,-1,31, 35,-1,38,35,
+            28,-1,28,31, -1,35,38,35,  33,-1,31,-1, 28,-1,26,-1,
+            40,-1,40,38, -1,35,38,40,  43,-1,40,-1, 38,-1,35,33,
+            31,-1,33,35, -1,38,35,31,  28,-1,31,35, 40,-1,-1,-1
         },
         {
-            -1,-1,33,-1, -1,-1,36,-1,  -1,-1,40,-1, -1,-1,33,-1,
-            -1,-1,31,-1, -1,-1,35,-1,  -1,-1,38,-1, -1,-1,31,-1,
-            -1,-1,45,-1, -1,-1,40,-1,  -1,-1,38,-1, -1,-1,40,-1,
-            -1,-1,36,-1, -1,-1,38,-1,  -1,-1,33,-1, -1,36,40,-1
+            28,31,35,31, 28,35,40,35,  28,31,35,38, 35,31,28,31,
+            26,28,33,28, 26,33,38,33,  24,28,31,35, 28,31,35,38,
+            40,35,31,35, 40,38,35,31,  43,40,35,31, 38,35,31,28,
+            31,35,38,35, 33,35,38,40,  28,31,35,38, 40,38,35,31
         },
         {
-             9,-1,-1, 9, -1, 9,12,-1,   9,-1,16,-1, 14,-1,12,-1,
-             7,-1,-1, 7, -1, 7,11,-1,   7,-1,14,-1, 12,-1,11,-1,
-             5,-1,-1, 5, -1, 5, 9,-1,   5,-1,12,-1,  7,-1,14,-1,
-             9,-1,-1, 9,  7,-1, 5,-1,   4,-1, 7,-1,  9,-1,-1,-1
+             4, 4,16, 4,  7,-1,16, 7,   4, 4,16, 7, 11,-1,14,11,
+             4, 4,16, 4,  7,-1,19, 7,   2,-1,14, 2,  4, 7,11,14,
+             0, 0,12, 0,  4,-1,16, 4,   7, 7,19, 7,  9,-1,21, 9,
+             4, 4,16, 7,  9, 9,21, 9,   2, 4, 7,11, 16,-1,14,11
         },
         {
-            1,0,2,0, 5,0,2,8, 1,0,2,1, 5,0,2,0,
-            1,0,2,0, 5,0,2,8, 1,0,2,0, 5,2,10,4,
-            1,0,2,0, 5,0,2,8, 1,0,2,1, 5,0,2,0,
-            1,0,2,0, 5,0,8,0, 1,0,2,1, 5,0,10,2
+            KH,H,KO,G,  S,H,O,K,   KH,G,K,H,   S,H,X,G,
+            KH,H,KO,G,  S,H,O,K,   KH,X,K,G,   S,G,SX,O,
+            KH,H,KO,G,  S,H,O,K,   KH,G,K,H,   S,H,X,G,
+            KH,H,K,G,   S,G,K,S,   KX,H,K,G,   S,G,S,SX
         }
     },
 
-    /* 1: BGM_TRACK_BOARD_TROPICAL (NEO-PALM BAY) — 2000s French Filter House (126 BPM, F minor) */
+    /* 1: BGM_TRACK_BOARD_TROPICAL (NEO-PALM BAY) — SSX Alpine Breakbeat Funk (140 BPM, F minor — John Morgan / Rasmus) */
     {
-        2625, BASS_SUB_FUNK, LEAD_SUPERSAW, 145, 72,
-        3500, 1300, 4600, 5000, 236, 200, 234, 0x02600000u,
+        2362, BASS_FUNK_SLAP, LEAD_SUPERSAW, 148, 108, 2,
+        4150, 2000, 5150, 5600, 230, 198, 232, 0x02C00000u,
         {
-            29,-1,-1,32, -1,-1,36,-1,  34,-1,32,-1, 36,-2,-1,-1,
-            39,-1,-1,36, -1,-1,34,-1,  32,-1,29,-1, 32,-2,-1,-1,
-            41,-1,-1,39, -1,36,39,-1,  41,-1,44,-1, 41,-2,-1,-1,
-            39,-1,36,-1, 34,-1,32,-1,  36,-1,34,-1, 29,-2,-1,-1
+            29,-1,32,36, -1,34,32,29,  36,-1,39,36, 34,-1,32,-1,
+            41,-1,39,36, -1,34,36,39,  41,-1,44,-1, 41,-1,39,36,
+            29,32,36,-1, 39,36,34,32,  36,-1,41,-1, 39,36,34,32,
+            34,-1,36,39, 41,-1,44,41,  39,-1,36,32, 29,-1,36,-1
         },
         {
-            -1,29,-1,32, -1,36,-1,32,  -1,34,-1,36, -1,39,-1,36,
-            -1,32,-1,36, -1,39,-1,36,  -1,29,-1,32, -1,34,-1,32,
-            -1,41,-1,39, -1,36,-1,39,  -1,41,-1,44, -1,41,-1,36,
-            -1,39,-1,36, -1,34,-1,32,  -1,36,-1,32, -1,29,-1,-1
+            29,36,32,36, 29,36,39,36,  34,41,36,41, 34,39,36,32,
+            32,39,36,39, 32,39,44,39,  29,36,32,36, 36,39,41,44,
+            29,36,39,36, 32,39,41,39,  34,41,44,41, 36,41,39,36,
+            32,36,39,41, 34,39,41,44,  36,39,41,36, 29,32,36,41
         },
         {
-             5,-1,17,-1,  5,-1,17, 8,  10,-1,22,-1, 10,-1,22,12,
-             8,-1,20,-1,  8,-1,20,10,   5,-1,17,-1, 12,-1,15,-1,
-             5,-1,17,-1,  8,-1,20,-1,  10,-1,22,-1, 12,-1,24,-1,
-             8,-1,20,-1, 10,-1,22,-1,  12,-1,17,-1,  5,-1,17,-1
+             5, 5,17, 5,  8,-1,17, 8,  10,10,22,10, 12,-1,20,12,
+             8, 8,20, 8, 10,-1,22,10,   5, 5,17, 8, 12,15,17,20,
+             5,17, 5,17,  8,20, 8,20,  10,22,10,22, 12,24,15,20,
+             8,20,10,22, 12,24,10,22,   8,20,12,17,  5, 8,12,17
         },
         {
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,2,8,4,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,2,8,2, 5,4,8,10
+            KH,H,O,K,   S,H,O,G,   KH,G,KO,H,  S,H,O,X,
+            KH,H,O,K,   S,H,O,G,   KH,H,K,G,   S,G,SX,O,
+            KH,H,O,K,   S,H,O,G,   KH,G,KO,H,  S,H,O,X,
+            KH,H,K,H,   S,G,O,K,   KX,G,K,S,   S,G,S,SX
         }
     },
 
-    /* 2: BGM_TRACK_BOARD_VOLCANO (FORGE REACTOR) — Industrial Breakbeat Acid (132 BPM, D minor) */
+    /* 2: BGM_TRACK_BOARD_VOLCANO (FORGE REACTOR) — WipEout 2097 Acid Breakbeat (148 BPM, D minor — FSOL) */
     {
-        2506, BASS_ACID_303, LEAD_HOOVER_STAB, 120, 148,
-        3550, 1250, 4800, 5200, 234, 196, 236, 0x02A00000u,
+        2235, BASS_ACID_303, LEAD_FM_ACID, 136, 162, 3,
+        4250, 2050, 5350, 5800, 226, 192, 238, 0x02F00000u,
         {
-            26,-2,-1,29, -1,-1,33,-1,  32,-1,29,-1, 26,-1,-1,-1,
-            26,-1,29,-1, 34,-2,-1,-1,  33,-1,31,-1, 29,-2,-1,-1,
-            38,-2,-1,36, 34,-1,33,-1,  34,-1,38,-1, 37,-2,-1,-1,
-            38,-1,33,-1, 31,-1,29,-1,  26,-2,28,-1, 29,-1,-1,-1
+            26,26,-1,29, 33,-1,32,29,  26,-1,29,33, 34,-1,33,29,
+            26,26,-1,29, 38,-1,36,34,  33,-1,31,29, 26,-1,29,33,
+            38,-1,38,36, 34,-1,33,31,  34,-1,38,-1, 37,-1,34,33,
+            38,36,34,33, 31,29,26,29,  33,-1,37,38, 41,-1,38,-1
         },
         {
-            -1,-1,26,-1, -1,-1,-1,29,  -1,-1,33,-1, -1,-1,26,-1,
-            -1,-1,26,-1, -1,-1,34,-1,  -1,-1,33,-1, -1,31,29,-1,
-            -1,-1,38,-1, -1,-1,34,-1,  -1,-1,38,-1, -1,-1,37,-1,
-            -1,-1,38,-1, -1,-1,31,-1,  -1,26,-1,29, -1,-1,33,-1
+            26,33,38,33, 26,34,38,34,  26,33,37,33, 26,29,33,38,
+            26,33,38,33, 29,34,41,34,  31,34,38,34, 33,37,41,37,
+            38,33,29,33, 34,29,26,29,  38,34,31,34, 37,33,29,33,
+            38,36,34,33, 31,29,26,29,  33,37,38,41, 38,37,33,29
         },
         {
-             2, 2,14,-1,  2,-1,14, 5,   2, 2,14,-1,  3,-1,15,-1,
-             2, 2,14,-1, 10,-1,22,-1,   7,-1,19,-1,  9,-1,21, 9,
+             2, 2,14, 2,  5,14, 2, 5,   2, 2,14, 3,  2,14, 5, 7,
+             2, 2,14, 2, 10,22,10, 5,   7,19, 7, 9,  2, 5, 7, 9,
              2,14, 2,14,  5,17, 5,17,  10,22,10,22,  9,21,13,21,
-             2,-1,14, 2,  7,-1,19, 7,   2, 2, 5, 7,  9,-1,21,-1
+             2,14, 3,15,  5,17, 7,19,   9,21,10,22, 13,21, 9,14
         },
         {
-            1,0,2,1, 5,0,2,8, 0,1,2,0, 5,0,2,2,
-            1,0,2,1, 5,0,8,0, 1,0,2,1, 5,2,6,10,
-            1,0,2,1, 5,0,2,8, 0,1,2,1, 5,0,6,2,
-            1,0,2,1, 5,0,8,0, 1,2,5,2, 1,4,6,10
+            KH,H,K,G,   S,H,O,K,   H,K,G,K,    S,H,G,O,
+            KH,H,K,G,   S,G,O,K,   KH,G,K,S,   S,G,S,O,
+            KH,H,K,G,   S,H,O,K,   H,K,G,K,    S,H,X,O,
+            KH,G,K,G,   S,G,K,S,   KH,S,K,S,   G,S,S,SO
         }
     },
 
-    /* 3: BGM_TRACK_BOARD_COSMIC (ORBITAL GRID) — Deep Cyber Progressive Trance (136 BPM, E minor) */
+    /* 3: BGM_TRACK_BOARD_COSMIC (ORBITAL GRID) — WipEout 3 Hyper-Trance / Tech-Step (154 BPM, E minor) */
     {
-        2432, BASS_REESE_DNB, LEAD_FM_PLUCK, 128, 92,
-        3600, 1600, 4500, 4900, 240, 214, 242, 0x02500000u,
+        2148, BASS_REESE_DNB, LEAD_FM_ACID, 140, 128, 2,
+        4200, 2150, 5200, 5700, 232, 206, 240, 0x02C00000u,
         {
-            40,-2,-1,-1, 35,-2,-1,31,  35,-1,38,-1, 40,-2,-1,-1,
-            36,-2,-1,-1, 31,-2,-1,28,  31,-1,35,-1, 33,-2,-1,-1,
-            40,-1,43,-1, 47,-2,-1,45,  43,-1,42,-1, 43,-2,-1,-1,
-            40,-1,38,-1, 35,-2,-1,31,  33,-1,35,-1, 39,-2,-1,-1
+            40,-1,40,35, 38,-1,40,43,  40,-1,38,35, 31,-1,35,38,
+            36,-1,36,31, 35,-1,36,40,  38,-1,35,31, 33,-1,35,38,
+            40,43,47,-1, 45,43,40,38,  40,-1,43,47, 45,-1,43,40,
+            36,-1,38,40, 43,-1,40,38,  35,-1,38,39, 40,-1,47,-1
         },
         {
-            28,-1,31,-1, 35,-1,40,-1,  28,-1,31,-1, 35,-1,38,-1,
-            24,-1,28,-1, 31,-1,36,-1,  26,-1,31,-1, 35,-1,38,-1,
-            28,-1,31,-1, 35,-1,40,-1,  26,-1,30,-1, 33,-1,38,-1,
-            24,-1,28,-1, 31,-1,36,-1,  23,-1,27,-1, 30,-1,35,-1
+            28,35,40,35, 28,35,43,35,  28,35,40,38, 35,31,28,35,
+            24,31,36,31, 24,31,40,31,  26,31,38,31, 26,33,38,33,
+            28,35,40,43, 28,35,47,43,  26,33,38,42, 26,33,45,42,
+            24,31,36,40, 26,33,38,43,  23,30,35,39, 28,35,40,47
         },
         {
-             4,16,16, 4, 16, 4,16,16,   4,16,16, 4, 16, 4,19,16,
-             0,12,12, 0, 12, 0,12,12,   2,14,14, 2, 14, 2,14,14,
-             4,16,16, 4, 16, 4,19,16,   2,14,14, 2, 14, 2,18,14,
-             0,12,12, 0,  2,14,14, 2,   0,12,12, 0, 11,-1,23,-1
+             4,16,16, 4, 16, 4,19,16,   4,16,16, 4, 19, 4,16,14,
+             0,12,12, 0, 12, 0,16,12,   2,14,14, 2, 14, 2,19,14,
+             4,16,16, 4, 16, 4,19,16,   2,14,14, 2, 18, 2,14,18,
+             0,12,12, 0,  2,14,14, 2,   0,12,11,23,  4,16,19,16
         },
         {
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,8,2,
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,8,4,
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,8,2,
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,4,8,10
+            KH,H,O,H,   S,H,O,K,   KH,H,O,H,   S,H,O,G,
+            KH,H,O,H,   S,H,O,K,   KH,G,O,K,   S,G,S,O,
+            KH,H,O,H,   S,H,O,K,   KH,H,O,H,   S,H,O,G,
+            KH,H,O,K,   S,G,O,K,   KH,G,S,G,   S,S,O,SO
         }
     },
 
-    /* 4: BGM_TRACK_CYBER_ACTION — WipEout 2097 Drum & Bass / Jungle (164 BPM, G minor) */
+    /* 4: BGM_TRACK_CYBER_ACTION — WipEout 2097 Full-Throttle Jungle / DnB (170 BPM, G minor) */
     {
-        2017, BASS_REESE_DNB, LEAD_FM_PLUCK, 115, 110,
-        3750, 1550, 5000, 5400, 224, 198, 246, 0x02C00000u,
+        1946, BASS_REESE_DNB, LEAD_FM_ACID, 128, 138, 3,
+        4350, 2100, 5450, 5900, 220, 194, 246, 0x03100000u,
         {
-            31,-1,-1,34, -1,-1,38,-1,  37,-1,34,-1, 31,-1,-1,-1,
-            34,-1,-1,38, -1,-1,43,-1,  41,-1,38,-1, 36,-1,-1,-1,
-            43,-1,-1,41, 38,-1,34,-1,  36,-1,38,-1, 41,-1,-1,-1,
-            43,-1,41,-1, 38,-1,37,-1,  34,-1,31,-1, 38,-2,-1,-1
+            31,-1,34,38, -1,37,34,31,  38,-1,34,31, 34,-1,38,43,
+            34,-1,38,41, -1,43,41,38,  36,-1,38,34, 31,-1,34,38,
+            43,-1,41,38, 43,-1,41,38,  36,38,41,-1, 43,-1,46,43,
+            43,41,38,37, 34,31,34,38,  41,-1,38,34, 31,-1,43,-1
         },
         {
-            -1,31,-1,-1, -1,34,-1,-1,  -1,38,-1,-1, -1,34,-1,31,
-            -1,34,-1,-1, -1,38,-1,-1,  -1,43,-1,-1, -1,41,-1,38,
-            -1,43,-1,41, -1,38,-1,34,  -1,36,-1,38, -1,41,-1,38,
-            -1,43,-1,38, -1,34,-1,31,  -1,34,-1,38, -1,43,-1,-1
+            31,38,43,38, 31,34,38,34,  31,38,43,46, 43,38,34,31,
+            34,41,46,41, 34,38,41,38,  36,41,43,41, 31,34,38,43,
+            43,38,34,38, 43,41,38,34,  36,38,41,43, 41,38,36,34,
+            43,41,38,34, 31,34,38,41,  43,38,34,31, 34,38,43,46
         },
         {
-             7,-2,-2,-2, -2,-2,-1, 7,  10,-2,-2,-2, -2,-2,12,-1,
-             3,-2,-2,-2, -2,-2,-1, 3,   5,-2,-2,-2, -2,-2, 7,-1,
-             7,-2,-2,-2, 10,-2,-2,-2,   8,-2,-2,-2,  5,-2,-2,-1,
-             3,-2,-2,-1,  5,-2,-2,-1,   7,-1,10,-1, 14,-2,-1,-1
+             7,-2,-2, 7, 10,-2, 7,10,   7,-2,-2,10, 12,-2,10, 7,
+             3,-2,-2, 3,  5,-2, 3, 5,   7,-2,-2, 5,  7,-2,10,12,
+             7,-2,-2,10, 14,-2,12,10,   8,-2,-2, 7,  5,-2, 7,10,
+             3,-2, 5,-2,  7,-2,10,-2,  12,-1,10, 7, 14,-2, 7,-1
         },
         {
-            /* Iconic fast DnB / Jungle 2-step breakbeat: K...S..K..K.S... */
-            1,0,2,0, 4,2,8,1, 2,0,1,2, 4,0,2,8,
-            1,0,2,0, 4,2,8,1, 2,1,0,2, 4,2,6,8,
-            1,0,2,0, 4,2,8,1, 2,0,1,2, 4,0,2,8,
-            1,0,2,1, 4,2,8,0, 1,2,4,2, 1,4,6,10
+            /* Blistering 170 BPM Amen / Jungle 2-step breakbeat with ghost rolls */
+            KH,H,O,G,   S,G,O,K,   H,G,K,H,    S,G,O,G,
+            KH,H,O,G,   S,G,O,K,   H,K,G,S,    S,G,S,O,
+            KH,H,O,G,   S,G,O,K,   H,G,K,H,    S,G,X,G,
+            KH,G,O,K,   S,G,K,G,   K,S,G,K,    S,G,S,SO
         }
     },
 
-    /* 5: BGM_TRACK_RABBIDS_FUNK — 2000s Big Beat / Chemical Bros Funk (128 BPM, C minor) */
+    /* 5: BGM_TRACK_RABBIDS_FUNK — Mix Master Mike Turntable Big Beat (138 BPM, C minor — SSX Tricky) */
     {
-        2584, BASS_SUB_FUNK, LEAD_HOOVER_STAB, 130, 118,
-        3650, 1400, 4800, 5200, 228, 198, 232, 0x02800000u,
+        2397, BASS_FUNK_SLAP, LEAD_RAVE_STAB, 148, 134, 2,
+        4300, 1950, 5300, 5800, 224, 194, 232, 0x02D00000u,
         {
-            36,-1,39,-1, 42,-1,39,36,  34,-1,36,-1, -1,-1,31,-1,
-            36,-1,39,41, 43,-1,41,39,  36,-1,34,-1, 31,-1,-1,-1,
-            48,-1,-1,46, 43,-1,41,39,  41,-1,43,-1, 46,-1,-1,-1,
-            43,-1,41,-1, 39,-1,36,-1,  34,-1,31,-1, 36,-2,-1,-1
+            36,-1,39,42, -1,39,36,34,  36,-1,-1,31, 36,-1,39,43,
+            36,-1,39,41, 43,-1,41,39,  36,-1,34,31, 36,-1,31,-1,
+            48,-1,46,43, -1,41,39,41,  43,-1,46,-1, 43,-1,41,39,
+            43,41,39,36, 34,31,34,36,  39,-1,41,43, 48,-1,-1,-1
         },
         {
-            -1,-1,36,-1, -1,39,-1,-1,  -1,-1,34,-1, -1,31,-1,-1,
-            -1,-1,36,-1, -1,43,-1,-1,  -1,-1,39,-1, -1,34,-1,-1,
-            -1,48,-1,46, -1,43,-1,39,  -1,41,-1,43, -1,46,-1,-1,
-            -1,43,-1,39, -1,36,-1,34,  -1,31,-1,34, -1,36,-1,-1
+            36,39,43,39, 36,42,43,39,  34,39,43,39, 31,36,39,43,
+            36,39,43,46, 43,41,39,36,  34,36,39,36, 31,34,36,39,
+            48,43,39,43, 46,43,41,39,  41,43,46,43, 39,41,43,46,
+            43,39,36,39, 34,36,39,41,  31,34,36,39, 43,46,48,43
         },
         {
-            12,-1,12,15, -1,17,18,17,  12,-1,15,-1, 10,-1, 7,-1,
-            12,-1,12,15, -1,19,17,15,  10,-1,12,-1,  7,-1,10,-1,
-             5,-1,17,-1,  8,-1,20,-1,  10,-1,22,-1,  7,-1,19,-1,
-            12,-1,15,-1, 17,-1,19,-1,  10,-1, 7,-1, 12,-1,24,-1
+            12,12,24,15, 17,18,17,15,  12,12,15,12, 10,12, 7,10,
+            12,12,24,15, 19,17,15,12,  10,10,12,10,  7,10,12,15,
+             5, 5,17, 5,  8, 8,20, 8,  10,10,22,10,  7, 7,19,10,
+            12,15,17,19, 15,17,19,22,  10,12, 7,10, 12,15,24,12
         },
         {
-            /* Heavy Big Beat breakbeat groove */
-            1,0,2,0, 5,0,2,1, 0,2,1,0, 5,0,2,8,
-            1,0,2,1, 5,0,8,0, 1,2,1,0, 5,2,6,8,
-            1,0,2,0, 5,0,2,1, 0,2,1,0, 5,0,8,2,
-            1,0,2,1, 5,0,8,1, 0,2,5,2, 1,4,6,10
+            /* Heavy SSX Turntablism Big Beat + frequent vinyl scratch chops */
+            KH,H,O,K,   S,H,X,K,   KH,G,K,X,   S,H,O,G,
+            KH,H,O,K,   S,G,X,K,   KX,H,K,G,   S,X,SX,O,
+            KH,H,O,K,   S,H,X,K,   KH,G,K,X,   S,H,O,G,
+            KH,G,K,K,   S,G,X,K,   KX,X,K,S,   S,G,SX,SO
         }
     },
 
-    /* 6: BGM_TRACK_DISCO_FEVER — EXACT 125.0 BPM Daft-Punk French Electro-Disco (2646 smp/step!) */
+    /* 6: BGM_TRACK_DISCO_FEVER — SSX Tricky Electro-Funk Big Beat (EXACT 125.0 BPM = 2646 smp/step for mg_rhythm_bwaah!) */
     {
-        2646, BASS_SUB_FUNK, LEAD_SUPERSAW, 155, 84,
-        3650, 1450, 4700, 5300, 236, 202, 234, 0x02700000u,
+        2646, BASS_FUNK_SLAP, LEAD_RAVE_STAB, 156, 122, 2,
+        4250, 2000, 5250, 5800, 228, 198, 232, 0x02C00000u,
         {
-            38,-1,42,-1, 45,-2,42,38,  35,-1,38,-1, 42,-2,38,-1,
-            33,-1,37,-1, 40,-2,37,33,  38,-1,40,-1, 42,-2,-1,-1,
-            45,-1,47,-1, 45,42,38,-1,  43,-1,45,-1, 43,40,35,-1,
-            42,-1,45,-1, 47,-2,45,42,  40,-1,37,-1, 38,-2,-1,-1
+            33,-1,36,40, -1,38,36,33,  40,-1,43,40, 38,-1,36,33,
+            31,-1,33,36, -1,38,36,33,  35,-1,38,35, 33,-1,31,-1,
+            45,-1,43,40, -1,38,40,43,  45,-1,48,-1, 45,-1,43,40,
+            38,40,43,40, 36,38,40,36,  33,-1,36,40, 45,-1,40,-1
         },
         {
-            -1,38,-1,42, -1,45,-1,42,  -1,35,-1,38, -1,42,-1,38,
-            -1,33,-1,37, -1,40,-1,37,  -1,38,-1,40, -1,42,-1,45,
-            -1,45,-1,42, -1,38,-1,42,  -1,43,-1,40, -1,35,-1,40,
-            -1,42,-1,45, -1,47,-1,45,  -1,40,-1,37, -1,38,-1,-1
+            33,40,36,40, 33,40,45,40,  36,43,40,43, 38,45,40,36,
+            31,38,35,38, 31,38,43,38,  33,40,36,40, 35,40,38,33,
+            45,40,36,40, 43,40,38,40,  45,43,40,36, 40,43,45,48,
+            38,43,40,36, 36,40,38,33,  33,36,40,43, 45,43,40,36
         },
         {
-            14,-1,26,-1, 14,-1,26,18,  11,-1,23,-1, 11,-1,23,14,
-             9,-1,21,-1,  9,-1,21,13,  14,-1,26,-1, 14,16,18,21,
-             7,-1,19,-1,  7,-1,19,11,   9,-1,21,-1,  9,-1,21,13,
-            11,-1,23,-1, 14,-1,26,-1,   9,-1,21,-1, 14,-1,26,-1
+             9, 9,21, 9, 12,-1,21,12,   9, 9,21,12, 16,14,12, 9,
+             7, 7,19, 7, 11,-1,19,11,   7, 7,19,11, 14,12,11, 7,
+             5, 5,17, 5,  9,-1,21, 9,   7, 7,19, 7, 11,14,19,14,
+             9,21, 7,19,  5,17, 7,19,   4,16, 7,19,  9,12,21, 9
         },
         {
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,2,8,4,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,2,8,2, 5,4,8,10
+            /* Exact 125.0 BPM (beat every 4 steps) slammed funk-breakbeat + scratches */
+            KH,H,KO,G,  S,H,O,K,   KH,G,KO,H,  S,H,O,X,
+            KH,H,KO,G,  S,H,O,K,   KH,X,KO,G,  S,G,SX,O,
+            KH,H,KO,G,  S,H,O,K,   KH,G,KO,H,  S,H,O,X,
+            KH,H,KO,K,  S,G,O,K,   KX,G,KO,S,  S,G,S,SX
         }
     },
 
-    /* 7: BGM_TRACK_VOLCANO_BRAWL — Hard Acid Techno / Cyberpunk Combat (144 BPM, F# minor) */
+    /* 7: BGM_TRACK_VOLCANO_BRAWL — FSOL / Prodigy Industrial Rave Breakbeat (156 BPM, C# minor) */
     {
-        2297, BASS_ACID_303, LEAD_HOOVER_STAB, 145, 160,
-        3800, 1350, 5100, 5600, 230, 194, 232, 0x02F00000u,
+        2120, BASS_ACID_303, LEAD_RAVE_STAB, 144, 170, 3,
+        4400, 2050, 5500, 6000, 222, 190, 238, 0x03200000u,
         {
-            30,-1,-1,30, 33,-1,37,-1,  36,-1,33,-1, 30,-1,-1,-1,
-            30,-1,33,-1, 37,-1,42,-1,  40,-1,37,-1, 33,-1,-1,-1,
-            42,-1,-1,40, 37,-1,36,-1,  37,-1,42,-1, 45,-1,-1,-1,
-            42,-1,40,-1, 37,-1,33,-1,  30,-1,33,-1, 37,-2,-1,-1
+            25,25,-1,28, 32,-1,31,28,  25,28,32,-1, 37,-1,35,32,
+            25,25,-1,28, 37,-1,35,32,  31,-1,28,25, 32,-1,31,28,
+            37,-1,37,35, 32,-1,31,28,  32,35,37,-1, 40,-1,37,35,
+            37,35,32,31, 28,25,28,32,  35,-1,37,40, 44,-1,37,-1
         },
         {
-            -1,-1,30,-1, -1,-1,37,-1,  -1,-1,33,-1, -1,-1,30,-1,
-            -1,-1,30,-1, -1,-1,42,-1,  -1,-1,37,-1, -1,-1,33,-1,
-            -1,42,-1,40, -1,37,-1,36,  -1,37,-1,42, -1,45,-1,-1,
-            -1,42,-1,37, -1,33,-1,30,  -1,33,-1,37, -1,42,-1,-1
+            25,32,37,32, 25,31,37,31,  25,28,32,37, 32,28,25,28,
+            25,32,37,40, 37,35,32,28,  25,31,35,31, 28,32,37,32,
+            37,32,28,32, 35,32,28,25,  37,35,32,28, 40,37,35,32,
+            37,35,32,28, 25,28,32,35,  37,40,44,40, 37,35,32,28
         },
         {
-             6, 6,18, 6, 18, 6, 9,18,   6, 6,18, 6, 13, 6,18, 9,
-             6, 6,18, 6, 11, 6,23,11,   9, 9,21, 9, 13, 9,18,13,
-             6,18, 6,18,  9,21, 9,21,  11,23,11,23, 13,25,13,25,
-             6,18, 6,18, 11,23, 9,21,   6, 6, 9,11, 13,18, 6,-1
+             1, 1,13, 1,  4,13, 1, 4,   1, 1,13, 6,  7,19, 6, 4,
+             1, 1,13, 1,  8,20, 8, 6,   4,16, 4, 1,  6, 7, 8,11,
+             1,13, 1,13,  4,16, 4,16,   8,20, 8,20, 11,23, 8,20,
+             1,13, 4,16,  6,18, 8,20,   1, 4, 6, 8, 11,13,20,13
         },
         {
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,8,1,
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,6,10,
-            1,2,8,2, 5,2,8,2, 1,2,8,2, 5,2,8,1,
-            1,2,8,2, 5,2,8,2, 1,1,5,2, 1,4,6,10
+            KH,H,K,G,   S,G,O,K,   K,G,K,H,    S,G,O,K,
+            KH,H,K,G,   S,G,O,K,   KH,K,S,G,   S,G,S,SO,
+            KH,H,K,G,   S,G,O,K,   K,G,K,X,    S,G,O,K,
+            KH,G,K,K,   S,G,K,S,   KS,G,K,S,   S,S,SO,SX
         }
     },
 
-    /* 8: BGM_TRACK_CRYSTAL_STAR — Euphoric 2000s Euro-Trance / AG-Racer (140 BPM, A minor) */
+    /* 8: BGM_TRACK_CRYSTAL_STAR — High-Velocity Liquid DnB / SSX Speed (168 BPM, A minor) */
     {
-        2363, BASS_SUB_FUNK, LEAD_SUPERSAW, 150, 96,
-        3850, 1650, 4700, 5200, 240, 210, 236, 0x02800000u,
+        1969, BASS_REESE_DNB, LEAD_SUPERSAW, 132, 120, 2,
+        4250, 2150, 5300, 5750, 230, 204, 244, 0x02F00000u,
         {
-            33,-2,36,-1, 40,-2,45,-1,  43,-2,40,-1, 36,-2,-1,-1,
-            41,-2,40,-1, 36,-2,33,-1,  36,-2,38,-1, 40,-2,-1,-1,
-            45,-2,43,-1, 40,-2,43,-1,  45,-2,47,-1, 45,-2,43,-1,
-            40,-2,38,-1, 36,-2,38,-1,  40,-2,43,-1, 45,-2,-1,-1
+            33,-1,36,40, -1,43,40,36,  38,-1,40,43, 45,-1,43,40,
+            36,-1,40,43, -1,45,43,40,  38,-1,36,33, 31,-1,33,36,
+            45,-1,43,40, 45,-1,48,45,  43,-1,40,38, 40,-1,43,45,
+            43,40,38,36, 33,36,40,43,  45,-1,43,40, 45,-1,48,-1
         },
         {
-            33,36,40,45, 33,36,40,45,  33,36,40,45, 31,35,38,43,
-            29,33,36,41, 29,33,36,41,  24,28,31,36, 31,35,38,43,
-            33,36,40,45, 33,36,40,45,  29,33,36,41, 31,35,38,43,
-            24,28,31,36, 31,35,38,43,  29,33,36,41, 31,35,38,43
+            33,40,45,40, 33,36,40,45,  38,43,45,43, 38,40,45,43,
+            36,40,43,40, 36,43,48,43,  31,38,43,38, 31,35,38,43,
+            45,40,36,40, 45,43,40,36,  43,38,35,38, 43,40,38,35,
+            36,40,43,45, 38,40,43,48,  33,36,40,45, 43,40,45,48
         },
         {
-             9,21,21, 9, 21, 9,21,21,   9,21,21, 9,  7,19,19, 7,
-             5,17,17, 5, 17, 5,17,17,   0,12,12, 0,  7,19,19, 7,
-             9,21,21, 9, 21, 9,21,21,   5,17,17, 5,  7,19,19, 7,
-             0,12,12, 0,  7,19,19, 7,   5,17,17, 5,  7,19,21,19
+             9,-2,-2, 9, 12,-2, 9,12,   5,-2,-2, 5,  7,-2, 5, 7,
+             0,-2,-2, 0,  4,-2, 0, 4,   7,-2,-2, 7, 11,-2, 7,11,
+             9,-2,-2,12, 16,-2,12, 9,   5,-2,-2, 9,  7,-2,11,14,
+             0,-2, 4,-2,  7,-2,11,-2,   9,-2,12,16, 21,-2,16,12
         },
         {
-            1,0,8,2, 5,0,8,2, 1,0,8,2, 5,0,8,2,
-            1,0,8,2, 5,0,8,2, 1,0,8,2, 5,2,8,4,
-            1,0,8,2, 5,0,8,2, 1,0,8,2, 5,0,8,2,
-            1,0,8,2, 5,0,8,2, 1,2,8,2, 5,4,8,10
+            KH,H,O,G,   S,G,O,K,   H,G,K,H,    S,G,O,G,
+            KH,H,O,G,   S,G,O,K,   H,K,G,H,    S,G,S,O,
+            KH,H,O,G,   S,G,O,K,   H,G,K,H,    S,G,O,X,
+            KH,G,O,K,   S,G,K,G,   K,S,G,K,    S,G,S,SO
         }
     },
 
-    /* 9: BGM_TRACK_VICTORY — Triumphant 2000s Electro Anthem (130 BPM, C major) */
+    /* 9: BGM_TRACK_VICTORY — SSX Anthem Big-Beat Champion Fanfare (142 BPM, C major / Mixolydian) */
     {
-        2544, BASS_SUB_FUNK, LEAD_SUPERSAW, 135, 72,
-        3900, 1550, 4500, 5000, 242, 212, 238, 0x02600000u,
+        2329, BASS_FUNK_SLAP, LEAD_SUPERSAW, 144, 112, 2,
+        4350, 2050, 5200, 5750, 232, 200, 234, 0x02D00000u,
         {
-            36,-2,40,-1, 43,-2,40,-1,  45,-2,43,-1, 40,-2,-1,-1,
-            38,-2,41,-1, 45,-2,43,-1,  40,-2,38,-1, 36,-2,-1,-1,
-            43,-2,45,-1, 47,-2,45,-1,  43,-2,40,-1, 43,-2,-1,-1,
-            45,-2,43,-1, 40,-2,38,-1,  36,-2,40,-1, 36,-2,-2,-1
+            36,-1,40,43, -1,48,43,40,  45,-1,43,40, 43,-1,48,-1,
+            43,-1,45,48, -1,45,43,40,  38,-1,40,43, 40,-1,36,-1,
+            48,-1,48,45, 43,-1,45,48,  46,-1,45,43, 45,-1,48,-1,
+            48,45,43,40, 43,45,48,43,  45,-1,43,40, 48,-1,-1,-1
         },
         {
-            24,28,31,36, 24,28,31,36,  21,24,28,33, 24,28,31,36,
-            26,29,33,38, 19,23,26,31,  24,28,31,36, 24,28,31,36,
-            19,23,26,31, 19,23,26,31,  24,28,31,36, 24,28,31,36,
-            29,33,36,41, 31,35,38,43,  24,28,31,36, 36,31,28,24
+            36,40,43,48, 36,40,43,48,  41,45,48,45, 43,45,48,43,
+            38,43,45,43, 40,43,48,43,  38,41,43,45, 36,40,43,48,
+            48,43,40,43, 45,41,38,41,  46,43,38,43, 45,43,40,43,
+            48,45,43,40, 43,45,48,45,  43,40,36,40, 43,45,48,48
         },
         {
-            12,-1,24,-1, 12,-1,24,16,   9,-1,21,-1, 12,-1,24,-1,
-            14,-1,26,-1,  7,-1,19,-1,  12,-1,24,-1, 12,-1,16,-1,
-             7,-1,19,-1,  7,-1,19,11,  12,-1,24,-1, 12,-1,19,-1,
-             5,-1,17,-1,  7,-1,19,-1,  12,-1,24,-1, 12,-2,-1,-1
+            12,12,24,12, 16,12,19,16,   5, 5,17, 5,  7,19,12, 7,
+            12,12,24,16, 17,17,22,17,   7, 7,19,11, 12,16,19,24,
+            12,24,12,24, 17,24,17,24,  10,22,10,22,  7,19,11,19,
+            12,16,19,24, 17,19,22,24,   7,11,14,19, 12,16,19,24
         },
         {
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,2,8,4,
-            1,0,8,0, 5,0,8,0, 1,0,8,0, 5,0,8,2,
-            1,0,8,0, 5,0,8,0, 1,2,8,2, 5,4,8,10
+            KH,H,O,K,   S,H,O,K,   KH,G,O,K,   S,H,O,X,
+            KH,H,O,K,   S,G,O,K,   KH,X,K,G,   S,G,SX,O,
+            KH,H,O,K,   S,H,O,K,   KH,G,O,K,   S,H,O,X,
+            KH,G,K,K,   S,G,O,K,   KX,G,K,S,   S,G,SX,SO
         }
     }
 };
+
+#undef K
+#undef KH
+#undef KO
+#undef H
+#undef O
+#undef S
+#undef SO
+#undef KS
+#undef G
+#undef X
+#undef KX
+#undef SX
 
 static void bgm_reset(bgm_track_id_t track) {
     if (track < 0 || track >= BGM_TRACK_COUNT) track = BGM_TRACK_MENU;
     memset(&g_bgm, 0, sizeof(g_bgm));
     g_bgm.track = track;
-    g_bgm.lfsr = 0xBEEFu;
+    g_bgm.step = 0;
+    g_bgm.step_samples_rem = 0;
+    g_bgm.lfsr = 0xACE1u;
+    g_bgm.lead_cut = 148;
+    g_bgm.bass_cut = 132;
 }
 
 static void bgm_trigger_step(void) {
@@ -459,69 +509,99 @@ static void bgm_trigger_step(void) {
     int8_t n_lead = td->lead[s];
     int8_t n_arp  = td->arp[s];
     int8_t n_bass = td->bass[s];
-    uint8_t drm   = td->drums[s];
+    uint8_t dm    = td->drums[s];
+    bool chorus_bar = ((g_bgm.loop_count & 1u) != 0u);
+    bool fill_bar   = (s >= 48);
 
-    if (n_lead == BGM_REST) {
-        g_bgm.lead_env = (g_bgm.lead_env * 3) >> 2;
-    } else if (n_lead >= 0 && n_lead < 48) {
-        int l_note = n_lead;
-        /* Subtle 2nd-loop octave lift on final phrase */
-        if ((g_bgm.loop_count & 1u) != 0u && s >= 48 && l_note <= 35) {
-            l_note += 12;
-        }
-        g_bgm.lead_inc = BGM_NOTE_INC_Q32[l_note];
-        g_bgm.lead_env = td->lead_peak;
-        g_bgm.lead_cut = 216;
+    /* Dynamic 4-bar + chorus arrangement lift: opens filter & adds hype fills */
+    if (chorus_bar && (s & 15) == 14 && (dm & DR_SCRATCH) == 0u) {
+        dm |= DR_GHOST;
+    }
+
+    if (n_lead >= 0 && n_lead < 48) {
+        g_bgm.lead_inc = BGM_NOTE_INC_Q32[n_lead];
+        g_bgm.lead_env = td->lead_peak + (chorus_bar ? 350 : 0);
+        g_bgm.lead_cut = (fill_bar ? 218 : (chorus_bar ? 196 : 168)) + ((s & 7) * 5);
+    } else if (n_lead == BGM_REST) {
+        g_bgm.lead_env = (g_bgm.lead_env * 5) >> 3;
     }
 
     if (n_arp >= 0 && n_arp < 48) {
-        int a_note = n_arp;
-        if ((g_bgm.loop_count & 1u) != 0u && (s & 3) == 3 && a_note <= 35) {
-            a_note += 12;
-        }
-        g_bgm.arp_inc = BGM_NOTE_INC_Q32[a_note];
-        g_bgm.arp_env = td->arp_peak;
+        g_bgm.arp_inc = BGM_NOTE_INC_Q32[n_arp];
+        g_bgm.arp_env = td->arp_peak + (chorus_bar ? 250 : 0);
+    } else if (n_arp == BGM_REST) {
+        g_bgm.arp_env >>= 1;
     }
 
-    if (n_bass == BGM_REST) {
-        g_bgm.bass_env = (g_bgm.bass_env * 3) >> 2;
-    } else if (n_bass >= 0 && n_bass < 48) {
+    if (n_bass >= 0 && n_bass < 48) {
         g_bgm.bass_inc = BGM_NOTE_INC_Q32[n_bass];
         g_bgm.bass_env = td->bass_peak;
-        /* Acid / electro filter envelope punch + slow 64-step LFO sweep */
-        {
-            int32_t sweep = (s < 32) ? (s * 2) : ((64 - s) * 2);
-            int32_t cut = 148 + sweep;
-            if (cut > 236) cut = 236;
-            g_bgm.bass_cut = cut;
+        if (td->bass_mode == BASS_ACID_303) {
+            /* Screaming acid 303 cutoff sweep climbing across bar & fill */
+            int32_t sweep = 96 + ((s & 15) * 6) + (fill_bar ? 36 : 0) + (chorus_bar ? 20 : 0);
+            g_bgm.bass_cut = (sweep > 224) ? 224 : sweep;
+        } else if (td->bass_mode == BASS_REESE_DNB) {
+            g_bgm.bass_cut = (fill_bar || chorus_bar) ? 168 : 138;
+        } else {
+            g_bgm.bass_cut = (fill_bar || chorus_bar) ? 184 : 156;
         }
+    } else if (n_bass == BGM_REST) {
+        g_bgm.bass_env = (g_bgm.bass_env * 5) >> 3;
     }
 
-    if (drm & 1u) {
-        g_bgm.kick_ph = 0u;
-        g_bgm.kick_inc = td->kick_start_inc;
-        g_bgm.kick_env = td->kick_peak;
-        g_bgm.sidechain = (int32_t)td->sidechain_depth;
+    if (dm & DR_KICK) {
+        g_bgm.kick_ph    = 0u;
+        g_bgm.kick_inc   = td->kick_start_inc;
+        g_bgm.kick_env   = td->kick_peak;
+        g_bgm.kick_click = 2600; /* Hard punchy beater transient */
+        g_bgm.sidechain  = (int32_t)td->sidechain_depth;
     }
-    if (drm & 2u) {
-        g_bgm.hat_env = 1350;
-    } else if (drm & 8u) {
-        /* Open 909 hi-hat accent */
-        g_bgm.hat_env = 1950;
+    if (dm & DR_SNARE) {
+        g_bgm.snare_ph   = 0u;
+        g_bgm.snare_inc  = 0x03200000u; /* ~270 Hz snapping drum shell -> 150 Hz */
+        g_bgm.snare_body = 3100;
+        g_bgm.snare_env  = 2950;
+    } else if (dm & DR_GHOST) {
+        g_bgm.snare_ph   = 0u;
+        g_bgm.snare_inc  = 0x03A00000u;
+        g_bgm.snare_body = 1450;
+        g_bgm.snare_env  = 1600;
     }
-    if (drm & 4u) {
-        g_bgm.snare_env = 2750;
+    if (dm & DR_OH) {
+        g_bgm.hat_env = 2150;
+    } else if (dm & DR_CH) {
+        g_bgm.hat_env = 1280;
+    }
+    if (dm & DR_SCRATCH) {
+        /* Mix Master Mike vinyl scratch chop: rapid forward-back pitch gesture */
+        g_bgm.scratch_ph  = 0u;
+        g_bgm.scratch_inc = 0x05800000u;
+        g_bgm.scratch_env = 3200;
+        g_bgm.scratch_t   = 0;
     }
 
-    g_bgm.step = s + 1;
-    if (g_bgm.step >= BGM_LEN) {
-        g_bgm.step = 0;
-        g_bgm.loop_count++;
+    g_bgm.step = (g_bgm.step + 1) & (BGM_LEN - 1);
+    if (g_bgm.step == 0) {
+        ++g_bgm.loop_count;
     }
     g_bgm.step_samples_rem = td->step_samples;
 }
 
-/* Pure integer 2000s Electro synthesizer (zero floats, zero divisions) */
+/* Fast integer soft-saturation overdrive for gritty WipEout / SSX analog punch */
+static int32_t sat_drive(int32_t x, uint8_t amount) {
+    if (amount == 0u) return x;
+    x += (x * (int32_t)amount) >> 2;
+    if (x > 6400) {
+        x = 6400 + ((x - 6400) >> 2);
+        if (x > 11000) x = 11000;
+    } else if (x < -6400) {
+        x = -6400 + ((x + 6400) >> 2);
+        if (x < -11000) x = -11000;
+    }
+    return x;
+}
+
+/* Pure integer WipEout 2097 / SSX Tricky synth renderer (0 float, 0 division per sample) */
 static int32_t bgm_render_sample(void) {
     const bgm_track_def_t *td = &BGM_TRACKS[g_bgm.track];
     int32_t synth_bus = 0;
@@ -533,89 +613,111 @@ static int32_t bgm_render_sample(void) {
     }
     --g_bgm.step_samples_rem;
 
-    /* Update envelopes, filter sweeps, sidechain recovery, and kick pitch drop every 64 samples */
+    /* Control-rate envelope & pitch-drop update every 64 samples (~345 Hz) */
     if (++g_bgm.env_div >= 64) {
         g_bgm.env_div = 0;
-        g_bgm.lfo_phase = (g_bgm.lfo_phase + 1u) & 63u;
+        g_bgm.lfo_phase += 7u;
 
-        g_bgm.lead_env  = (g_bgm.lead_env  * td->lead_dec) >> 8;
-        g_bgm.arp_env   = (g_bgm.arp_env   * td->arp_dec)  >> 8;
-        g_bgm.bass_env  = (g_bgm.bass_env  * td->bass_dec) >> 8;
-        g_bgm.kick_env  = (g_bgm.kick_env  * 210) >> 8;
-        g_bgm.kick_inc -= g_bgm.kick_inc >> 4;
-        if (g_bgm.kick_inc < 0x00880000u) g_bgm.kick_inc = 0x00880000u; /* ~44 Hz sub floor */
-        g_bgm.sidechain = (g_bgm.sidechain * 224) >> 8;
-        g_bgm.snare_env = (g_bgm.snare_env * 176) >> 8;
-        g_bgm.hat_env   = (g_bgm.hat_env   * 156) >> 8;
+        g_bgm.lead_env = (g_bgm.lead_env * td->lead_dec) >> 8;
+        g_bgm.arp_env  = (g_bgm.arp_env  * td->arp_dec)  >> 8;
+        g_bgm.bass_env = (g_bgm.bass_env * td->bass_dec) >> 8;
 
-        if (g_bgm.bass_cut > 42) {
-            g_bgm.bass_cut = 38 + (((g_bgm.bass_cut - 38) * 234) >> 8);
+        if (g_bgm.lead_cut > 56) g_bgm.lead_cut -= 3;
+        if (g_bgm.bass_cut > 44) g_bgm.bass_cut -= (td->bass_mode == BASS_ACID_303) ? 4 : 2;
+
+        g_bgm.kick_env   = (g_bgm.kick_env   * 210) >> 8;
+        g_bgm.kick_click = (g_bgm.kick_click * 96)  >> 8;
+        if (g_bgm.kick_inc > 0x008C0000u) {
+            g_bgm.kick_inc = (g_bgm.kick_inc * 212u) >> 8;
         }
-        if (g_bgm.lead_cut > 64) {
-            g_bgm.lead_cut = 58 + (((g_bgm.lead_cut - 58) * 238) >> 8);
+        g_bgm.sidechain  = (g_bgm.sidechain  * 218) >> 8;
+
+        g_bgm.snare_env  = (g_bgm.snare_env  * 184) >> 8;
+        g_bgm.snare_body = (g_bgm.snare_body * 168) >> 8;
+        if (g_bgm.snare_inc > 0x01C00000u) {
+            g_bgm.snare_inc = (g_bgm.snare_inc * 234u) >> 8;
+        }
+        g_bgm.hat_env    = (g_bgm.hat_env    * 160) >> 8;
+
+        if (g_bgm.scratch_env > 12) {
+            ++g_bgm.scratch_t;
+            g_bgm.scratch_env = (g_bgm.scratch_env * 218) >> 8;
+            /* Iconic "wikka-wikka" zig-zag vinyl pitch bend */
+            if ((g_bgm.scratch_t & 7) < 4) {
+                g_bgm.scratch_inc += 0x01900000u;
+            } else if (g_bgm.scratch_inc > 0x02600000u) {
+                g_bgm.scratch_inc -= 0x01D00000u;
+            }
         }
     }
 
-    /* Ch 1: Signature Electro Lead */
+    /* Ch 1: High-Energy Lead (3-Voice Rave Chord Stab / FSOL FM Acid / Anthem Supersaw) */
     if (g_bgm.lead_env > 12) {
         int32_t raw;
         g_bgm.lead_ph += g_bgm.lead_inc;
-        if (td->lead_mode == LEAD_FM_PLUCK) {
-            /* 2-op metallic cyber FM pluck (ratio 2:1, index decays with lead_cut) */
-            uint32_t mod_idx = (g_bgm.lead_ph >> 23) & 255u;
-            int32_t  mod = (g_sin_lut[mod_idx] * (g_bgm.lead_cut >> 2)) >> 8;
-            uint32_t car_idx = ((g_bgm.lead_ph >> 24) + (uint32_t)mod) & 255u;
-            raw = (g_sin_lut[car_idx] * g_bgm.lead_env) >> 8;
-        } else if (td->lead_mode == LEAD_SUPERSAW) {
-            /* Dual detuned 2000s trance/house supersaw */
-            int32_t s1, s2;
-            g_bgm.lead_ph2 += g_bgm.lead_inc + (g_bgm.lead_inc >> 7);
+        if (td->lead_mode == LEAD_RAVE_STAB) {
+            /* 3-note stacked minor/5th warehouse rave chord: root + perfect 5th + detuned octave */
+            int32_t s1, s2, s3;
+            g_bgm.lead_ph2 += g_bgm.lead_inc + (g_bgm.lead_inc >> 1);          /* +7 semitones (5th) */
+            g_bgm.lead_ph3 += (g_bgm.lead_inc << 1) - (g_bgm.lead_inc >> 6);   /* detuned octave */
             s1 = (int32_t)(g_bgm.lead_ph  >> 24) - 128;
             s2 = (int32_t)(g_bgm.lead_ph2 >> 24) - 128;
-            raw = ((s1 + s2) * g_bgm.lead_env) >> 8;
+            s3 = (((g_bgm.lead_ph3 >> 24) & 255u) < 96u) ? 96 : -96;
+            raw = (((s1 + s2 + s3) * 85) >> 8);
+            raw = (raw * g_bgm.lead_env) >> 7;
+        } else if (td->lead_mode == LEAD_FM_ACID) {
+            /* Aggressive FSOL / WipEout 2097 FM-overdrive cyber lead */
+            int32_t mod_idx, car_idx, fm_s, saw_s;
+            g_bgm.lead_ph2 += (g_bgm.lead_inc << 1) + (g_bgm.lead_inc >> 2);
+            mod_idx = (g_sin_lut[g_bgm.lead_ph2 >> 24] * 3) >> 3;
+            car_idx = ((int32_t)(g_bgm.lead_ph >> 24) + mod_idx) & 255;
+            fm_s = g_sin_lut[car_idx];
+            saw_s = ((int32_t)(g_bgm.lead_ph >> 24) - 128) << 1;
+            raw = (((fm_s + saw_s) >> 1) * g_bgm.lead_env) >> 8;
         } else {
-            /* Wide PWM hoover/rave stab with LFO pulse-width modulation */
-            uint32_t pw = 76u + ((g_bgm.lfo_phase < 32u) ? (g_bgm.lfo_phase * 3u) : ((64u - g_bgm.lfo_phase) * 3u));
-            int32_t p1 = ((g_bgm.lead_ph >> 24) < pw) ? 128 : -128;
-            int32_t s2;
-            g_bgm.lead_ph2 += g_bgm.lead_inc - (g_bgm.lead_inc >> 7);
+            /* Wide detuned 2000s anthem supersaw (3 oscillators) */
+            int32_t s1, s2, s3;
+            g_bgm.lead_ph2 += g_bgm.lead_inc + (g_bgm.lead_inc >> 7);
+            g_bgm.lead_ph3 += g_bgm.lead_inc - (g_bgm.lead_inc >> 7);
+            s1 = (int32_t)(g_bgm.lead_ph  >> 24) - 128;
             s2 = (int32_t)(g_bgm.lead_ph2 >> 24) - 128;
-            raw = (((p1 + s2) >> 1) * g_bgm.lead_env) >> 7;
+            s3 = (int32_t)(g_bgm.lead_ph3 >> 24) - 128;
+            raw = (((s1 + s2 + s3) * 85) >> 8);
+            raw = (raw * g_bgm.lead_env) >> 7;
         }
         g_bgm.lead_lp += ((raw - g_bgm.lead_lp) * g_bgm.lead_cut) >> 8;
-        synth_bus += g_bgm.lead_lp;
+        synth_bus += sat_drive(g_bgm.lead_lp, (td->drive > 1u) ? 1u : 0u);
     }
 
-    /* Ch 2: Sparse High-Tech Sine/Pulse Arp Accent */
+    /* Ch 2: Driving 16th-Note Acid/Tech Pulse Arp */
     if (g_bgm.arp_env > 12) {
-        int32_t s;
+        int32_t p;
         g_bgm.arp_ph += g_bgm.arp_inc;
-        s = g_sin_lut[g_bgm.arp_ph >> 24];
-        synth_bus += (s * g_bgm.arp_env) >> 8;
+        p = (((g_bgm.arp_ph >> 24) & 255u) < 76u) ? 160 : -160;
+        synth_bus += (p * g_bgm.arp_env) >> 8;
     }
 
-    /* Ch 3: Electro Bass with resonant-feel 1-pole LPF */
+    /* Ch 3: Overdriven Electro-Funk / Acid 303 / Reese DnB Bass */
     if (g_bgm.bass_env > 12) {
         int32_t raw, fb, hp;
         g_bgm.bass_ph += g_bgm.bass_inc;
         if (td->bass_mode == BASS_ACID_303) {
-            /* Sawtooth through resonant sweeping LPF */
             int32_t saw = (int32_t)(g_bgm.bass_ph >> 24) - 128;
             raw = (saw * g_bgm.bass_env) >> 7;
         } else if (td->bass_mode == BASS_REESE_DNB) {
-            /* Dual detuned Reese sawtooth bass */
-            int32_t s1, s2;
+            int32_t s1, s2, sub;
             g_bgm.bass_ph2 += g_bgm.bass_inc + (g_bgm.bass_inc >> 6);
             s1 = (int32_t)(g_bgm.bass_ph  >> 24) - 128;
             s2 = (int32_t)(g_bgm.bass_ph2 >> 24) - 128;
-            raw = ((s1 + s2) * g_bgm.bass_env) >> 8;
+            sub = g_sin_lut[(g_bgm.bass_ph >> 25) & 255u] >> 1;
+            raw = (((s1 + s2 + sub) >> 1) * g_bgm.bass_env) >> 7;
         } else {
-            /* Sub-Funk: warm fundamental sine + snappy octave-up pulse */
+            /* Punchy saturated SSX octave slap-funk bass */
             int32_t sub = g_sin_lut[g_bgm.bass_ph >> 24];
-            int32_t bite = (((g_bgm.bass_ph >> 23) & 255u) < 96u) ? 96 : -96;
-            raw = (((sub * 3 + bite) >> 2) * g_bgm.bass_env) >> 8;
+            int32_t saw = ((int32_t)((g_bgm.bass_ph << 1) >> 24) - 128) << 1;
+            raw = (((sub * 2 + saw) >> 1) * g_bgm.bass_env) >> 8;
         }
-        /* Fast integer 2-state resonant LPF (adds classic 303 squelch when bass_res > 80) */
+        /* Resonant 2-state LPF + integer saturation drive */
         fb = (g_bgm.bass_bp * (int32_t)td->bass_res) >> 8;
         hp = raw - g_bgm.bass_lp - fb;
         g_bgm.bass_bp += (hp * g_bgm.bass_cut) >> 8;
@@ -624,33 +726,52 @@ static int32_t bgm_render_sample(void) {
         g_bgm.bass_lp += (g_bgm.bass_bp * g_bgm.bass_cut) >> 8;
         if (g_bgm.bass_lp > 16384) g_bgm.bass_lp = 16384;
         if (g_bgm.bass_lp < -16384) g_bgm.bass_lp = -16384;
-        synth_bus += g_bgm.bass_lp;
+        synth_bus += sat_drive(g_bgm.bass_lp, td->drive);
     }
 
-    /* Sidechain pump: kick cleanly ducks the synth bus so the 909 punches through! */
+    /* Sidechain pump: kick cleanly ducks the synth bus so the breakbeat SLAMS! */
     sc_gain = 256 - g_bgm.sidechain;
-    if (sc_gain < 96) sc_gain = 96;
+    if (sc_gain < 88) sc_gain = 88;
     synth_bus = (synth_bus * sc_gain) >> 8;
 
-    /* Ch 4a: Deep 909 Sine Pitch-Drop Kick */
+    /* Ch 4a: Slammed 909/Breakbeat Kick + Transient Click */
     if (g_bgm.kick_env > 12) {
+        int32_t k;
         g_bgm.kick_ph += g_bgm.kick_inc;
-        drum_bus += (g_sin_lut[g_bgm.kick_ph >> 24] * g_bgm.kick_env) >> 8;
+        k = (g_sin_lut[g_bgm.kick_ph >> 24] * g_bgm.kick_env) >> 8;
+        if (g_bgm.kick_click > 16) {
+            k += (g_bgm.kick_ph & 0x80000000u) ? g_bgm.kick_click : -g_bgm.kick_click;
+        }
+        drum_bus += sat_drive(k, 1u);
     }
 
-    /* Ch 4b: Crisp High-Pass Filtered LFSR Snare/Clap & Metallic Hi-Hat */
-    if (g_bgm.snare_env > 12 || g_bgm.hat_env > 12) {
+    /* Ch 4b: Cracking Breakbeat Snare Body (270->150 Hz) */
+    if (g_bgm.snare_body > 12) {
+        g_bgm.snare_ph += g_bgm.snare_inc;
+        drum_bus += (g_sin_lut[g_bgm.snare_ph >> 24] * g_bgm.snare_body) >> 8;
+    }
+
+    /* Ch 4c: Crisp Snare Wire, Metallic Hi-Hats & Mix Master Mike Vinyl Scratch Chop */
+    if (g_bgm.snare_env > 12 || g_bgm.hat_env > 12 || g_bgm.scratch_env > 12) {
         uint32_t bit = ((g_bgm.lfsr >> 0) ^ (g_bgm.lfsr >> 2) ^
                         (g_bgm.lfsr >> 3) ^ (g_bgm.lfsr >> 5)) & 1u;
         int32_t n = (g_bgm.lfsr & 1u) ? 1 : -1;
-        int32_t hp_n = n - g_bgm.prev_noise; /* -2, 0, or +2 crisp metallic HPF */
+        int32_t hp_n = n - g_bgm.prev_noise;
         g_bgm.prev_noise = n;
         g_bgm.lfsr = (g_bgm.lfsr >> 1) | (bit << 15);
         if (g_bgm.snare_env > 12) {
-            drum_bus += (n * g_bgm.snare_env) + ((hp_n * g_bgm.snare_env) >> 2);
+            drum_bus += (n * g_bgm.snare_env) + ((hp_n * g_bgm.snare_env) >> 1);
         }
         if (g_bgm.hat_env > 12) {
             drum_bus += (hp_n * g_bgm.hat_env) >> 1;
+        }
+        if (g_bgm.scratch_env > 12) {
+            int32_t sc_saw, sc_gate;
+            g_bgm.scratch_ph += g_bgm.scratch_inc;
+            sc_saw = (int32_t)(g_bgm.scratch_ph >> 24) - 128;
+            /* Rapid crossfader chop gate ("chicka-wikka!") */
+            sc_gate = ((g_bgm.scratch_t & 3) == 3) ? 64 : 256;
+            drum_bus += ((((sc_saw * 3 + hp_n * 32) * g_bgm.scratch_env) >> 9) * sc_gate) >> 8;
         }
     }
 
@@ -671,7 +792,7 @@ static float osc_sine(float phase) {
     return sinf(phase * DCG_TAU);
 }
 
-/* Crisp cyber-electro SFX level (10500 peak vs 14000 BGM so SFX stay punchy without drowning music!) */
+/* Crisp cyber-electro SFX level (10200 peak vs ~15500 high-octane BGM so music stays front & punchy) */
 static void build_sfx(dcg_sfx_id_t id, float dur_sec,
                       void (*gen)(float t, float norm_t, float *phase, uint32_t *lfsr, float *out)) {
     int len = (int)(dur_sec * (float)DCG_AUDIO_SAMPLE_RATE);
@@ -696,7 +817,7 @@ static void build_sfx(dcg_sfx_id_t id, float dur_sec,
             sample *= (float)(len - i) / 128.0f;
         }
         sample = dcg_clampf(sample, -1.0f, 1.0f);
-        buf[i] = (int16_t)(sample * 10500.0f);
+        buf[i] = (int16_t)(sample * 10200.0f);
     }
 
     g_sfx[id].samples = buf;
@@ -711,29 +832,28 @@ static uint32_t step_noise(uint32_t *lfsr) {
 
 static void gen_menu_move(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
-    /* Crisp futuristic UI tick */
-    *ph += (880.0f + 420.0f * nt) / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = osc_sine(*ph) * expf(-nt * 7.0f) * 0.52f;
+    *ph += (960.0f + 480.0f * nt) / (float)DCG_AUDIO_SAMPLE_RATE;
+    *out = osc_sine(*ph) * expf(-nt * 7.5f) * 0.50f;
 }
 
 static void gen_menu_confirm(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     float freq = (nt < 0.42f) ? 659.25f : 987.77f;
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.7f + osc_triangle(*ph * 2.0f) * 0.3f) * expf(-nt * 4.5f) * 0.55f;
+    *out = (osc_sine(*ph) * 0.7f + osc_triangle(*ph * 2.0f) * 0.3f) * expf(-nt * 4.5f) * 0.54f;
 }
 
 static void gen_countdown_tick(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     *ph += 660.0f / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.75f + osc_triangle(*ph * 2.0f) * 0.25f) * expf(-nt * 6.0f) * 0.60f;
+    *out = (osc_sine(*ph) * 0.75f + osc_triangle(*ph * 2.0f) * 0.25f) * expf(-nt * 6.0f) * 0.58f;
 }
 
 static void gen_countdown_go(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     float freq = (nt < 0.28f) ? 880.0f : 1318.5f;
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.65f + osc_triangle(*ph) * 0.35f) * (1.0f - nt * 0.75f) * 0.68f;
+    *out = (osc_sine(*ph) * 0.65f + osc_triangle(*ph) * 0.35f) * (1.0f - nt * 0.75f) * 0.65f;
 }
 
 static void gen_hit_bump(float t, float nt, float *ph, uint32_t *l, float *out) {
@@ -741,22 +861,21 @@ static void gen_hit_bump(float t, float nt, float *ph, uint32_t *l, float *out) 
     float freq = 210.0f * expf(-nt * 2.8f) + 55.0f;
     float n = ((float)(step_noise(l) & 255u) / 128.0f) - 1.0f;
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.78f + n * 0.22f) * expf(-nt * 7.0f) * 0.72f;
+    *out = (osc_sine(*ph) * 0.78f + n * 0.22f) * expf(-nt * 7.0f) * 0.70f;
 }
 
 static void gen_dash(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t;
-    /* Sleek AG-craft turbo whoosh */
     float n = ((float)(step_noise(l) & 255u) / 128.0f) - 1.0f;
-    *ph += (380.0f + 780.0f * nt) / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.55f + n * 0.30f) * expf(-nt * 4.5f) * 0.55f;
+    *ph += (420.0f + 860.0f * nt) / (float)DCG_AUDIO_SAMPLE_RATE;
+    *out = (osc_sine(*ph) * 0.55f + n * 0.30f) * expf(-nt * 4.5f) * 0.54f;
 }
 
 static void gen_pickup(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     float freq = (nt < 0.35f) ? 880.0f : ((nt < 0.70f) ? 1174.66f : 1567.98f);
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = osc_sine(*ph) * (1.0f - nt * 0.65f) * 0.58f;
+    *out = osc_sine(*ph) * (1.0f - nt * 0.65f) * 0.56f;
 }
 
 static void gen_fall_out(float t, float nt, float *ph, uint32_t *l, float *out) {
@@ -764,7 +883,7 @@ static void gen_fall_out(float t, float nt, float *ph, uint32_t *l, float *out) 
     float freq = 520.0f * powf(0.16f, nt);
     float n = ((float)(step_noise(l) & 255u) / 128.0f) - 1.0f;
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.75f + n * 0.20f * nt) * (1.0f - nt * 0.6f) * 0.68f;
+    *out = (osc_sine(*ph) * 0.75f + n * 0.20f * nt) * (1.0f - nt * 0.6f) * 0.66f;
 }
 
 static void gen_win_fanfare(float t, float nt, float *ph, uint32_t *l, float *out) {
@@ -775,20 +894,20 @@ static void gen_win_fanfare(float t, float nt, float *ph, uint32_t *l, float *ou
     if (idx > 3) idx = 3;
     local = nt * 4.0f - (float)idx;
     *ph += notes[idx] / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.6f + osc_triangle(*ph) * 0.4f) * (1.0f - local * 0.4f) * 0.62f;
+    *out = (osc_sine(*ph) * 0.6f + osc_triangle(*ph) * 0.4f) * (1.0f - local * 0.4f) * 0.60f;
 }
 
 static void gen_laser_duel(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     float freq = 1650.0f * expf(-nt * 3.8f) + 220.0f;
     *ph += freq / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_sine(*ph) * 0.6f + osc_square(*ph) * 0.4f) * expf(-nt * 4.0f) * 0.55f;
+    *out = (osc_sine(*ph) * 0.6f + osc_square(*ph) * 0.4f) * expf(-nt * 4.0f) * 0.54f;
 }
 
 static void gen_buzzer_fail(float t, float nt, float *ph, uint32_t *l, float *out) {
     (void)t; (void)l;
     *ph += 125.0f / (float)DCG_AUDIO_SAMPLE_RATE;
-    *out = (osc_triangle(*ph) * 0.65f + osc_square(*ph * 1.05f) * 0.35f) * (1.0f - nt * 0.5f) * 0.55f;
+    *out = (osc_triangle(*ph) * 0.65f + osc_square(*ph * 1.05f) * 0.35f) * (1.0f - nt * 0.5f) * 0.54f;
 }
 
 bool audio_synth_init(void) {
@@ -848,7 +967,7 @@ void audio_mixer_play(dcg_sfx_id_t id, float volume, float pitch) {
         return;
     }
 
-    /* Route 10 distinct 2000s Electro tracks via pitch bands on natural flow SFX */
+    /* Route 10 high-energy WipEout / SSX tracks via pitch bands on natural flow SFX */
     if (id == SFX_COUNTDOWN_GO && pitch >= 0.95f && pitch <= 1.05f) {
         bgm_track_id_t target = (pitch < 0.97f) ? BGM_TRACK_VOLCANO_BRAWL
                               : (pitch < 0.99f) ? BGM_TRACK_RABBIDS_FUNK
@@ -873,18 +992,15 @@ void audio_mixer_play(dcg_sfx_id_t id, float volume, float pitch) {
         }
     }
 
-    /* Silent BGM cue: don't consume an SFX voice slot */
     if (volume <= 0.001f) {
         return;
     }
 
-    /* Anti-spam gate: prevent 8 bots from stacking identical SFX within ~60 ms */
     if (!is_flow_cue && g_sfx_cooldown[id] > 0) {
         return;
     }
     g_sfx_cooldown[id] = DCG_SFX_COOLDOWN_SMP;
 
-    /* Cap active SFX polyphony to 4 crisp voices so SFX never muddy the Electro BGM */
     for (i = 0; i < DCG_ACTIVE_SFX_CAP; ++i) {
         if (!g_voices[i].active) {
             slot = i;
@@ -907,7 +1023,7 @@ void audio_mixer_play(dcg_sfx_id_t id, float volume, float pitch) {
     }
 }
 
-/* Pure integer Q16.16/Q8 audio mixer + 2000s Electro synth (zero float ops, zero divisions) */
+/* Pure integer Q16.16/Q8 audio mixer + WipEout/SSX breakbeat synth (zero float, zero division) */
 void audio_mixer_render(int16_t *out_mono, int frame_count) {
     int i, v;
     int active_cnt = 0;
@@ -918,7 +1034,6 @@ void audio_mixer_render(int16_t *out_mono, int frame_count) {
         return;
     }
 
-    /* Tick per-SFX cooldowns once per buffer */
     for (i = 0; i < SFX_COUNT; ++i) {
         if (g_sfx_cooldown[i] > 0) {
             g_sfx_cooldown[i] -= frame_count;
