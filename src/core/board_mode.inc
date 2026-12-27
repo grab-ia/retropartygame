@@ -1229,19 +1229,19 @@ static void board_render(const dcg_game_t *game) {
     mat4_t m;
     char buf[96];
 
-    r3d_color_t clear_c  = (m_id == 0) ? r3d_rgb(6, 18, 28)
-                         : (m_id == 1) ? r3d_rgb(18, 7, 10)
-                                       : r3d_rgb(5, 7, 14);
-    r3d_color_t dome_c   = (m_id == 0) ? r3d_rgb(120, 224, 255)
-                         : (m_id == 1) ? r3d_rgb(255, 110, 74)
-                                       : r3d_rgb(172, 196, 255);
-    r3d_color_t sea_c    = (m_id == 0) ? r3d_rgb(12, 54, 88)
-                         : (m_id == 1) ? r3d_rgb(168, 42, 16)
-                                       : r3d_rgb(10, 14, 24);
-    r3d_color_t island_c = (m_id == 0) ? r3d_rgb(38, 92, 98)
-                         : (m_id == 1) ? r3d_rgb(48, 38, 44)
-                                       : r3d_rgb(46, 56, 78);
-    r3d_tex_t sea_tex    = (m_id == 0) ? a->tex_grid
+    r3d_color_t clear_c  = (m_id == 0) ? r3d_rgb(24, 92, 146)
+                         : (m_id == 1) ? r3d_rgb(42, 18, 14)
+                                       : r3d_rgb(16, 26, 48);
+    r3d_color_t dome_c   = (m_id == 0) ? r3d_rgb(214, 244, 255)
+                         : (m_id == 1) ? r3d_rgb(255, 168, 108)
+                                       : r3d_rgb(192, 220, 255);
+    r3d_color_t sea_c    = (m_id == 0) ? r3d_rgb(0, 128, 186)
+                         : (m_id == 1) ? r3d_rgb(218, 66, 12)
+                                       : r3d_rgb(20, 32, 56);
+    r3d_color_t island_c = (m_id == 0) ? r3d_rgb(228, 236, 238)
+                         : (m_id == 1) ? r3d_rgb(122, 114, 118)
+                                       : r3d_rgb(206, 218, 234);
+    r3d_tex_t sea_tex    = (m_id == 0) ? a->tex_ice
                          : (m_id == 1) ? a->tex_hazard
                                        : a->tex_grid;
     r3d_tex_t island_tex = (m_id == 2) ? a->tex_metal : a->tex_stone;
@@ -1256,12 +1256,12 @@ static void board_render(const dcg_game_t *game) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.40f));
-    light.diffuse = (m_id == 1) ? r3d_rgb(255, 220, 192)
-                  : (m_id == 2) ? r3d_rgb(220, 244, 255)
-                                : r3d_rgb(232, 248, 255);
-    light.ambient = (m_id == 1) ? r3d_rgb(76, 48, 52)
-                  : (m_id == 2) ? r3d_rgb(56, 68, 96)
-                                : r3d_rgb(56, 76, 94);
+    light.diffuse = (m_id == 1) ? r3d_rgb(255, 226, 198)
+                  : (m_id == 2) ? r3d_rgb(236, 246, 255)
+                                : r3d_rgb(252, 250, 244);
+    light.ambient = (m_id == 1) ? r3d_rgb(104, 72, 68)
+                  : (m_id == 2) ? r3d_rgb(88, 102, 128)
+                                : r3d_rgb(102, 118, 134);
     r3d_set_light(&light);
 
     /* Sky dome */
@@ -1393,59 +1393,59 @@ static void board_render(const dcg_game_t *game) {
         }
     }
 
-    /* tDR / Cyberpunk 2077 Board HUD */
+    /* tDR / DONTFOLLOWTHIS.LINK Board Mode Briefing & HUD */
     r3d_begin_2d();
     if (s_board.phase == BP_BRIEFING) {
-        static const struct { const char *lbl; r3d_color_t c; } leg[6] = {
-            { "+3",     {   0, 212, 255, 255 } },
-            { "-3",     { 255,  24,  88, 255 } },
-            { "+6",     { 252, 238,  10, 255 } },
-            { "TURBO",  {  56, 255, 108, 255 } },
-            { "? EVT",  { 212,  56, 255, 255 } },
-            { "-5",     { 112,  76, 128, 255 } }
+        static const r3d_color_t b_cols[3] = {
+            {   0, 114, 168, 255 }, /* 01 NEO-PALM BAY (Cyan) */
+            { 217,  67,   0, 255 }, /* 02 FORGE REACTOR (Vermilion) */
+            {  13, 114,  97, 255 }  /* 03 ORBITAL GRID (Teal) */
         };
-        r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(3, 5, 10, 165));
-        draw_panel_framed(40.0f, 36.0f, 560.0f, 406.0f, TDR_BG, TDR_YELLOW);
+        static const tdr_emblem_t b_embs[3] = {
+            TDR_EMB_HEX_CHEVRON, TDR_EMB_SLASH_BOLT, TDR_EMB_STAR
+        };
+        static const char *b_tags[3] = { "COAST", "FORGE", "ORBIT" };
+        static const char *b_l1[3]   = { "NEO-PALM", "FORGE", "ORBITAL" };
+        static const char *b_l2[3]   = { "BAY", "REACTOR", "GRID" };
+        static const char *b_bpm[3]  = { "BREAKBEAT 140 BPM", "ACID RAVE 148 BPM", "TRANCE 154 BPM" };
 
-        r3d_draw_text_centered_2d(320.0f, 52.0f, 2.0f, TDR_YELLOW, "SECTEUR // CHOIX DU PLATEAU");
+        r3d_draw_rect_2d(0.0f, 0.0f, 640.0f, 480.0f, r3d_rgba(8, 10, 14, 210));
+        snprintf(buf, sizeof(buf), "MODE PLATEAU // %d TOURS // %d PILOTES // 2 CARREFOURS",
+                 s_board.total_turns, n);
+        tdr_draw_top_chrome(game->global_time, "CHOIX SECTEUR", buf, "03 PLATEAUX", NULL);
 
-        /* Live board selector strip (< NEO-PALM BAY >) */
-        r3d_draw_rect_2d(96.0f, 88.0f, 448.0f, 36.0f, TDR_CYAN);
-        r3d_draw_rect_2d(96.0f, 88.0f, 10.0f, 36.0f, TDR_YELLOW);
-        snprintf(buf, sizeof(buf), "<  %s (%d/%d)  >",
-                 board_map_name(s_board.map_id), s_board.map_id + 1, BOARD_COUNT);
-        r3d_draw_text_centered_2d(320.0f, 100.0f, 1.4f, R3D_COLOR_BLACK, buf);
-
-        snprintf(buf, sizeof(buf), "%d TOURS  //  %d PILOTES  //  2 CARREFOURS", s_board.total_turns, n);
-        r3d_draw_text_centered_2d(320.0f, 134.0f, 1.05f, TDR_CYAN, buf);
-
-        r3d_draw_rect_2d(64.0f, 154.0f, 512.0f, 112.0f, TDR_BG_SUB);
-        r3d_draw_rect_2d(64.0f, 154.0f, 6.0f, 112.0f, TDR_YELLOW);
-        draw_ui_star_icon(80.0f, 165.0f, 20.0f);
-        r3d_draw_text_2d(108.0f, 169.0f, 1.2f, TDR_YELLOW, "CAPTUREZ LE PLUS D'ETOILES !");
-        r3d_draw_text_2d(84.0f, 196.0f, 1.1f, R3D_COLOR_WHITE, "1. LANCEZ LE DE 3D (1 A 10) & CHOISISSEZ VOTRE ROUTE");
-        r3d_draw_text_2d(84.0f, 218.0f, 1.1f, R3D_COLOR_WHITE, "2. ETOILE D'OR = 15 PIECES");
-        draw_ui_coin_icon(360.0f, 218.0f, 14.0f);
-        r3d_draw_text_2d(84.0f, 240.0f, 1.1f, R3D_COLOR_WHITE, "3. MINI-JEU EN FIN DE TOUR (+10 A +1)");
-        draw_ui_coin_icon(456.0f, 240.0f, 14.0f);
-
-        /* Legend of the 6 board space types */
-        for (i = 0; i < 6; ++i) {
-            float lx = 64.0f + (float)i * 86.0f;
-            r3d_draw_rect_2d(lx, 280.0f, 80.0f, 48.0f, TDR_BG_SUB);
-            r3d_draw_rect_outline_2d(lx, 280.0f, 80.0f, 48.0f, 1.0f, leg[i].c);
-            r3d_draw_rect_2d(lx + 28.0f, 287.0f, 24.0f, 16.0f, leg[i].c);
-            r3d_draw_text_centered_2d(lx + 40.0f, 310.0f, 1.0f, R3D_COLOR_WHITE, leg[i].lbl);
+        /* 3 Tall Vertical Color-Block Board Posters (exact DFTL card language) */
+        for (i = 0; i < 3; ++i) {
+            char id_s[8];
+            snprintf(id_s, sizeof(id_s), "0%d", i + 1);
+            tdr_draw_poster_card(16.0f + (float)i * 206.0f, 68.0f, 196.0f, 274.0f,
+                                 b_cols[i], (s_board.map_id == i),
+                                 id_s, b_tags[i], b_embs[i],
+                                 b_l1[i], b_l2[i], b_bpm[i]);
         }
 
-        if (((int)(game->global_time * 2.5f) & 1) == 0) {
-            r3d_draw_rect_2d(140.0f, 348.0f, 360.0f, 36.0f, TDR_YELLOW);
-            r3d_draw_rect_2d(140.0f, 348.0f, 10.0f, 36.0f, TDR_MAGENTA);
-            r3d_draw_text_centered_2d(324.0f, 360.0f, 1.4f, R3D_COLOR_BLACK,
-                                      "[A] / ENTREE :: COMMENCER !");
+        /* Compact Swiss Rules + Launch Bar (y=350..448) */
+        r3d_draw_rect_2d(16.0f, 350.0f, 360.0f, 96.0f, TDR_PAPER);
+        r3d_draw_rect_2d(16.0f, 350.0f, 8.0f, 96.0f, b_cols[s_board.map_id]);
+        draw_ui_star_icon(32.0f, 358.0f, 16.0f);
+        r3d_draw_text_2d(54.0f, 361.0f, 0.92f, TDR_INK, "ETOILE = 15 PIECES // PLUS D'ETOILES");
+        r3d_draw_text_2d(32.0f, 384.0f, 0.90f, r3d_rgb(44, 52, 64), "DE 3D (1-10) + 2 CARREFOURS + 6 CASES");
+        r3d_draw_text_2d(32.0f, 404.0f, 0.90f, r3d_rgb(44, 52, 64), "MINI-JEU EN FIN DE TOUR (+10 A +1)");
+        r3d_draw_text_2d(32.0f, 424.0f, 0.85f, TDR_CARD_ORG, "GAUCHE/DROITE: CHANGER DE PLATEAU");
+
+        if (((int)(game->global_time * 2.8f) & 1) == 0) {
+            r3d_draw_rect_2d(386.0f, 350.0f, 238.0f, 96.0f, TDR_YELLOW);
+            r3d_draw_rect_2d(386.0f, 350.0f, 10.0f, 96.0f, TDR_CARD_ORG);
+            r3d_draw_text_centered_2d(510.0f, 382.0f, 1.45f, TDR_INK, "[A] LANCER");
+            r3d_draw_text_centered_2d(510.0f, 408.0f, 0.90f, TDR_INK, "ENTREE / START >>>");
+        } else {
+            r3d_draw_rect_2d(386.0f, 350.0f, 238.0f, 96.0f, TDR_CARD_ORG);
+            r3d_draw_rect_2d(386.0f, 350.0f, 10.0f, 96.0f, TDR_YELLOW);
+            r3d_draw_text_centered_2d(510.0f, 382.0f, 1.45f, TDR_PAPER, "[A] LANCER");
+            r3d_draw_text_centered_2d(510.0f, 408.0f, 0.90f, TDR_YELLOW, "ENTREE / START >>>");
         }
-        r3d_draw_text_centered_2d(320.0f, 400.0f, 1.0f, TDR_MUTED,
-                                  "GAUCHE/DROITE: SECTEUR  //  [B]: MENU");
+
+        tdr_draw_footer_bar("GAUCHE/DROITE: PLATEAU   //   [A] COMMENCER   //   [B] MENU PRINCIPAL");
         render_hud_debug(game);
         r3d_end_2d();
         return;

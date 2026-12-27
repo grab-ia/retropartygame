@@ -337,7 +337,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     int i, seg;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(5, 8, 16));
+    r3d_begin_frame(r3d_rgb(22, 68, 122));
 
     cam.pos = vec3_make(0.0f, 6.6f, st->cam_z);
     cam.target = vec3_make(0.0f, 1.0f, focus_z - 12.0f);
@@ -348,8 +348,8 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.85f, 0.45f));
-    light.diffuse = r3d_rgb(230, 242, 255);
-    light.ambient = r3d_rgb(72, 82, 108);
+    light.diffuse = r3d_rgb(252, 250, 244);
+    light.ambient = r3d_rgb(104, 122, 146);
     r3d_set_light(&light);
 
     /* Tracking night-city cyber sky dome */

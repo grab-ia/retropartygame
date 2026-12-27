@@ -247,7 +247,7 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(5, 8, 18));
+    r3d_begin_frame(r3d_rgb(22, 42, 78));
     cam.pos = vec3_make(0.0f, 16.5f, 16.8f);
     cam.target = vec3_make(0.0f, 0.4f, 0.4f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -257,8 +257,8 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.92f, 0.35f));
-    light.diffuse = r3d_rgb(232, 242, 255);
-    light.ambient = r3d_rgb(72, 84, 108);
+    light.diffuse = r3d_rgb(252, 248, 240);
+    light.ambient = r3d_rgb(104, 116, 138);
     r3d_set_light(&light);
 
     if (a->mesh_dome.vertex_count > 0) {

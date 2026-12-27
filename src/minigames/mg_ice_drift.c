@@ -514,7 +514,7 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
     const r3d_assets_t *a = r3d_assets_get();
     if (!s || !a->initialized) return;
 
-    r3d_begin_frame(r3d_rgb(5, 10, 22));
+    r3d_begin_frame(r3d_rgb(24, 82, 142));
 
     r3d_camera_t cam;
     cam.pos = vec3_make(0.0f, 13.8f, 15.2f);
@@ -527,8 +527,8 @@ static void id_render(const dcg_minigame_ctx_t *ctx) {
 
     r3d_light_t light;
     light.dir = vec3_norm(vec3_make(-0.4f, 0.9f, 0.5f));
-    light.diffuse = r3d_rgb(230, 248, 255);
-    light.ambient = r3d_rgb(64, 88, 118);
+    light.diffuse = r3d_rgb(246, 252, 255);
+    light.ambient = r3d_rgb(108, 134, 158);
     r3d_set_light(&light);
 
     /* Night-city cryo sky dome */

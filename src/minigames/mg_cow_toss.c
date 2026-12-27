@@ -555,7 +555,7 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(6, 10, 20));
+    r3d_begin_frame(r3d_rgb(26, 86, 146));
     cam.pos = vec3_make(0.0f, 15.5f, 23.5f);
     cam.target = vec3_make(0.0f, 1.5f, -6.0f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -565,8 +565,8 @@ static void ct_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.35f));
-    light.diffuse = r3d_rgb(236, 244, 255);
-    light.ambient = r3d_rgb(72, 86, 110);
+    light.diffuse = r3d_rgb(252, 250, 242);
+    light.ambient = r3d_rgb(108, 124, 144);
     r3d_set_light(&light);
 
     /* Night-city sky dome */
