@@ -327,7 +327,7 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(18, 28, 62));
+    r3d_begin_frame(r3d_rgb(6, 9, 18));
     cam.pos = vec3_make(0.0f, 17.0f, 17.0f);
     cam.target = vec3_make(0.0f, 0.6f, 0.5f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -337,94 +337,78 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.90f, 0.40f));
-    light.diffuse = r3d_rgb(255, 242, 205);
-    light.ambient = r3d_rgb(72, 74, 108);
+    light.diffuse = r3d_rgb(236, 242, 255);
+    light.ambient = r3d_rgb(72, 82, 108);
     r3d_set_light(&light);
 
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.03f, 0.0f),
                      vec3_make(30.0f, 22.0f, 30.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(68, 92, 168), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Treasure arena floor (radius=CF_ARENA_R, top flush at y=0.00) + glowing golden rim */
+    /* Dark carbon cyber-vault floor (radius=CF_ARENA_R, top flush at y=0.00) + Cyber Yellow rim */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CF_ARENA_R, 0.45f, CF_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(86, 104, 146), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(108, 122, 148), a->tex_stone, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CF_ARENA_R * 1.01f, 1.0f, CF_ARENA_R * 1.01f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 212, 62, 215), R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(252, 238, 10), a->tex_hazard,
+                  R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* Detailed Central Treasure Chest (wood base + arched gold lid + lock clasp) */
+    /* Central Cyber-Vault Chest (carbon titanium + Cyber Yellow trim + pulsing shockwave) */
     {
         float sc = 1.0f + st->chest_pulse * 0.25f;
         float ry = ctx->elapsed_time * 0.75f;
         float fx = sinf(ry), fz = cosf(ry);
-        /* Ground pedestal glow */
-        m = mat4_trs(vec3_make(0.0f, 0.05f, 0.0f), vec3_make(0.0f, ry, 0.0f),
-                     vec3_make(1.75f * sc, 1.0f, 1.75f * sc));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 220, 72, 180), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         if (st->chest_pulse > 0.05f) {
             float ep = 1.0f - st->chest_pulse;
             float er = dcg_lerpf(1.7f, 4.4f, ep);
             uint8_t ea = (uint8_t)(210.0f * st->chest_pulse);
             m = mat4_trs(vec3_make(0.0f, 0.14f, 0.0f), vec3_make(0.0f, -ry * 1.5f, 0.0f),
                          vec3_make(er, 1.0f, er));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 72, ea), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, ea), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
-        /* Dark wood chest base */
+        /* Titanium vault base */
         m = mat4_trs(vec3_make(0.0f, 0.54f * sc, 0.0f), vec3_make(0.0f, ry, 0.0f),
                      vec3_make(1.92f * sc, 1.08f * sc, 1.38f * sc));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(122, 72, 34), a->tex_stone, R3D_FLAG_NONE);
-        /* Gold rim band */
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(66, 76, 98), a->tex_metal, R3D_FLAG_NONE);
+        /* Cyber Yellow security band */
         m = mat4_trs(vec3_make(0.0f, 1.08f * sc, 0.0f), vec3_make(0.0f, ry, 0.0f),
                      vec3_make(2.00f * sc, 0.14f * sc, 1.46f * sc));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_metal, R3D_FLAG_SPECULAR);
-        /* Arched gold-trimmed lid */
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_SPECULAR);
+        /* Arched vault lid */
         m = mat4_trs(vec3_make(0.0f, 1.16f * sc, 0.0f), vec3_make(0.0f, ry, DCG_PI * 0.5f),
                      vec3_make(0.68f * sc, 0.96f * sc, 0.72f * sc));
-        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(148, 88, 38), a->tex_metal, R3D_FLAG_SPECULAR);
-        /* Golden front lock clasp */
+        r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(84, 96, 122), a->tex_metal, R3D_FLAG_SPECULAR);
+        /* Cyan holo-lock clasp */
         m = mat4_trs(vec3_make(fx * 0.74f * sc, 1.04f * sc, fz * 0.74f * sc),
                      vec3_make(0.0f, ry, 0.0f),
                      vec3_make(0.32f * sc, 0.36f * sc, 0.16f * sc));
-        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 224, 68), a->tex_metal, R3D_FLAG_SPECULAR);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* Flying & bouncing Coins / Rubies / Bombs with drop shadows */
+    /* Flying & bouncing Cyber Coins / Magenta Rubies / Mines (no 24x shadow overdraw) */
     for (i = 0; i < CF_MAX_LOOT; ++i) {
         const cf_loot_t *l = &st->loot[i];
-        float sh_sc;
         if (!l->active) continue;
         if (l->life < 1.0f && (((int)(ctx->elapsed_time * 16.0f) + i) & 1)) continue;
-        sh_sc = dcg_clampf(1.0f - l->pos.y * 0.12f, 0.35f, 1.0f);
-        m = mat4_trs(vec3_make(l->pos.x, 0.025f, l->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.42f * sh_sc, 1.0f, 0.42f * sh_sc));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(12, 16, 36, 125), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
         if (l->kind == CF_LOOT_COIN) {
             m = mat4_trs(l->pos, vec3_make(DCG_PI * 0.5f, ctx->elapsed_time * 4.5f + (float)i, 0.0f),
-                         vec3_make(0.36f, 0.09f, 0.36f));
-            r3d_draw_mesh(&a->mesh_cylinder, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_SPECULAR);
+                         vec3_make(0.38f, 0.09f, 0.38f));
+            r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_SPECULAR);
         } else if (l->kind == CF_LOOT_RUBY) {
             m = mat4_trs(l->pos, vec3_make(0.0f, ctx->elapsed_time * 5.0f, 0.0f),
-                         vec3_make(0.42f, 0.42f, 0.42f));
-            r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(255, 64, 142), R3D_TEX_NONE, R3D_FLAG_UNLIT);
-            m = mat4_trs(vec3_make(l->pos.x, l->pos.y, l->pos.z),
-                         vec3_make(DCG_PI * 0.35f, ctx->elapsed_time * 4.0f, 0.0f),
-                         vec3_make(0.62f, 1.0f, 0.62f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 72, 180, 185), R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+                         vec3_make(0.46f, 0.46f, 0.46f));
+            r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         } else {
             m = mat4_trs(l->pos, vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.45f, 0.45f, 0.45f));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(44, 38, 48), R3D_TEX_NONE, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(38, 36, 48), R3D_TEX_NONE, R3D_FLAG_NONE);
             m = mat4_trs(vec3_make(l->pos.x, l->pos.y + 0.45f, l->pos.z),
                          vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.14f, 0.14f, 0.14f));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 84, 38), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         }
     }
 
@@ -440,18 +424,20 @@ static void cf_render(const dcg_minigame_ctx_t *ctx) {
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 36.0f, r3d_rgba(10, 14, 36, 215));
-    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, R3D_COLOR_GOLD);
-    snprintf(buf, sizeof(buf), "PLUIE DE PIECES   %02d SEC", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, R3D_COLOR_GOLD, buf);
+    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(155.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(252, 238, 10));
+    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "PLUIE PIECES // %02d SEC", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 36, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         snprintf(buf, sizeof(buf), "%s %3d P", ctx->players[i].name, (int)st->p[i].coins);
-        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+        r3d_draw_text_2d(x + 8.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
     }
     r3d_end_2d();
 }
@@ -462,7 +448,7 @@ const dcg_minigame_t MG_COIN_FRENZY = {
     "RAMASSEZ PIECES ET RUBIS ! EVITEZ LES BOMBES !",
     "STICK: COURIR  |  A/B: DASH",
     35.0f,
-    { 255, 208, 48, 255 },
+    { 252, 238, 10, 255 },
     cf_init,
     cf_update,
     cf_render,

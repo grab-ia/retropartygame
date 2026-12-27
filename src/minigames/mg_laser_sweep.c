@@ -578,19 +578,15 @@ static void ls_render_beam(const r3d_assets_t *assets, const ls_beam_t *bm,
                   R3D_FLAG_UNLIT | (preview ? (R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE) : R3D_FLAG_NONE));
 
     if (!preview) {
-        /* Translucent outer energy sheath + glowing emitter tip + additive flare */
+        /* Translucent outer energy sheath + crisp emitter tip */
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, center_z),
-                                   mat4_scale(0.32f, 0.32f, len)));
+                                   mat4_scale(0.30f, 0.30f, len)));
         r3d_draw_mesh(&assets->mesh_cube, &m, glow_col, R3D_TEX_NONE,
                       R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, LS_ARENA_R + 0.05f),
-                                   mat4_scale(0.34f, 0.34f, 0.34f)));
+                                   mat4_scale(0.36f, 0.36f, 0.36f)));
         r3d_draw_mesh(&assets->mesh_sphere, &m, core_col, R3D_TEX_NONE, R3D_FLAG_UNLIT);
-        m = mat4_mul(rot, mat4_mul(mat4_translate(0.0f, LS_BEAM_Y, LS_ARENA_R + 0.05f),
-                                   mat4_scale(0.68f, 0.68f, 0.68f)));
-        r3d_draw_mesh(&assets->mesh_sphere, &m, r3d_rgba(core_col.r, core_col.g, core_col.b, 130),
-                      R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 }
 
@@ -611,42 +607,42 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
     cam.zfar = 90.0f;
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.9f, 0.45f));
-    light.diffuse = r3d_rgb(245, 240, 255);
-    light.ambient = r3d_rgb(70, 75, 110);
+    light.diffuse = r3d_rgb(236, 240, 255);
+    light.ambient = r3d_rgb(68, 76, 102);
 
-    r3d_begin_frame(r3d_rgb(12, 16, 36));
+    r3d_begin_frame(r3d_rgb(6, 8, 16));
     r3d_set_camera(&cam);
     r3d_set_light(&light);
 
-    /* Sky dome backdrop */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
     r3d_draw_mesh(&assets->mesh_dome, &m, R3D_COLOR_WHITE, assets->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Main circular deck */
+    /* Dark carbon circular deck */
     m = mat4_mul(mat4_translate(0.0f, -0.45f, 0.0f),
                  mat4_scale(LS_ARENA_R, 0.45f, LS_ARENA_R));
-    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(84, 118, 192),
+    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(92, 112, 146),
                   assets->tex_metal, R3D_FLAG_NONE);
 
-    /* Outer hazard rim */
+    /* Outer tDR Cyber Yellow hazard rim */
     m = mat4_mul(mat4_translate(0.0f, 0.02f, 0.0f),
                  mat4_scale(LS_ARENA_R - 0.1f, 0.25f, LS_ARENA_R - 0.1f));
-    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(255, 175, 45),
+    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(252, 238, 10),
                   assets->tex_hazard, R3D_FLAG_NONE);
 
-    /* 8 perimeter pylons */
-    for (p = 0; p < 8; ++p) {
-        float a = ((float)p / 8.0f) * DCG_TAU;
+    /* 4 Cardinal titanium pylons */
+    for (p = 0; p < 4; ++p) {
+        float a = ((float)p / 4.0f) * DCG_TAU + 0.7854f;
         float px = cosf(a) * (LS_ARENA_R + 0.15f);
         float pz = sinf(a) * (LS_ARENA_R + 0.15f);
         r3d_color_t beacon = (st->beams[0].warn_timer > 0.0f)
-            ? r3d_rgb(255, 210, 48)
-            : r3d_rgb(72, 224, 255);
-        m = mat4_mul(mat4_translate(px, 0.42f, pz), mat4_scale(0.34f, 0.44f, 0.34f));
-        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(105, 118, 165), assets->tex_metal, R3D_FLAG_NONE);
+            ? r3d_rgb(252, 238, 10)
+            : r3d_rgb(0, 240, 255);
+        m = mat4_mul(mat4_translate(px, 0.42f, pz), mat4_scale(0.36f, 0.46f, 0.36f));
+        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(74, 84, 108), assets->tex_metal, R3D_FLAG_NONE);
         m = mat4_mul(mat4_translate(px, 0.98f, pz), mat4_scale(0.24f, 0.24f, 0.24f));
         r3d_draw_mesh(&assets->mesh_sphere, &m, beacon, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
@@ -654,17 +650,17 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
     /* Central laser turret */
     m = mat4_mul(mat4_translate(0.0f, 0.35f, 0.0f),
                  mat4_scale(LS_TURRET_R * 0.92f, 0.42f, LS_TURRET_R * 0.92f));
-    r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(110, 122, 168), assets->tex_metal, R3D_FLAG_NONE);
+    r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(78, 88, 114), assets->tex_metal, R3D_FLAG_NONE);
 
     m = mat4_mul(mat4_translate(0.0f, 0.88f, 0.0f),
                  mat4_mul(mat4_rotate_y(st->beams[0].angle), mat4_scale(0.88f, 0.65f, 0.88f)));
-    r3d_draw_mesh(&assets->mesh_crate, &m, r3d_rgb(215, 72, 138), assets->tex_metal, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&assets->mesh_crate, &m, r3d_rgb(255, 0, 92), assets->tex_metal, R3D_FLAG_SPECULAR);
 
     {
         float cs = 0.68f + st->turret_pulse * 0.45f;
         r3d_color_t core_c = (st->beams[0].warn_timer > 0.0f)
-            ? r3d_rgb(255, 220, 64)
-            : r3d_rgb(255, 72, 175);
+            ? r3d_rgb(252, 238, 10)
+            : r3d_rgb(255, 0, 92);
         m = mat4_mul(mat4_translate(0.0f, 1.45f, 0.0f), mat4_scale(cs, cs, cs));
         r3d_draw_mesh(&assets->mesh_sphere, &m, core_c, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
@@ -673,14 +669,14 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
     if (st->beams[0].active) {
         bool warn = st->beams[0].warn_timer > 0.0f;
         ls_render_beam(assets, &st->beams[0],
-                       warn ? r3d_rgb(255, 220, 72) : r3d_rgb(255, 64, 148),
-                       warn ? r3d_rgba(255, 220, 72, 110) : r3d_rgba(255, 72, 180, 115),
+                       warn ? r3d_rgb(252, 238, 10) : r3d_rgb(255, 0, 92),
+                       warn ? r3d_rgba(252, 238, 10, 120) : r3d_rgba(255, 0, 92, 125),
                        false);
     }
     if (st->beams[1].active || st->beams[1].warming) {
         ls_render_beam(assets, &st->beams[1],
-                       r3d_rgb(64, 240, 255),
-                       r3d_rgba(64, 232, 255, 115),
+                       r3d_rgb(0, 240, 255),
+                       r3d_rgba(0, 240, 255, 125),
                        st->beams[1].warming);
     }
 
@@ -688,7 +684,7 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
     if (st->wave_active) {
         m = mat4_mul(mat4_translate(0.0f, 0.22f, 0.0f),
                      mat4_scale(st->wave_r, 0.42f, st->wave_r));
-        r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(255, 168, 48, 180),
+        r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(252, 238, 10, 195),
                       R3D_TEX_NONE,
                       R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
@@ -732,19 +728,19 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
         char buf[48];
-        r3d_draw_progress_bar_2d(180.0f, 12.0f, 280.0f, 16.0f,
+        r3d_draw_progress_bar_2d(180.0f, 10.0f, 280.0f, 14.0f,
                                  rem / ctx->duration_limit,
-                                 r3d_rgba(14, 18, 38, 210),
-                                 r3d_rgb(255, 72, 160),
-                                 R3D_COLOR_WHITE);
+                                 r3d_rgba(7, 9, 15, 232),
+                                 r3d_rgb(255, 0, 92),
+                                 r3d_rgb(44, 58, 82));
         int rem_t = (int)(rem * 10.0f + 0.5f);
-        snprintf(buf, sizeof(buf), "SAUT LASER  %d.%01ds", rem_t / 10, rem_t % 10);
-        r3d_draw_text_centered_2d(320.0f, 34.0f, 1.3f, R3D_COLOR_WHITE, buf);
+        snprintf(buf, sizeof(buf), "SAUT LASER // %d.%01dS", rem_t / 10, rem_t % 10);
+        r3d_draw_text_centered_2d(320.0f, 30.0f, 1.3f, r3d_rgb(252, 238, 10), buf);
 
         if (st->beams[0].warn_timer > 0.0f) {
-            r3d_draw_text_centered_2d(320.0f, 54.0f, 1.2f, R3D_COLOR_GOLD, "! INVERSION LASER !");
+            r3d_draw_text_centered_2d(320.0f, 48.0f, 1.2f, r3d_rgb(252, 238, 10), "! INVERSION LASER !");
         } else if (st->beams[1].warming) {
-            r3d_draw_text_centered_2d(320.0f, 54.0f, 1.2f, R3D_COLOR_CYAN, "DOUBLE FAISCEAU...");
+            r3d_draw_text_centered_2d(320.0f, 48.0f, 1.2f, r3d_rgb(0, 240, 255), "DOUBLE FAISCEAU...");
         }
 
         for (i = 0; i < n; ++i) {
@@ -752,16 +748,16 @@ static void ls_render(const dcg_minigame_ctx_t *ctx) {
             float row2_y;
             const ls_player_t *pl = &st->players[i];
             r3d_get_hud_slot(i, n, &sx, &sy, &sw, &sh);
-            /* Compact 8-player HUD slots (<= 36 px high) need tighter 2nd-line spacing. */
             row2_y = (sh > 36.0f) ? (sy + 21.0f) : (sy + 18.0f);
-            r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(12, 16, 36, 185));
-            r3d_draw_rect_outline_2d(sx, sy, sw, sh, 2.0f, ctx->players[i].color);
-            r3d_draw_text_2d(sx + 6.0f, sy + 5.0f, 1.1f, ctx->players[i].color, ctx->players[i].name);
+            r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(7, 9, 15, 232));
+            r3d_draw_rect_2d(sx, sy, 4.0f, sh, pl->alive ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+            r3d_draw_rect_outline_2d(sx, sy, sw, sh, 1.0f, r3d_rgb(40, 52, 74));
+            r3d_draw_text_2d(sx + 8.0f, sy + 5.0f, 1.1f, ctx->players[i].color, ctx->players[i].name);
             if (pl->alive) {
                 snprintf(buf, sizeof(buf), "VIE:%d  SAUTS:%d", pl->lives, pl->jumps_cleared);
-                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, R3D_COLOR_WHITE, buf);
+                r3d_draw_text_2d(sx + 8.0f, row2_y, 1.0f, R3D_COLOR_WHITE, buf);
             } else {
-                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, r3d_rgb(255, 90, 100), "ELIMINE!");
+                r3d_draw_text_2d(sx + 8.0f, row2_y, 1.0f, r3d_rgb(255, 0, 92), "ELIMINE!");
             }
         }
     }
@@ -778,7 +774,7 @@ const dcg_minigame_t MG_LASER_SWEEP = {
     "SAUTEZ LES FAISCEAUX, ESQUIVEZ OU DASHEZ!",
     "PAD: BOUGER   A: SAUTER   B: DASH/BOUSCULADE",
     38.0f,
-    {255, 68, 128, 255},
+    {255, 0, 92, 255},
     ls_init,
     ls_update,
     ls_render,

@@ -337,7 +337,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     int i, seg;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(14, 18, 46));
+    r3d_begin_frame(r3d_rgb(5, 8, 16));
 
     cam.pos = vec3_make(0.0f, 6.6f, st->cam_z);
     cam.target = vec3_make(0.0f, 1.0f, focus_z - 12.0f);
@@ -348,11 +348,11 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.85f, 0.45f));
-    light.diffuse = r3d_rgb(235, 240, 250);
-    light.ambient = r3d_rgb(80, 90, 125);
+    light.diffuse = r3d_rgb(230, 242, 255);
+    light.ambient = r3d_rgb(72, 82, 108);
     r3d_set_light(&light);
 
-    /* Tracking cosmic sky dome */
+    /* Tracking night-city cyber sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, st->cam_z - 12.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(32.0f, 24.0f, 32.0f));
     r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
@@ -367,36 +367,36 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(0.0f, -0.25f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(SLALOM_HALF_W * 2.0f + 0.6f, 0.5f, 20.0f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(110, 175, 245), a->tex_grid, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(170, 198, 224), a->tex_grid, R3D_FLAG_NONE);
 
             m = mat4_trs(vec3_make(-SLALOM_HALF_W - 0.35f, 0.35f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(0.4f, 0.7f, 20.0f));
-            r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_MAGENTA, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 0, 92), R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
             m = mat4_trs(vec3_make(SLALOM_HALF_W + 0.35f, 0.35f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(0.4f, 0.7f, 20.0f));
-            r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_CYAN, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
             m = mat4_trs(vec3_make(-SLALOM_HALF_W - 0.55f, 1.5f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 1.4f, 0.32f));
-            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 130, 182), a->tex_metal, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(74, 86, 108), a->tex_metal, R3D_FLAG_NONE);
 
             m = mat4_trs(vec3_make(SLALOM_HALF_W + 0.55f, 1.5f, seg_z),
                          vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.32f, 1.4f, 0.32f));
-            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(112, 130, 182), a->tex_metal, R3D_FLAG_NONE);
+            r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(74, 86, 108), a->tex_metal, R3D_FLAG_NONE);
         }
     }
 
     if (st->cam_z - -(SLALOM_TRACK_LEN) < 95.0f) {
         float fz = -SLALOM_TRACK_LEN;
         m = mat4_trs(vec3_make(-SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.7f, 2.2f, 0.7f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(SLALOM_HALF_W, 2.2f, fz), vec3_make(0,0,0), vec3_make(0.7f, 2.2f, 0.7f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, R3D_COLOR_WHITE, a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(252, 238, 10), a->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(0.0f, 4.2f, fz), vec3_make(0,0,0), vec3_make(SLALOM_HALF_W * 2.0f + 1.0f, 1.0f, 0.8f));
-        r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_checker, R3D_FLAG_UNLIT);
+        r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(252, 238, 10), a->tex_checker, R3D_FLAG_UNLIT);
     }
 
     for (i = 0; i < st->obj_count; ++i) {
@@ -408,27 +408,27 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, ctx->elapsed_time * 1.2f, 0.0f),
                          vec3_make(o->half_w * 1.6f, o->half_h * 1.6f, 1.0f));
-            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(245, 72, 92), a->tex_hazard, R3D_FLAG_SPECULAR);
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(255, 0, 92), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_OBS_BEAM) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(o->half_w * 2.0f, o->half_h * 2.0f, 0.7f));
-            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 64, 48), R3D_TEX_NONE, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(255, 42, 72), R3D_TEX_NONE, R3D_FLAG_UNLIT);
         } else if (o->type == SL_OBS_SLIDER) {
             m = mat4_trs(vec3_make(o->x, o->y, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(o->half_w * 1.6f, o->half_h * 1.6f, 0.8f));
-            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(255, 160, 32), a->tex_hazard, R3D_FLAG_SPECULAR);
+            r3d_draw_mesh(&a->mesh_crate, &m, r3d_rgb(252, 238, 10), a->tex_hazard, R3D_FLAG_SPECULAR);
         } else if (o->type == SL_BOOST_PAD) {
             m = mat4_trs(vec3_make(o->x, 0.04f, o->z),
                          vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(o->half_w * 2.0f, 0.06f, 2.8f));
-            r3d_draw_mesh(&a->mesh_cube, &m, R3D_COLOR_GOLD, a->tex_hazard, R3D_FLAG_UNLIT);
+            r3d_draw_mesh(&a->mesh_cube, &m, r3d_rgb(0, 240, 255), a->tex_hazard, R3D_FLAG_UNLIT);
         } else if (o->type == SL_BONUS_RING) {
             m = mat4_trs(vec3_make(o->x, o->y + sinf(ctx->elapsed_time * 4.0f + o->phase) * 0.15f, o->z),
                          vec3_make(DCG_PI * 0.5f, ctx->elapsed_time * 2.5f, 0.0f),
                          vec3_make(0.9f, 1.0f, 0.9f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(64, 224, 255, 220), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, 225), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
@@ -443,7 +443,7 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(r->pos.x, 0.04f, r->pos.z),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.75f, 1.0f, 0.9f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(5, 8, 16, 130),
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(4, 6, 12, 130),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
 
         m = mat4_trs(r->pos,
@@ -452,29 +452,18 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
         r3d_draw_mesh(&a->mesh_ship, &m, col, a->tex_metal, R3D_FLAG_SPECULAR);
 
         if (r->turbo_active > 0.0f) {
-            float fl = 0.45f + 0.14f * sinf(ctx->elapsed_time * 36.0f + (float)i);
+            float fl = 0.48f + 0.14f * sinf(ctx->elapsed_time * 36.0f + (float)i);
             m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 0.85f),
                          vec3_make(0.0f, steer_yaw, bank),
-                         vec3_make(0.20f, 0.16f, fl));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(64, 230, 255, 210), R3D_TEX_NONE,
+                         vec3_make(0.18f, 0.14f, fl));
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(0, 240, 255, 225), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
-            m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 0.72f),
-                         vec3_make(0.0f, steer_yaw, bank),
-                         vec3_make(0.11f, 0.09f, fl * 0.65f));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 255, 255, 235), R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
-            m = mat4_trs(vec3_make(r->pos.x, r->pos.y, r->pos.z + 1.05f),
-                         vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
-                         vec3_make(0.75f + 0.12f * sinf(ctx->elapsed_time * 22.0f + (float)i), 1.0f,
-                                   0.75f + 0.12f * sinf(ctx->elapsed_time * 22.0f + (float)i)));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(80, 240, 255, 160), R3D_TEX_NONE,
-                          R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
         if (r->hit_stun > 0.0f) {
             m = mat4_trs(vec3_make(r->pos.x, r->pos.y + 0.1f, r->pos.z),
                          vec3_make(0.0f, ctx->elapsed_time * 12.0f, 0.0f),
                          vec3_make(0.95f, 1.0f, 0.95f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 110, 64, 185), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 0, 92, 185), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
@@ -482,28 +471,30 @@ static void slalom_render(const dcg_minigame_ctx_t *ctx) {
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(200.0f, 10.0f, 240.0f, 34.0f, r3d_rgba(10, 14, 34, 200));
-        r3d_draw_rect_outline_2d(200.0f, 10.0f, 240.0f, 34.0f, 2.0f, R3D_COLOR_CYAN);
-        snprintf(buf, sizeof(buf), "TURBO SLALOM  %02d.%01dS", (int)rem, (int)((rem - (int)rem) * 10.0f));
-        r3d_draw_text_centered_2d(320.0f, 18.0f, 1.5f, R3D_COLOR_WHITE, buf);
+        r3d_draw_rect_2d(194.0f, 10.0f, 252.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(194.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(0, 240, 255));
+        r3d_draw_rect_outline_2d(194.0f, 10.0f, 252.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+        snprintf(buf, sizeof(buf), "AG SLALOM // %02d.%01dS", (int)rem, (int)((rem - (int)rem) * 10.0f));
+        r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(0, 240, 255), buf);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         float pct = dcg_clampf(-st->r[i].pos.z / SLALOM_TRACK_LEN, 0.0f, 1.0f);
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s %3d%%", ctx->players[i].name, (int)(pct * 100.0f));
-            r3d_draw_text_2d(x + 8.0f, y + 6.0f, 1.25f, ctx->players[i].color, buf);
-            r3d_draw_progress_bar_2d(x + 8.0f, y + 24.0f, w - 16.0f, 12.0f, st->r[i].turbo / 100.0f,
-                                     r3d_rgb(30, 34, 58), R3D_COLOR_GOLD, R3D_COLOR_WHITE);
+            r3d_draw_text_2d(x + 9.0f, y + 6.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 9.0f, y + 24.0f, w - 17.0f, 10.0f, st->r[i].turbo / 100.0f,
+                                     r3d_rgb(18, 22, 34), r3d_rgb(252, 238, 10), r3d_rgb(44, 58, 82));
         } else {
             snprintf(buf, sizeof(buf), "%s %3d%%", ctx->players[i].name, (int)(pct * 100.0f));
-            r3d_draw_text_2d(x + 6.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
-            r3d_draw_progress_bar_2d(x + 6.0f, y + 19.0f, w - 12.0f, 6.0f, st->r[i].turbo / 100.0f,
-                                     r3d_rgb(30, 34, 58), R3D_COLOR_GOLD, R3D_COLOR_WHITE);
+            r3d_draw_text_2d(x + 7.0f, y + 7.0f, 1.0f, ctx->players[i].color, buf);
+            r3d_draw_progress_bar_2d(x + 7.0f, y + 19.0f, w - 13.0f, 6.0f, st->r[i].turbo / 100.0f,
+                                     r3d_rgb(18, 22, 34), r3d_rgb(252, 238, 10), r3d_rgb(44, 58, 82));
         }
     }
     r3d_end_2d();
@@ -519,7 +510,7 @@ const dcg_minigame_t MG_HYPER_SLALOM = {
     "Slalomez entre les obstacles et foncez vers l'arrivee!",
     "STICK: DIRIGER   A: SAUTER   B: TURBO",
     45.0f,
-    { 56, 200, 255, 255 },
+    { 0, 240, 255, 255 },
     slalom_init,
     slalom_update,
     slalom_render,

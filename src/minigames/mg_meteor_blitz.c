@@ -466,7 +466,7 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
     float rem = ctx->duration_limit - ctx->elapsed_time;
     if (rem < 0.0f) rem = 0.0f;
 
-    r3d_begin_frame(r3d_rgb(24, 14, 28));
+    r3d_begin_frame(r3d_rgb(12, 6, 16));
 
     cam.pos = vec3_make(0.0f, 14.8f, 16.4f);
     cam.target = vec3_make(0.0f, 0.0f, 0.8f);
@@ -477,40 +477,40 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.45f, 0.85f, 0.35f));
-    light.diffuse = r3d_rgb(245, 225, 210);
-    light.ambient = r3d_rgb(82, 70, 96);
+    light.diffuse = r3d_rgb(240, 224, 218);
+    light.ambient = r3d_rgb(74, 64, 86);
     r3d_set_light(&light);
 
-    /* Sky dome */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.03f, 0.0f),
                  vec3_make(30.0f, 22.0f, 30.0f));
-    r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(255, 195, 180), a->tex_sky,
+    r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(255, 185, 195), a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Circular stone arena + glowing rim */
+    /* Dark carbon arena + razor hazard rim */
     m = mat4_trs(vec3_make(0.0f, -0.35f, 0.0f),
                  vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(MB_ARENA_R, 0.35f, MB_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(138, 124, 148), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(112, 118, 138), a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.05f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.35f, 0.0f),
                  vec3_make(MB_ARENA_R + 0.15f, 1.0f, MB_ARENA_R + 0.15f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(255, 118, 48), R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(252, 238, 10), a->tex_hazard,
+                  R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* 6 volcanic rim pillars */
-    for (i = 0; i < 6; ++i) {
-        float ang = (float)i * (DCG_TAU / 6.0f) + 0.25f;
+    /* 4 cardinal titanium rim pillars */
+    for (i = 0; i < 4; ++i) {
+        float ang = (float)i * (DCG_TAU / 4.0f) + 0.7854f;
         float px = cosf(ang) * (MB_ARENA_R + 1.5f);
         float pz = sinf(ang) * (MB_ARENA_R + 1.5f);
         m = mat4_trs(vec3_make(px, 0.7f, pz), vec3_make(0.0f, -ang, 0.0f),
                      vec3_make(0.60f, 1.25f, 0.60f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(142, 118, 138), a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(76, 84, 106), a->tex_metal, R3D_FLAG_NONE);
     }
 
-    /* Meteor target warnings + falling boulders + fiery additive tail cones */
+    /* Meteor target warnings + falling boulders */
     for (i = 0; i < MB_MAX_METEORS; ++i) {
         const mb_meteor_t *mt = &st->meteors[i];
         float frac, fall_y, inner_r;
@@ -521,7 +521,7 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(mt->x, 0.06f, mt->z),
                      vec3_make(0.0f, ctx->elapsed_time * 2.5f, 0.0f),
                      vec3_make(mt->radius, 1.0f, mt->radius));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 76, 44, 210), R3D_TEX_NONE,
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 0, 92, 225), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
         /* Inner growing timing fill disc */
@@ -529,20 +529,15 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(mt->x, 0.05f, mt->z),
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(inner_r, 1.0f, inner_r));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 130, 48, (uint8_t)(60 + (int)(frac * 120.0f))),
+        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(252, 238, 10, (uint8_t)(55 + (int)(frac * 115.0f))),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
-        /* Falling meteor boulder + additive fiery tail cone */
+        /* Falling meteor orb */
         fall_y = (1.0f - frac) * 16.0f + 0.55f;
         m = mat4_trs(vec3_make(mt->x, fall_y, mt->z),
                      vec3_make(ctx->elapsed_time * 5.0f + (float)i, ctx->elapsed_time * 3.5f, 0.0f),
-                     vec3_make(0.75f, 0.75f, 0.75f));
-        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(240, 128, 64), a->tex_stone, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(mt->x, fall_y + 1.45f, mt->z),
-                     vec3_make(0.0f, ctx->elapsed_time * 4.0f, 0.0f),
-                     vec3_make(0.68f, 1.55f, 0.68f));
-        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgba(255, 156, 48, 175), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
+                     vec3_make(0.78f, 0.78f, 0.78f));
+        r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgb(255, 58, 72), a->tex_stone, R3D_FLAG_NONE);
     }
 
     /* Impact shockwaves */
@@ -556,25 +551,21 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
                      vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(rad, 1.0f, rad));
         r3d_draw_mesh(&a->mesh_ring, &m,
-                      r3d_rgba(255, 210, 96, (uint8_t)(230.0f * (1.0f - frac))),
+                      r3d_rgba(252, 238, 10, (uint8_t)(230.0f * (1.0f - frac))),
                       R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Bonus energy crystals + golden floor glow discs */
+    /* Bonus energy crystals (bright Cyber Yellow against dark carbon floor) */
     for (i = 0; i < MB_MAX_CRYSTALS; ++i) {
         const mb_crystal_t *c = &st->crystals[i];
         float cy;
         if (!c->active) continue;
         cy = 0.65f + sinf(ctx->elapsed_time * 4.5f + (float)i) * 0.16f;
-        m = mat4_trs(vec3_make(c->x, 0.04f, c->z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.62f, 1.0f, 0.62f));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(255, 210, 64, 130), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         m = mat4_trs(vec3_make(c->x, cy, c->z),
                      vec3_make(0.0f, ctx->elapsed_time * 3.2f + (float)i, 0.0f),
-                     vec3_make(0.45f, 0.45f, 0.45f));
-        r3d_draw_mesh(&a->mesh_star, &m, R3D_COLOR_GOLD, R3D_TEX_NONE, R3D_FLAG_UNLIT);
+                     vec3_make(0.48f, 0.48f, 0.48f));
+        r3d_draw_mesh(&a->mesh_star, &m, r3d_rgb(252, 238, 10), R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
     /* Fighters */
@@ -597,28 +588,30 @@ static void mb_render(const dcg_minigame_ctx_t *ctx) {
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 36.0f, r3d_rgba(14, 10, 26, 215));
-    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, r3d_rgb(255, 132, 54));
-    snprintf(buf, sizeof(buf), "PLUIE DE METEORES  %02d SEC", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, r3d_rgb(255, 190, 88), buf);
+    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(155.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(255, 0, 92));
+    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "PLUIE METEORES // %02d SEC", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         bool ok = st->p[i].alive && !st->p[i].falling;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(14, 10, 26, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ok ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s VIES:%d", ctx->players[i].name, st->p[i].lives);
-            r3d_draw_text_2d(x + 8.0f, y + 8.0f, 1.25f,
-                             ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
+            r3d_draw_text_2d(x + 9.0f, y + 8.0f, 1.25f,
+                             ok ? ctx->players[i].color : r3d_rgb(110, 120, 140), buf);
             snprintf(buf, sizeof(buf), "CRISTAUX:%d", st->p[i].crystals);
-            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, R3D_COLOR_GOLD, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 26.0f, 1.25f, r3d_rgb(252, 238, 10), buf);
         } else {
             snprintf(buf, sizeof(buf), "%s V:%d C:%d", ctx->players[i].name,
                      st->p[i].lives, st->p[i].crystals);
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
-                             ok ? ctx->players[i].color : r3d_rgb(130, 130, 150), buf);
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
+                             ok ? ctx->players[i].color : r3d_rgb(110, 120, 140), buf);
         }
     }
     r3d_end_2d();
@@ -634,7 +627,7 @@ const dcg_minigame_t MG_METEOR_BLITZ = {
     "Esquivez les meteores et ramassez les cristaux d'or!",
     "STICK: BOUGER   A/B: DASH ESQUIVE",
     45.0f,
-    { 255, 126, 52, 255 },
+    { 255, 110, 0, 255 },
     mb_init,
     mb_update,
     mb_render,

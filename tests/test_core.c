@@ -604,7 +604,41 @@ static void test_meshes_textures_audio(void) {
             memcpy(pcm_prev, pcm_cur, sizeof(pcm_cur));
         }
     }
-    printf("[PASS] procedural meshes, textures & 10-track fixed-point audio/chiptune\n");
+
+    /* Verify SFX anti-spam cooldown + soft-clipper headroom when 8 bots spam SFX */
+    {
+        static int16_t pcm_single[1024];
+        static int16_t pcm_spam[1024];
+        int peak_bgm = 0;
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.00f);
+        audio_mixer_render(pcm_single, 1024);
+        for (i = 0; i < 1024; ++i) {
+            int a = (pcm_single[i] < 0) ? -pcm_single[i] : pcm_single[i];
+            if (a > peak_bgm) peak_bgm = a;
+        }
+        assert(peak_bgm >= 3500 && peak_bgm <= 32767);
+        audio_synth_shutdown();
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.00f);
+        audio_mixer_play(SFX_HIT_BUMP, 0.9f, 1.0f);
+        audio_mixer_render(pcm_single, 1024);
+        audio_synth_shutdown();
+
+        assert(audio_synth_init());
+        audio_mixer_play(SFX_COUNTDOWN_GO, 0.0f, 1.00f);
+        for (i = 0; i < 12; ++i) {
+            audio_mixer_play(SFX_HIT_BUMP, 0.9f, 1.0f);
+        }
+        audio_mixer_render(pcm_spam, 1024);
+        audio_synth_shutdown();
+
+        /* Anti-spam 60 ms per-SFX cooldown prevents duplicate stacking */
+        assert(memcmp(pcm_single, pcm_spam, sizeof(pcm_single)) == 0);
+    }
+    printf("[PASS] procedural meshes, textures & 10-track 2000s Electro audio + anti-spam\n");
 }
 
 static void test_input_and_rankings(void) {

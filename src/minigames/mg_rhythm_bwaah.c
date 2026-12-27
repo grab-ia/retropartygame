@@ -71,10 +71,10 @@ typedef struct rb_state_t {
 
 static r3d_color_t rb_lane_color(int lane) {
     switch (lane) {
-    case RB_LANE_LEFT:  return r3d_rgb(64, 212, 255);
-    case RB_LANE_A:     return r3d_rgb(72, 238, 118);
-    case RB_LANE_B:     return r3d_rgb(255, 76, 152);
-    case RB_LANE_RIGHT: return R3D_COLOR_GOLD;
+    case RB_LANE_LEFT:  return r3d_rgb(0, 240, 255);
+    case RB_LANE_A:     return r3d_rgb(56, 255, 108);
+    case RB_LANE_B:     return r3d_rgb(255, 0, 92);
+    case RB_LANE_RIGHT: return r3d_rgb(252, 238, 10);
     default:            return R3D_COLOR_WHITE;
     }
 }
@@ -311,7 +311,7 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
     float beat_frac = st->beat_pulse;
     float pulse = 1.0f + st->beat_pulse * 0.22f;
 
-    r3d_begin_frame(r3d_rgb(16, 8, 36));
+    r3d_begin_frame(r3d_rgb(6, 5, 14));
     cam.pos = vec3_make(0.0f, 8.8f, 16.5f);
     cam.target = vec3_make(0.0f, 1.6f, 0.0f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -322,29 +322,29 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
 
     light.dir = vec3_norm(vec3_make(0.25f, 0.90f, 0.45f));
     light.diffuse = r3d_color_lerp(R3D_COLOR_WHITE, cue_c, 0.35f);
-    light.ambient = r3d_rgb(64, 54, 96);
+    light.ambient = r3d_rgb(64, 62, 88);
     r3d_set_light(&light);
 
-    /* Neon disco dome */
+    /* Night-city club sky dome */
     if (a->mesh_dome.vertex_count > 0) {
-        m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.18f, 0.0f),
+        m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.14f, 0.0f),
                      vec3_make(30.0f, 22.0f, 30.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_color_lerp(r3d_rgb(48, 22, 92), cue_c, 0.25f), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, r3d_color_lerp(r3d_rgb(160, 145, 200), cue_c, 0.25f), a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Disco dancefloor stage (top at y=-0.05 so lit pads sit 5cm proud at y=0.00) */
+    /* Dark carbon electro dancefloor stage (top at y=-0.05 so lit pads sit 5cm proud at y=0.00) */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.5f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(19.0f, 0.8f, 10.5f));
-    r3d_draw_mesh(&a->mesh_cube, &m, r3d_color_lerp(r3d_rgb(56, 42, 96), cue_c, 0.22f),
-                  a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cube, &m, r3d_color_lerp(r3d_rgb(96, 102, 134), cue_c, 0.22f),
+                  a->tex_grid, R3D_FLAG_NONE);
 
-    /* Hanging rod above disco ball */
+    /* Hanging rod above disco orb */
     m = mat4_trs(vec3_make(0.0f, 8.6f, -1.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(0.09f, 2.2f, 0.09f));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(190, 200, 224), a->tex_metal, R3D_FLAG_SPECULAR);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(168, 184, 210), a->tex_metal, R3D_FLAG_SPECULAR);
 
-    /* Giant rotating Disco Ball overhead + pulsing spotlight halo */
+    /* Giant rotating Chrome-Grid Disco Orb overhead + crisp neon pulse ring */
     m = mat4_trs(vec3_make(0.0f, 6.2f, -1.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 2.2f, 0.0f),
                  vec3_make(1.45f * pulse, 1.45f * pulse, 1.45f * pulse));
@@ -352,41 +352,20 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
 
     m = mat4_trs(vec3_make(0.0f, 6.2f, -1.0f),
                  vec3_make(0.0f, -ctx->elapsed_time * 3.0f, 0.25f),
-                 vec3_make(2.4f * pulse, 1.0f, 2.4f * pulse));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 210), R3D_TEX_NONE,
+                 vec3_make(2.35f * pulse, 1.0f, 2.35f * pulse));
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 220), R3D_TEX_NONE,
                   R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Two sweeping additive disco spotlight beam cones */
-    for (i = 0; i < 2; ++i) {
-        float dir = (i == 0) ? -1.0f : 1.0f;
-        float sway = sinf(ctx->elapsed_time * 1.6f + (float)i * DCG_PI) * 0.28f;
-        m = mat4_trs(vec3_make(dir * 2.6f, 2.9f, -1.0f),
-                     vec3_make(0.18f, 0.0f, dir * 0.52f + sway),
-                     vec3_make(1.9f, 3.8f, 1.9f));
-        r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 48), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-    }
-
-    /* Speaker pillars left & right with glowing woofer cones */
+    /* Titanium Sound-System Towers left & right with single crisp pulsing neon sub-ring */
     for (i = 0; i < 2; ++i) {
         float sx = (i == 0) ? -9.2f : 9.2f;
         float sc = 0.94f + 0.06f * pulse;
         m = mat4_trs(vec3_make(sx, 1.95f, -2.5f), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.85f, 2.0f * sc, 0.85f));
-        r3d_draw_mesh(&a->mesh_pillar, &m, cue_c, a->tex_metal, R3D_FLAG_NONE);
-        m = mat4_trs(vec3_make(sx, 1.3f, -1.62f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
-                     vec3_make(0.54f * pulse, 1.0f, 0.54f * pulse));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(28, 22, 40), R3D_TEX_NONE, R3D_FLAG_UNLIT);
-        m = mat4_trs(vec3_make(sx, 2.75f, -1.62f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
-                     vec3_make(0.46f * pulse, 1.0f, 0.46f * pulse));
-        r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgb(28, 22, 40), R3D_TEX_NONE, R3D_FLAG_UNLIT);
-        m = mat4_trs(vec3_make(sx, 1.3f, -1.58f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
-                     vec3_make(0.58f * pulse, 1.0f, 0.58f * pulse));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 240, 120, 210), R3D_TEX_NONE,
-                      R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-        m = mat4_trs(vec3_make(sx, 2.75f, -1.58f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
-                     vec3_make(0.50f * pulse, 1.0f, 0.50f * pulse));
-        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 118, 240, 210), R3D_TEX_NONE,
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(74, 84, 108), a->tex_metal, R3D_FLAG_NONE);
+        m = mat4_trs(vec3_make(sx, 2.0f, -1.58f), vec3_make(DCG_PI * 0.5f, 0.0f, 0.0f),
+                     vec3_make(0.62f * pulse, 1.0f, 0.62f * pulse));
+        r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(cue_c.r, cue_c.g, cue_c.b, 220), R3D_TEX_NONE,
                       R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
@@ -400,16 +379,16 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
         m = mat4_trs(vec3_make(p->x, -0.025f, p->z), vec3_make(0.0f, 0.0f, 0.0f),
                      vec3_make(0.78f, 0.025f, 0.78f));
         r3d_draw_mesh(&a->mesh_cylinder, &m,
-                      (p->pose_timer > 0.0f) ? cue_c : r3d_color_lerp(pc, r3d_rgb(40, 40, 60), 0.5f),
+                      (p->pose_timer > 0.0f) ? cue_c : r3d_color_lerp(pc, r3d_rgb(28, 32, 46), 0.55f),
                       R3D_TEX_NONE, R3D_FLAG_UNLIT);
 
-        /* Combo disco halo colored by last hit lane */
+        /* Combo electro halo colored by last hit lane */
         if (p->streak >= 3) {
             r3d_color_t hc = rb_lane_color(p->last_hit_lane);
             m = mat4_trs(vec3_make(p->x, 0.15f, p->z),
                          vec3_make(0.0f, ctx->elapsed_time * 4.0f, 0.0f),
                          vec3_make(1.15f, 1.0f, 1.15f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(hc.r, hc.g, hc.b, 200), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(hc.r, hc.g, hc.b, 210), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
 
@@ -418,12 +397,13 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
                               pc, p->pose_timer > 0.0f, p->stun_timer > 0.0f);
     }
 
-    /* HUD: Compact timer + Guitar Hero 4-lane scrolling rhythm highway */
+    /* HUD: Compact tDR timer + 4-lane scrolling Cyber Rhythm Highway */
     r3d_begin_2d();
-    r3d_draw_rect_2d(192.0f, 10.0f, 256.0f, 34.0f, r3d_rgba(12, 8, 28, 225));
-    r3d_draw_rect_outline_2d(192.0f, 10.0f, 256.0f, 34.0f, 2.0f, cue_c);
-    snprintf(buf, sizeof(buf), "DISCO BWAAAH!  %02d SEC", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 21.0f, 1.25f, R3D_COLOR_GOLD, buf);
+    r3d_draw_rect_2d(192.0f, 10.0f, 256.0f, 32.0f, r3d_rgba(7, 9, 15, 236));
+    r3d_draw_rect_2d(192.0f, 10.0f, 5.0f, 32.0f, cue_c);
+    r3d_draw_rect_outline_2d(192.0f, 10.0f, 256.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "DISCO BWAAAH // %02dS", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 19.0f, 1.25f, r3d_rgb(252, 238, 10), buf);
 
     {
         const float hx = 192.0f, hy = 56.0f, hw = 256.0f, hh = 296.0f;
@@ -441,16 +421,16 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
             }
         }
 
-        /* Highway backdrop (translucent so dancers shine behind) & lane dividers */
-        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(10, 8, 26, 164));
-        r3d_draw_rect_outline_2d(hx, hy, hw, hh, 2.0f, r3d_rgb(138, 92, 232));
+        /* Highway backdrop (translucent dark carbon so dancers shine behind) & hairline dividers */
+        r3d_draw_rect_2d(hx, hy, hw, hh, r3d_rgba(6, 8, 14, 184));
+        r3d_draw_rect_outline_2d(hx, hy, hw, hh, 1.0f, r3d_rgb(0, 240, 255));
         for (ln = 1; ln < RB_LANE_COUNT; ++ln) {
-            r3d_draw_rect_2d(hx + (float)ln * lane_w - 1.0f, hy + 2.0f, 2.0f, hh - 4.0f,
-                             r3d_rgba(120, 100, 180, 110));
+            r3d_draw_rect_2d(hx + (float)ln * lane_w - 0.5f, hy + 2.0f, 1.0f, hh - 4.0f,
+                             r3d_rgba(72, 92, 130, 128));
         }
 
-        /* Glowing Hit Line */
-        r3d_draw_rect_2d(hx + 2.0f, hit_y - 2.0f, hw - 4.0f, 4.0f, r3d_rgba(255, 255, 255, 195));
+        /* Razor Cyber Yellow Hit Line */
+        r3d_draw_rect_2d(hx + 2.0f, hit_y - 2.0f, hw - 4.0f, 4.0f, r3d_rgba(252, 238, 10, 220));
 
         /* 4 color-coded receptor pads (<, A, B, >) */
         for (ln = 0; ln < RB_LANE_COUNT; ++ln) {
@@ -471,7 +451,7 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
                          st->p[focus].last_hit_lane == ln);
             }
             r3d_draw_rect_2d(rx, ry, 48.0f, 26.0f,
-                             flash ? R3D_COLOR_WHITE : r3d_rgba(20, 18, 42, 230));
+                             flash ? R3D_COLOR_WHITE : r3d_rgba(12, 16, 26, 236));
             r3d_draw_rect_outline_2d(rx, ry, 48.0f, 26.0f, 2.0f, lc);
             r3d_draw_text_centered_2d(rx + 24.0f, ry + 8.0f, 1.25f,
                                       flash ? R3D_COLOR_BLACK : lc, rb_lane_icon(ln));
@@ -491,7 +471,7 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
             ny = top_note_y + t_norm * (hit_y - top_note_y);
             nx = hx + (float)nl * lane_w + 8.0f;
             r3d_draw_rect_2d(nx, ny - 11.0f, 48.0f, 22.0f, nc);
-            r3d_draw_rect_2d(nx + 3.0f, ny - 8.0f, 42.0f, 4.0f, r3d_rgba(255, 255, 255, 160));
+            r3d_draw_rect_2d(nx + 3.0f, ny - 8.0f, 42.0f, 3.0f, r3d_rgba(255, 255, 255, 190));
             r3d_draw_text_centered_2d(nx + 24.0f, ny - 5.0f, 1.1f, R3D_COLOR_BLACK, rb_lane_icon(nl));
         }
 
@@ -504,23 +484,24 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
                 if (fp->last_judge == RB_JUDGE_PERFECT) {
                     snprintf(buf, sizeof(buf), (fp->streak >= 2) ? "PARFAIT ! x%d" : "PARFAIT !", fp->streak);
                     jtxt = buf;
-                    jc = R3D_COLOR_GOLD;
+                    jc = r3d_rgb(252, 238, 10);
                 } else if (fp->last_judge == RB_JUDGE_GOOD) {
                     snprintf(buf, sizeof(buf), (fp->streak >= 2) ? "BIEN ! x%d" : "BIEN !", fp->streak);
                     jtxt = buf;
-                    jc = r3d_rgb(72, 238, 118);
+                    jc = r3d_rgb(56, 255, 108);
                 } else if (fp->last_judge == RB_JUDGE_MISS) {
                     jtxt = "RATE !";
-                    jc = r3d_rgb(255, 76, 96);
+                    jc = r3d_rgb(255, 0, 92);
                 }
             } else if (st->note_count > 0 && ctx->elapsed_time < st->notes[0].hit_time - 0.15f) {
                 jtxt = "PREPAREZ-VOUS !";
-                jc = R3D_COLOR_CYAN;
+                jc = r3d_rgb(0, 240, 255);
             }
             if (jtxt) {
-                r3d_draw_rect_2d(206.0f, 358.0f, 228.0f, 30.0f, r3d_rgba(12, 8, 28, 225));
-                r3d_draw_rect_outline_2d(206.0f, 358.0f, 228.0f, 30.0f, 2.0f, jc);
-                r3d_draw_text_centered_2d(320.0f, 367.0f, 1.3f, jc, jtxt);
+                r3d_draw_rect_2d(206.0f, 358.0f, 228.0f, 30.0f, r3d_rgba(7, 9, 15, 236));
+                r3d_draw_rect_2d(206.0f, 358.0f, 5.0f, 30.0f, jc);
+                r3d_draw_rect_outline_2d(206.0f, 358.0f, 228.0f, 30.0f, 1.0f, jc);
+                r3d_draw_text_centered_2d(322.0f, 367.0f, 1.3f, jc, jtxt);
             }
         }
     }
@@ -529,14 +510,15 @@ static void rb_render(const dcg_minigame_ctx_t *ctx) {
         const rb_player_t *p = &st->p[i];
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(12, 8, 28, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f, ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         if (p->streak >= 2) {
             snprintf(buf, sizeof(buf), "%s %4d x%d", ctx->players[i].name, (int)p->score, p->streak);
         } else {
             snprintf(buf, sizeof(buf), "%s %4d", ctx->players[i].name, (int)p->score);
         }
-        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
+        r3d_draw_text_2d(x + 8.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f, ctx->players[i].color, buf);
     }
     r3d_end_2d();
 }
@@ -547,7 +529,7 @@ const dcg_minigame_t MG_RHYTHM_BWAAH = {
     "FRAPPEZ < / A / B / > SUR LA LIGNE EN TEMPO !",
     "< / > : GAUCHE/DROITE  |  A / B : SAUTE/BWAAAH",
     36.0f,
-    { 255, 86, 224, 255 },
+    { 255, 0, 92, 255 },
     rb_init,
     rb_update,
     rb_render,

@@ -27,11 +27,12 @@ Tous les maillages 3D, textures (dont l'atlas de police bitmap 8x8) et effets so
 17. **Pluie de Pieces** (`coin_frenzy`) : Coffre central en éruption de pièces/rubis/bombes, dash et bousculades (2 à 8 joueurs).
 18. **Boules de Choc** (`bumper_balls`) : Boules transparentes spéculaires sur île qui rétrécit, collisions élastiques et charge (2 à 8 joueurs).
 
-## Mode Plateau 3D, Briefing & Audio
-- **Mode Plateau** (5/10/15 tours, 2 à 8 joueurs) : **3 plateaux thématiques** (`ILE TROPICALE`, `CHATEAU VOLCAN`, `STATION COSMIQUE`) à 28 cases avec bifurcations, flèches 3D, dé 3D numéroté `1..10`, achat d'étoiles et 6 événements.
+## Direction Artistique, Mode Plateau 3D & Audio Electro 2000s
+- **Direction Artistique WipEout × Cyberpunk 2077 × The Designers Republic** : interface typographique industrielle sombre (`#07090F`, `#FCEE0A`, `#00F0FF`, `#FF005C`), textures procédurales carbone/titane/bandes de sécurité AG, ciel skyline nocturne néon et arènes épurées à haut contraste.
+- **Mode Plateau** (5/10/15 tours, 2 à 8 joueurs) : **3 plateaux thématiques** (`NEO-PALM BAY`, `FORGE REACTOR`, `ORBITAL GRID`) à 28 cases avec bifurcations, flèches 3D, dé 3D numéroté `1..10`, achat d'étoiles et 6 événements.
 - **Difficulté IA** : réglable depuis le menu principal (`FACILE` par défaut, `NORMAL`, `DIFFICILE`).
 - **Phase « Comment Jouer »** : écran explicatif illustré avant chaque mini-jeu et avant le Mode Plateau (retour possible avec `B`).
-- **Moteur musical chiptune 6 canaux** : **10 pistes de 64 pas** en virgule fixe Q16.16/Q8 (lead PWM avec vibrato, harmonie/pad, arpège, basse triangle, batterie kick/tom + snare/hi-hat LFSR), dédiées au menu, aux 3 plateaux, aux thèmes d'action, à `Disco Bwaaah!` (125 BPM exacts) et au podium.
+- **Moteur musical Electro 2000s 100% entier (0 float / 0 division)** : **10 pistes distinctes (122–164 BPM)** inspirées WipEout 2097 / Acid Techno / Drum & Bass / French Filter House / Big Beat / Cyber Trance (kick 909 avec sidechain, basse 303/Reese, lead FM/Supersaw/Hoover, hi-hats HPF), changement immédiat par mini-jeu/plateau, anti-spam SFX (60 ms, 4 voix actives max) et limiteur soft-clip.
 
 ## Artefacts CI (6 plateformes / formats)
 Chaque run GitHub Actions produit les 6 artefacts suivants :

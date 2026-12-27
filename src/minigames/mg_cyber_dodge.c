@@ -550,87 +550,65 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     cam.zfar = 90.0f;
 
     light.dir = vec3_norm(vec3_make(0.32f, 0.92f, 0.42f));
-    light.diffuse = r3d_rgb(240, 244, 255);
-    light.ambient = r3d_rgb(65, 76, 118);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(66, 76, 104);
 
-    r3d_begin_frame(r3d_rgb(10, 14, 34));
+    r3d_begin_frame(r3d_rgb(5, 8, 16));
     r3d_set_camera(&cam);
     r3d_set_light(&light);
 
-    /* Cyber sky dome backdrop */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
     r3d_draw_mesh(&assets->mesh_dome, &m, R3D_COLOR_WHITE, assets->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Neon cyber arena floor */
+    /* Dark carbon AG cyber arena floor */
     m = mat4_trs(vec3_make(0.0f, -0.45f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R, 0.45f, CD_ARENA_R));
-    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(56, 98, 185),
+    r3d_draw_mesh(&assets->mesh_cylinder, &m, r3d_rgb(138, 168, 202),
                   assets->tex_grid, R3D_FLAG_NONE);
 
     /* Center cyber target ring */
     m = mat4_trs(vec3_make(0.0f, 0.02f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.4f, 0.0f),
                  vec3_make(2.6f, 0.16f, 2.6f));
-    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(96, 195, 255),
+    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(0, 240, 255),
                   assets->tex_metal, R3D_FLAG_NONE);
 
-    /* Outer hazard wall & additive neon trim */
+    /* Outer tDR Cyber Yellow hazard wall */
     m = mat4_trs(vec3_make(0.0f, 0.08f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(CD_ARENA_R - 0.05f, 0.34f, CD_ARENA_R - 0.05f));
-    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(255, 165, 48),
+    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgb(252, 238, 10),
                   assets->tex_hazard, R3D_FLAG_NONE);
 
-    m = mat4_trs(vec3_make(0.0f, 0.28f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
-                 vec3_make(CD_ARENA_R - 0.05f, 0.12f, CD_ARENA_R - 0.05f));
-    r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(72, 224, 255, 165),
-                  R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
-
-    /* 8 perimeter sculpted metal cyber pylons */
-    for (p = 0; p < 8; ++p) {
-        float a = ((float)p / 8.0f) * DCG_TAU;
+    /* 4 cardinal titanium cyber pylons */
+    for (p = 0; p < 4; ++p) {
+        float a = ((float)p / 4.0f) * DCG_TAU + 0.7854f;
         float px = cosf(a) * (CD_ARENA_R + 0.15f);
         float pz = sinf(a) * (CD_ARENA_R + 0.15f);
         r3d_color_t beacon = (st->active_orbs >= 4)
-            ? r3d_rgb(255, 96, 180)
-            : r3d_rgb(72, 232, 255);
+            ? r3d_rgb(255, 0, 92)
+            : r3d_rgb(0, 240, 255);
         m = mat4_trs(vec3_make(px, 0.36f, pz), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.32f, 0.42f, 0.32f));
-        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(104, 122, 174),
+                     vec3_make(0.36f, 0.44f, 0.36f));
+        r3d_draw_mesh(&assets->mesh_pillar, &m, r3d_rgb(74, 86, 108),
                       assets->tex_metal, R3D_FLAG_NONE);
         m = mat4_trs(vec3_make(px, 0.85f, pz), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(0.22f, 0.22f, 0.22f));
+                     vec3_make(0.24f, 0.24f, 0.24f));
         r3d_draw_mesh(&assets->mesh_sphere, &m, beacon, R3D_TEX_NONE, R3D_FLAG_UNLIT);
     }
 
-    /* Plasma orbs + additive energy halos */
+    /* Plasma orbs + crisp gyro ring */
     for (i = 0; i < CD_MAX_ORBS; ++i) {
         const cd_orb_t *o = &st->orbs[i];
         r3d_color_t core_c, halo_c;
         if (!o->active) continue;
         if (o->overcharge > 0.0f && o->owner >= 0 && o->owner < n) {
             core_c = ctx->players[o->owner].color;
-            halo_c = r3d_rgba(core_c.r, core_c.g, core_c.b, 210);
+            halo_c = r3d_rgba(core_c.r, core_c.g, core_c.b, 220);
         } else {
-            core_c = r3d_rgb(255, 72, 180);
-            halo_c = r3d_rgba(120, 230, 255, 190);
-        }
-        m = mat4_trs(vec3_make(o->pos.x, 0.025f, o->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
-                     vec3_make(CD_ORB_R * 1.1f, 1.0f, CD_ORB_R * 1.1f));
-        r3d_draw_mesh(&assets->mesh_disc, &m, r3d_rgba(8, 10, 22, 130),
-                      R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
-
-        if (o->overcharge > 0.0f) {
-            float vl = sqrtf(o->vel.x * o->vel.x + o->vel.z * o->vel.z);
-            if (vl > 0.1f) {
-                vec3_t tp = vec3_make(o->pos.x - (o->vel.x / vl) * 0.55f, o->pos.y,
-                                      o->pos.z - (o->vel.z / vl) * 0.55f);
-                m = mat4_trs(tp, vec3_make(0.0f, 0.0f, 0.0f),
-                             vec3_make(CD_ORB_R * 0.8f, CD_ORB_R * 0.8f, CD_ORB_R * 0.8f));
-                r3d_draw_mesh(&assets->mesh_sphere, &m,
-                              r3d_rgba(core_c.r, core_c.g, core_c.b, 110),
-                              R3D_TEX_NONE, R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
-            }
+            core_c = r3d_rgb(255, 0, 92);
+            halo_c = r3d_rgba(0, 240, 255, 200);
         }
 
         m = mat4_trs(o->pos, vec3_make(0.0f, o->spin, 0.0f),
@@ -658,7 +636,7 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
                       R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Players + pulse deflector shields */
+    /* Players + active pulse deflector shields */
     for (i = 0; i < n; ++i) {
         const cd_player_t *pl = &st->players[i];
         r3d_color_t c;
@@ -673,13 +651,6 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
             : 0.0f;
         r3d_draw_fighter_pawn(pl->pos, pl->yaw, bob_off, pl->tilt,
                               c, pl->dash_timer > 0.0f, pl->stun > 0.0f);
-
-        if (pl->shield_cd <= 0.0f && pl->shield_timer <= 0.0f) {
-            m = mat4_trs(vec3_make(pl->pos.x, 0.05f, pl->pos.z),
-                         vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.72f, 1.0f, 0.72f));
-            r3d_draw_mesh(&assets->mesh_ring, &m, r3d_rgba(72, 232, 255, 115), R3D_TEX_NONE,
-                          R3D_FLAG_ADDITIVE | R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
-        }
 
         if (pl->shield_timer > 0.0f) {
             float k = pl->shield_timer / CD_SHIELD_DUR;
@@ -699,31 +670,32 @@ static void cd_render(const dcg_minigame_ctx_t *ctx) {
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
         char buf[48];
-        r3d_draw_progress_bar_2d(180.0f, 12.0f, 280.0f, 16.0f,
+        r3d_draw_progress_bar_2d(180.0f, 10.0f, 280.0f, 14.0f,
                                  rem / ctx->duration_limit,
-                                 r3d_rgba(12, 16, 38, 210),
-                                 r3d_rgb(72, 224, 255),
-                                 R3D_COLOR_WHITE);
+                                 r3d_rgba(7, 9, 15, 232),
+                                 r3d_rgb(0, 240, 255),
+                                 r3d_rgb(44, 58, 82));
         int rem_t = (int)(rem * 10.0f + 0.5f);
-        snprintf(buf, sizeof(buf), "BALLE COSMIQUE  %d.%01ds", rem_t / 10, rem_t % 10);
-        r3d_draw_text_centered_2d(320.0f, 34.0f, 1.3f, R3D_COLOR_WHITE, buf);
+        snprintf(buf, sizeof(buf), "BALLE COSMIQUE // %d.%01dS", rem_t / 10, rem_t % 10);
+        r3d_draw_text_centered_2d(320.0f, 30.0f, 1.3f, r3d_rgb(252, 238, 10), buf);
 
-        snprintf(buf, sizeof(buf), "ORBES:%d", st->active_orbs);
-        r3d_draw_text_centered_2d(320.0f, 52.0f, 1.0f, R3D_COLOR_CYAN, buf);
+        snprintf(buf, sizeof(buf), "ORBES // %d", st->active_orbs);
+        r3d_draw_text_centered_2d(320.0f, 48.0f, 1.0f, r3d_rgb(0, 240, 255), buf);
 
         for (i = 0; i < n; ++i) {
             float sx, sy, sw, sh, row2_y;
             const cd_player_t *pl = &st->players[i];
             r3d_get_hud_slot(i, n, &sx, &sy, &sw, &sh);
             row2_y = (sh > 36.0f) ? (sy + 20.0f) : (sy + 18.0f);
-            r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(12, 16, 36, 185));
-            r3d_draw_rect_outline_2d(sx, sy, sw, sh, 2.0f, ctx->players[i].color);
-            r3d_draw_text_2d(sx + 6.0f, sy + 5.0f, 1.1f, ctx->players[i].color, ctx->players[i].name);
+            r3d_draw_rect_2d(sx, sy, sw, sh, r3d_rgba(7, 9, 15, 232));
+            r3d_draw_rect_2d(sx, sy, 4.0f, sh, pl->alive ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+            r3d_draw_rect_outline_2d(sx, sy, sw, sh, 1.0f, r3d_rgb(40, 52, 74));
+            r3d_draw_text_2d(sx + 8.0f, sy + 5.0f, 1.1f, ctx->players[i].color, ctx->players[i].name);
             if (pl->alive) {
                 snprintf(buf, sizeof(buf), "V:%d DEV:%d", pl->lives, pl->deflects);
-                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, R3D_COLOR_WHITE, buf);
+                r3d_draw_text_2d(sx + 8.0f, row2_y, 1.0f, R3D_COLOR_WHITE, buf);
             } else {
-                r3d_draw_text_2d(sx + 6.0f, row2_y, 1.0f, r3d_rgb(255, 90, 100), "ELIMINE!");
+                r3d_draw_text_2d(sx + 8.0f, row2_y, 1.0f, r3d_rgb(255, 0, 92), "ELIMINE!");
             }
         }
     }
@@ -740,7 +712,7 @@ const dcg_minigame_t MG_CYBER_DODGE = {
     "ESQUIVEZ OU RENVOYEZ LES ORBES PLASMA!",
     "PAD: BOUGER   A: BOUCLIER DEFLECTEUR   B: DASH",
     35.0f,
-    {72, 212, 255, 255},
+    {0, 240, 255, 255},
     cd_init,
     cd_update,
     cd_render,

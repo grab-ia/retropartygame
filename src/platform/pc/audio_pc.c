@@ -31,7 +31,7 @@ bool audio_init(void) {
     want.freq = DCG_AUDIO_SAMPLE_RATE;
     want.format = AUDIO_S16SYS;
     want.channels = 1;
-    want.samples = 512;
+    want.samples = 1024;
     want.callback = sdl_audio_callback;
 
     g_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -55,6 +55,15 @@ void audio_shutdown(void) {
 }
 
 void audio_play_sfx(dcg_sfx_id_t id, float volume, float pitch) {
+    static Uint32 s_last_ms[SFX_COUNT] = {0};
+    if (id >= 0 && id < SFX_COUNT &&
+        id != SFX_COUNTDOWN_GO && id != SFX_MENU_CONFIRM && id != SFX_WIN_FANFARE) {
+        Uint32 now = SDL_GetTicks();
+        if (now - s_last_ms[id] < 50u) {
+            return; /* Skip mutex lock on duplicate bot SFX spam */
+        }
+        s_last_ms[id] = now;
+    }
     if (g_audio_open && g_dev != 0) {
         SDL_LockAudioDevice(g_dev);
         audio_mixer_play(id, volume, pitch);

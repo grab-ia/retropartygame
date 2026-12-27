@@ -174,7 +174,11 @@ int main(int argc, char **argv) {
                 fps_frames = 0;
                 fps_timer_ms = now_ms;
             }
-            SDL_Delay(1);
+            /* Only yield if VSync is disabled (uncapped >500 FPS); sleeping after VSync causes
+             * 15.6 ms timer-resolution frame drops on Windows. */
+            if (frame_dt < 0.002f && accum < DCG_FIXED_DT) {
+                SDL_Delay(1);
+            }
         }
     }
 

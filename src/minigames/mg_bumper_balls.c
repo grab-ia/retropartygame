@@ -247,7 +247,7 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
     char buf[64];
     float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
 
-    r3d_begin_frame(r3d_rgb(24, 96, 178));
+    r3d_begin_frame(r3d_rgb(5, 8, 18));
     cam.pos = vec3_make(0.0f, 16.5f, 16.8f);
     cam.target = vec3_make(0.0f, 0.4f, 0.4f);
     cam.up = vec3_make(0.0f, 1.0f, 0.0f);
@@ -257,31 +257,31 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.35f, 0.92f, 0.35f));
-    light.diffuse = r3d_rgb(255, 250, 235);
-    light.ambient = r3d_rgb(76, 98, 128);
+    light.diffuse = r3d_rgb(232, 242, 255);
+    light.ambient = r3d_rgb(72, 84, 108);
     r3d_set_light(&light);
 
     if (a->mesh_dome.vertex_count > 0) {
         m = mat4_trs(vec3_make(0.0f, -2.0f, 0.0f), vec3_make(0.0f, ctx->elapsed_time * 0.03f, 0.0f),
                      vec3_make(30.0f, 22.0f, 30.0f));
-        r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(120, 192, 255), a->tex_sky,
+        r3d_draw_mesh(&a->mesh_dome, &m, R3D_COLOR_WHITE, a->tex_sky,
                       R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
     }
 
-    /* Shrinking sky-island platform (top flush at y=0.00) + rocky cliff underside + rim ring */
+    /* Shrinking carbon-titanium AG platform (top flush at y=0.00) + under-cone + Cyber Yellow hazard rim */
     m = mat4_trs(vec3_make(0.0f, -0.55f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_r, 0.55f, st->arena_r));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(118, 206, 98), a->tex_checker, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(138, 168, 200), a->tex_grid, R3D_FLAG_NONE);
     m = mat4_trs(vec3_make(0.0f, -3.55f, 0.0f), vec3_make(DCG_PI, 0.0f, 0.0f),
                  vec3_make(st->arena_r * 0.96f, 2.5f, st->arena_r * 0.96f));
-    r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(122, 92, 68), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cone, &m, r3d_rgb(48, 56, 78), a->tex_metal, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.04f, 0.0f), vec3_make(0.0f, 0.0f, 0.0f),
                  vec3_make(st->arena_r * 1.01f, 1.0f, st->arena_r * 1.01f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 192, 52, 220), R3D_TEX_NONE,
-                  R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(252, 238, 10), a->tex_hazard,
+                  R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* Fighters inside glossy translucent Bumper Balls with equator stripe & shadows */
+    /* Fighters inside glossy translucent Cyber-Spheres with equator stripe & shadows */
     for (i = 0; i < n; ++i) {
         const bb_player_t *p = &st->p[i];
         r3d_color_t col = ctx->players[i].color;
@@ -289,7 +289,7 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
         if (!p->falling) {
             m = mat4_trs(vec3_make(p->pos.x, 0.025f, p->pos.z), vec3_make(0.0f, 0.0f, 0.0f),
                          vec3_make(BB_BALL_R * 0.95f, 1.0f, BB_BALL_R * 0.95f));
-            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(14, 24, 18, 125), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_disc, &m, r3d_rgba(5, 8, 14, 130), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_TRANSLUCENT | R3D_FLAG_NO_DEPTH_WRITE);
         }
         /* Fighter torso & head inside the ball */
@@ -318,22 +318,23 @@ static void bb_render(const dcg_minigame_ctx_t *ctx) {
 
     /* HUD */
     r3d_begin_2d();
-    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 36.0f, r3d_rgba(10, 18, 38, 215));
-    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 36.0f, 2.0f, R3D_COLOR_CYAN);
-    snprintf(buf, sizeof(buf), "BOULES DE CHOC   %02d SEC", (int)rem);
-    r3d_draw_text_centered_2d(320.0f, 20.0f, 1.5f, R3D_COLOR_CYAN, buf);
+    r3d_draw_rect_2d(155.0f, 10.0f, 330.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+    r3d_draw_rect_2d(155.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(0, 240, 255));
+    r3d_draw_rect_outline_2d(155.0f, 10.0f, 330.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+    snprintf(buf, sizeof(buf), "BOULES DE CHOC // %02d SEC", (int)rem);
+    r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(0, 240, 255), buf);
 
     for (i = 0; i < n; ++i) {
         const bb_player_t *p = &st->p[i];
         float x, y, w, h;
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(10, 16, 36, 205));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f,
-                                 p->alive ? ctx->players[i].color : r3d_rgb(70, 70, 90));
+        r3d_draw_rect_2d(x, y, w, h, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, p->alive ? ctx->players[i].color : r3d_rgb(64, 72, 92));
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f, r3d_rgb(40, 52, 74));
         snprintf(buf, sizeof(buf), "%s %s KO:%d", ctx->players[i].name,
                  (p->alive && !p->falling) ? "OK" : "OUT", p->kos);
-        r3d_draw_text_2d(x + 6.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f,
-                         p->alive ? ctx->players[i].color : r3d_rgb(120, 120, 140), buf);
+        r3d_draw_text_2d(x + 8.0f, y + 10.0f, (n > 4) ? 1.0f : 1.25f,
+                         p->alive ? ctx->players[i].color : r3d_rgb(110, 120, 140), buf);
     }
     r3d_end_2d();
 }
@@ -344,7 +345,7 @@ const dcg_minigame_t MG_BUMPER_BALLS = {
     "EJECTEZ VOS RIVAUX DE L'ILE QUI RETRECIT !",
     "STICK: ROULER  |  A/B: CHARGE TURBO",
     40.0f,
-    { 72, 224, 255, 255 },
+    { 0, 240, 255, 255 },
     bb_init,
     bb_update,
     bb_render,

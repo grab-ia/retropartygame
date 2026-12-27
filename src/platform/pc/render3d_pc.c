@@ -54,6 +54,7 @@ static int           g_pc_tex_enabled = -1;
 static GLuint        g_pc_bound_tex = 0u;
 static bool          g_pc_va_active = false;
 static bool          g_pc_va_tex = false;
+static const r3d_mesh_t *g_pc_last_mesh = NULL;
 
 static void pc_set_va(bool active, bool tex_coords) {
     if (active != g_pc_va_active) {
@@ -69,6 +70,7 @@ static void pc_set_va(bool active, bool tex_coords) {
             glDisableClientState(GL_COLOR_ARRAY);
             glDisableClientState(GL_NORMAL_ARRAY);
             glDisableClientState(GL_VERTEX_ARRAY);
+            g_pc_last_mesh = NULL;
         }
         g_pc_va_active = active;
     }
@@ -79,6 +81,7 @@ static void pc_set_va(bool active, bool tex_coords) {
             glDisableClientState(GL_TEXTURE_COORD_ARRAY);
         }
         g_pc_va_tex = tex_coords;
+        g_pc_last_mesh = NULL;
     }
 }
 
@@ -464,6 +467,7 @@ void r3d_begin_frame(r3d_color_t clear_color) {
     platform_pc_get_drawable_size(&w, &h);
     g_draw_calls = 0;
     g_pc_trans_count = 0;
+    g_pc_last_mesh = NULL;
 
     fog_col[0] = (float)clear_color.r / 255.0f;
     fog_col[1] = (float)clear_color.g / 255.0f;
@@ -561,12 +565,15 @@ static void pc_exec_draw_mesh(const r3d_mesh_t *mesh, const mat4_t *model,
         }
 
         pc_set_va(true, has_tex);
-        glVertexPointer(3, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].x);
-        glNormalPointer(GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].nx);
-        glColorPointer(4, GL_UNSIGNED_BYTE, color_stride, color_ptr);
-        if (has_tex) {
-            glTexCoordPointer(2, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].u);
+        if (g_pc_last_mesh != mesh) {
+            glVertexPointer(3, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].x);
+            glNormalPointer(GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].nx);
+            if (has_tex) {
+                glTexCoordPointer(2, GL_FLOAT, (GLsizei)sizeof(r3d_vertex_t), &mesh->vertices[0].u);
+            }
+            g_pc_last_mesh = mesh;
         }
+        glColorPointer(4, GL_UNSIGNED_BYTE, color_stride, color_ptr);
 
         glDrawElements(GL_TRIANGLES, (GLsizei)mesh->index_count, GL_UNSIGNED_SHORT, mesh->indices);
     } else {

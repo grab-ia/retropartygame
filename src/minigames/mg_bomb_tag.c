@@ -397,7 +397,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
     int i, b;
     char buf[64];
 
-    r3d_begin_frame(r3d_rgb(28, 14, 24));
+    r3d_begin_frame(r3d_rgb(14, 7, 12));
 
     cam.pos = vec3_make(0.0f, 14.5f, 16.5f);
     cam.target = vec3_make(0.0f, 0.2f, 0.4f);
@@ -408,46 +408,46 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
     r3d_set_camera(&cam);
 
     light.dir = vec3_norm(vec3_make(0.4f, 0.85f, 0.5f));
-    light.diffuse = r3d_rgb(238, 232, 242);
-    light.ambient = r3d_rgb(88, 78, 108);
+    light.diffuse = r3d_rgb(236, 232, 244);
+    light.ambient = r3d_rgb(78, 70, 92);
     r3d_set_light(&light);
 
-    /* Sky dome backdrop */
+    /* Night-city sky dome */
     m = mat4_trs(vec3_make(0.0f, -2.5f, 0.0f),
                  vec3_make(0.0f, ctx->elapsed_time * 0.025f, 0.0f),
                  vec3_make(28.0f, 22.0f, 28.0f));
-    r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(255, 210, 225), a->tex_sky,
+    r3d_draw_mesh(&a->mesh_dome, &m, r3d_rgb(255, 195, 210), a->tex_sky,
                   R3D_FLAG_UNLIT | R3D_FLAG_NO_DEPTH_WRITE);
 
-    /* Main circular arena */
+    /* Dark carbon circular reactor deck */
     m = mat4_trs(vec3_make(0.0f, -0.4f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R, 0.4f, BOMB_ARENA_R));
-    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(185, 195, 225), a->tex_stone, R3D_FLAG_NONE);
+    r3d_draw_mesh(&a->mesh_cylinder, &m, r3d_rgb(134, 144, 168), a->tex_stone, R3D_FLAG_NONE);
 
     m = mat4_trs(vec3_make(0.0f, 0.03f, 0.0f), vec3_make(0, 0, 0),
                  vec3_make(BOMB_ARENA_R * 1.01f, 1.0f, BOMB_ARENA_R * 1.01f));
-    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(255, 140, 36), a->tex_hazard,
+    r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgb(252, 238, 10), a->tex_hazard,
                   R3D_FLAG_UNLIT | R3D_FLAG_DOUBLE_SIDED);
 
-    /* 8 Orbital rim tech crates framing the arena */
-    for (i = 0; i < 8; ++i) {
-        float ang = (float)i * (DCG_TAU / 8.0f) + ctx->elapsed_time * 0.18f;
+    /* 4 Orbital rim tech beacons framing the arena */
+    for (i = 0; i < 4; ++i) {
+        float ang = (float)i * (DCG_TAU / 4.0f) + ctx->elapsed_time * 0.18f;
         float dist = BOMB_ARENA_R + 2.4f;
         float cy = 1.4f + sinf(ctx->elapsed_time * 2.2f + (float)i) * 0.35f;
         m = mat4_trs(vec3_make(cosf(ang) * dist, cy, sinf(ang) * dist),
                      vec3_make(0.6f, ang + ctx->elapsed_time * 1.4f, 0.5f),
                      vec3_make(0.55f, 0.55f, 0.55f));
         r3d_draw_mesh(&a->mesh_crate, &m,
-                      (i & 1) ? R3D_COLOR_GOLD : R3D_COLOR_CYAN,
+                      (i & 1) ? r3d_rgb(252, 238, 10) : r3d_rgb(255, 0, 92),
                       a->tex_metal, R3D_FLAG_SPECULAR);
     }
 
-    /* 4 Sculpted Cover Pillars */
+    /* 4 Brushed Titanium Cover Pillars */
     for (i = 0; i < 4; ++i) {
         m = mat4_trs(vec3_make(BT_PILLARS[i][0], 0.9f, BT_PILLARS[i][1]),
                      vec3_make(0, 0, 0),
                      vec3_make(BOMB_PILLAR_R, 0.9f, BOMB_PILLAR_R));
-        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(132, 152, 200), a->tex_metal, R3D_FLAG_NONE);
+        r3d_draw_mesh(&a->mesh_pillar, &m, r3d_rgb(80, 92, 114), a->tex_metal, R3D_FLAG_NONE);
     }
 
     /* Players & grounded shadows */
@@ -467,7 +467,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(p->pos.x, 0.45f, p->pos.z),
                          vec3_make(0.0f, -ctx->elapsed_time * 5.0f, 0.0f),
                          vec3_make(0.85f, 1.0f, 0.85f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 224, 96, 175), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(0, 240, 255, 175), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
         if (has_b) {
@@ -484,7 +484,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
                 m = mat4_trs(vec3_make(p->pos.x, 0.06f, p->pos.z),
                              vec3_make(0, ctx->elapsed_time * (6.0f + (1.0f - fuse_frac) * 10.0f), 0),
                              vec3_make(rsc, 1.0f, rsc));
-                r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 56, 48, 220), R3D_TEX_NONE,
+                r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 0, 92, 225), R3D_TEX_NONE,
                               R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
             }
         }
@@ -499,7 +499,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
             float urg = 1.0f - dcg_clampf(bm->fuse / bm->max_fuse, 0.0f, 1.0f);
             float pulse = 1.0f + 0.25f * sinf(ctx->elapsed_time * (8.0f + urg * 18.0f));
             r3d_color_t bc = (((int)(ctx->elapsed_time * (6.0f + urg * 14.0f))) & 1)
-                           ? r3d_rgb(255, 64, 40) : r3d_rgb(255, 200, 48);
+                           ? r3d_rgb(255, 0, 92) : r3d_rgb(252, 238, 10);
             m = mat4_trs(vec3_make(cp->pos.x, 2.05f, cp->pos.z),
                          vec3_make(ctx->elapsed_time * 3.0f, ctx->elapsed_time * 5.0f, 0.0f),
                          vec3_make(0.45f * pulse, 0.45f * pulse, 0.45f * pulse));
@@ -508,7 +508,7 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
             m = mat4_trs(vec3_make(cp->pos.x, 2.55f + 0.06f * pulse, cp->pos.z),
                          vec3_make(0.0f, ctx->elapsed_time * 8.0f, 0.0f),
                          vec3_make(0.32f * pulse, 0.32f * pulse, 0.32f * pulse));
-            r3d_draw_mesh(&a->mesh_star, &m, r3d_rgba(255, 235, 110, 230), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_star, &m, r3d_rgba(252, 238, 10, 230), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
         } else {
             float prog = 1.0f - dcg_clampf(bm->blast_timer / 0.50f, 0.0f, 1.0f);
@@ -516,12 +516,12 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
             uint8_t al = (uint8_t)(220.0f * (1.0f - prog));
             m = mat4_trs(vec3_make(bm->blast_pos.x, 0.7f, bm->blast_pos.z),
                          vec3_make(0, prog * 5.0f, 0), vec3_make(sc, sc, sc));
-            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 110, 32, al),
+            r3d_draw_mesh(&a->mesh_sphere, &m, r3d_rgba(255, 42, 72, al),
                           R3D_TEX_NONE, R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_NO_DEPTH_WRITE);
 
             m = mat4_trs(vec3_make(bm->blast_pos.x, 0.12f, bm->blast_pos.z),
                          vec3_make(0, prog * 7.0f, 0), vec3_make(sc * 1.15f, 1.0f, sc * 1.15f));
-            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(255, 210, 72, al), R3D_TEX_NONE,
+            r3d_draw_mesh(&a->mesh_ring, &m, r3d_rgba(252, 238, 10, al), R3D_TEX_NONE,
                           R3D_FLAG_UNLIT | R3D_FLAG_ADDITIVE | R3D_FLAG_DOUBLE_SIDED | R3D_FLAG_NO_DEPTH_WRITE);
         }
     }
@@ -530,30 +530,32 @@ static void bt_render(const dcg_minigame_ctx_t *ctx) {
     r3d_begin_2d();
     {
         float rem = dcg_maxf(0.0f, ctx->duration_limit - ctx->elapsed_time);
-        r3d_draw_rect_2d(190.0f, 10.0f, 260.0f, 34.0f, r3d_rgba(10, 14, 34, 205));
-        r3d_draw_rect_outline_2d(190.0f, 10.0f, 260.0f, 34.0f, 2.0f, r3d_rgb(255, 96, 48));
-        snprintf(buf, sizeof(buf), "PATATE CHAUDE  %02d.%01dS", (int)rem, (int)((rem - (int)rem) * 10.0f));
-        r3d_draw_text_centered_2d(320.0f, 18.0f, 1.5f, R3D_COLOR_WHITE, buf);
+        r3d_draw_rect_2d(186.0f, 10.0f, 268.0f, 32.0f, r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(186.0f, 10.0f, 5.0f, 32.0f, r3d_rgb(255, 0, 92));
+        r3d_draw_rect_outline_2d(186.0f, 10.0f, 268.0f, 32.0f, 1.0f, r3d_rgb(44, 58, 82));
+        snprintf(buf, sizeof(buf), "PATATE CHAUDE // %02d.%01dS", (int)rem, (int)((rem - (int)rem) * 10.0f));
+        r3d_draw_text_centered_2d(322.0f, 18.0f, 1.5f, r3d_rgb(252, 238, 10), buf);
     }
 
     for (i = 0; i < n; ++i) {
         float x, y, w, h;
         bool has_b = player_has_bomb(st, i);
         r3d_get_hud_slot(i, n, &x, &y, &w, &h);
-        r3d_draw_rect_2d(x, y, w, h, has_b ? r3d_rgba(90, 20, 20, 225) : r3d_rgba(10, 14, 34, 210));
-        r3d_draw_rect_outline_2d(x, y, w, h, 2.0f,
-                                 has_b ? r3d_rgb(255, 64, 48) : ctx->players[i].color);
+        r3d_draw_rect_2d(x, y, w, h, has_b ? r3d_rgba(68, 10, 24, 236) : r3d_rgba(7, 9, 15, 232));
+        r3d_draw_rect_2d(x, y, 4.0f, h, has_b ? r3d_rgb(255, 0, 92) : ctx->players[i].color);
+        r3d_draw_rect_outline_2d(x, y, w, h, 1.0f,
+                                 has_b ? r3d_rgb(255, 0, 92) : r3d_rgb(40, 52, 74));
         if (h > 36.0f) {
             snprintf(buf, sizeof(buf), "%s %s", ctx->players[i].name,
                      !st->p[i].alive ? "BOOM!" : (has_b ? "BOMBE!" : "SAUF"));
-            r3d_draw_text_2d(x + 8.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 8.0f, 1.25f, ctx->players[i].color, buf);
             snprintf(buf, sizeof(buf), "PASSES:%d", st->p[i].passes);
-            r3d_draw_text_2d(x + 8.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
+            r3d_draw_text_2d(x + 9.0f, y + 26.0f, 1.25f, R3D_COLOR_WHITE, buf);
         } else {
             snprintf(buf, sizeof(buf), "%s %s P:%d", ctx->players[i].name,
                      !st->p[i].alive ? "KO" : (has_b ? "BMB" : "OK"), st->p[i].passes);
-            r3d_draw_text_2d(x + 6.0f, y + 11.0f, 1.0f,
-                             !st->p[i].alive ? r3d_rgb(130, 130, 150) : ctx->players[i].color, buf);
+            r3d_draw_text_2d(x + 7.0f, y + 11.0f, 1.0f,
+                             !st->p[i].alive ? r3d_rgb(110, 120, 140) : ctx->players[i].color, buf);
         }
     }
     r3d_end_2d();
@@ -569,7 +571,7 @@ const dcg_minigame_t MG_BOMB_TAG = {
     "Passez la bombe avant qu'elle n'explose!",
     "STICK: BOUGER   A: DASH / PASSER",
     45.0f,
-    { 255, 118, 44, 255 },
+    { 255, 110, 0, 255 },
     bt_init,
     bt_update,
     bt_render,
